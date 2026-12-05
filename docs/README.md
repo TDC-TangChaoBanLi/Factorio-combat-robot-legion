@@ -1,7 +1,7 @@
 # Combat Robots Overhaul - TDC · 文档
 
 Factorio 2.1 模组：把 **Combat Robots Overhaul**（MIT）重做为"可修复的多型号战斗无人机"。
-当前版本 **0.1.10**。
+当前版本 **0.1.11**。
 
 | 文档 | 适合谁 | 内容 |
 |---|---|---|

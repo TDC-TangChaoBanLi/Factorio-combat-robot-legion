@@ -15,9 +15,9 @@ local Models = require("config/models")
 local B = require("config/balance")
 
 local ICON = {
-  mg    = Models.icon("weapon-mg.png"),
-  laser = Models.icon("weapon-laser.png"),
-  arc   = Models.icon("weapon-arc.png"),
+  mg    = Models.icon("weapon-mg-gray.png"),
+  laser = Models.icon("weapon-laser-gray.png"),
+  arc   = Models.icon("weapon-arc-gray.png"),
 }
 
 local prototypes = {}
@@ -27,7 +27,7 @@ for _, weapon in ipairs(Models.WEAPONS) do
   prototypes[#prototypes + 1] = {
     type = "gun",
     name = Models.gun_name(weapon),
-    icons = Models.item_icons(ICON[weapon], Models.BADGE.drone),
+    icons = Models.item_icons(ICON[weapon], "crot-badge-drone-gray.png"),
     hidden = true,
     subgroup = "gun",
     order = "z[crot]-" .. weapon,
