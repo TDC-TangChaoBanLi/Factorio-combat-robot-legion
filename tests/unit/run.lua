@@ -18,7 +18,6 @@ local function with_settings(overrides, fn)
     ["crot-damage-multiplier"] = 1.0,
     ["crot-resistance-offset"] = 0,
     ["crot-resistance-cap"] = 95,
-    ["crot-recipe-cost-multiplier"] = 1.0,
     ["crot-capacity-multiplier"] = 1.0,
   }
   for k, v in pairs(overrides or {}) do defaults[k] = v end
@@ -136,15 +135,6 @@ end)
 -- ============================================================
 -- 4. 配方加价（向上取整，最小 1）
 -- ============================================================
-with_settings({ ["crot-recipe-cost-multiplier"] = 1.5 }, function()
-  local A = require("apply")
-  local T = Spec.new("balance/recipe-cost")
-  T:eq(A.recipe_amount(3), 5, "3 × 1.5 = 4.5 -> 5")
-  T:eq(A.recipe_amount(1), 2, "1 × 1.5 -> 2")
-  T:eq(A.recipe_amount(0), 1, "never below 1")
-  total_failed = total_failed + T:report()
-end)
-
 -- ============================================================
 -- 5. 数量池倍率
 -- ============================================================

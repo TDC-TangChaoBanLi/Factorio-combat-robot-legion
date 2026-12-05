@@ -59,9 +59,9 @@ B.model_guns = {
      每秒回复"最大生命"的百分比；运行时再乘 crot-regeneration-multiplier
      0 = 该机型不回血 ]]
 B.regen_percent_per_second = {
-  defender  = 0.5,
-  sentry    = 1.0,
-  destroyer = 2.0,
+  defender  = 0.1,
+  sentry    = 0.5,
+  destroyer = 1.0,
 }
 
 --[[ ===== 难度档 =====

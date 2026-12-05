@@ -95,6 +95,24 @@ script.on_init(function()
   check(baseline.drones == 4, "expected 4 drones (3 capsule + 1 trigger), got " .. tostring(baseline.drones))
   check(baseline.ports == 1, "expected 1 port, got " .. tostring(baseline.ports))
 
+  -- 巡逻航点场景：两个相邻航点，验证"到达 -> 等待 -> 下一个"
+  do
+    local spawn_position = land_position("defender-unit", { 250, 0 }, 40)
+    check(spawn_position ~= nil, "patrol test spawn position missing")
+    local unit_number = remote.call("crot", "spawn", "defender", "mk1", spawn_position, 0)
+    check(unit_number ~= nil, "patrol test drone missing")
+    local p1 = { x = spawn_position.x + 8, y = spawn_position.y }
+    local p2 = { x = spawn_position.x + 8, y = spawn_position.y + 8 }
+    check(remote.call("crot", "set_mode", unit_number, "patrol", p1.x, p1.y) == true,
+      "patrol waypoint 1 failed")
+    check(remote.call("crot", "set_mode", unit_number, "patrol", p2.x, p2.y) == true,
+      "patrol waypoint 2 failed")
+    storage.patrol_test = { drone = unit_number, p1 = p1, p2 = p2 }
+  end
+
+  -- 巡逻测试机也算进后续攻击场景的基线
+  baseline = remote.call("crot", "state")
+
   -- ============================================================
   -- 攻击集结场景：
   --   1 架先就位（不允许出击）-> 再补 4 架 -> 5 架集齐后出击 -> 目标掉血
@@ -112,14 +130,14 @@ script.on_init(function()
   check(registered >= 1, "test target was not registered as a known enemy")
 
   local rally = { x = turret_position.x + 40, y = turret_position.y }
-  local leader = remote.call("crot", "spawn", "defender", "mk1", rally, 0)
+  local leader = remote.call("crot", "spawn", "sentry", "mk1", rally, 0)
   check(leader ~= nil, "spawn attack leader failed")
   check(remote.call("crot", "set_mode", leader, "attack", rally.x, rally.y) == true,
     "setting the leader to attack failed")
 
   local followers = {}
   for i = 1, 4 do
-    local unit_number = remote.call("crot", "spawn", "defender", "mk1",
+    local unit_number = remote.call("crot", "spawn", "sentry", "mk1",
       { x = rally.x + i, y = rally.y }, 0)
     check(unit_number ~= nil, "spawn follower failed")
     followers[#followers + 1] = unit_number
@@ -258,6 +276,25 @@ script.on_nth_tick(300, function()
 
   log(string.format("[CROT-TEST] after %d ticks: drones=%d ports=%d deployed=%d/%d",
     game.tick, baseline.drones, baseline.ports, baseline.deployed, baseline.limit))
+
+  -- 巡逻航点：300 tick 时应在第 1 个航点等待；600 tick 时应已切到第 2 个航点
+  local patrol_test = storage.patrol_test
+  local patrol_state = patrol_test and remote.call("crot", "drone_state", patrol_test.drone)
+  if patrol_state then
+    local target_point = (game.tick >= 600) and patrol_test.p2 or patrol_test.p1
+    local dx = patrol_state.position.x - target_point.x
+    local dy = patrol_state.position.y - target_point.y
+    local distance = math.sqrt(dx * dx + dy * dy)
+
+    check(distance <= 4,
+      string.format("patrol drone is %.1f tiles from its target waypoint", distance))
+    if game.tick >= 600 then
+      check(patrol_state.waypoint_index == 2,
+        "patrol did not advance to waypoint 2 (index=" .. tostring(patrol_state.waypoint_index) .. ")")
+    else
+      check(patrol_state.arrived_tick ~= nil, "patrol did not arrive at waypoint 1")
+    end
+  end
 
   -- 武器效果伤害：mk3 机枪每次 18 点（旧的 gun + 原版弹夹方案只有 8 点）
   local weapon_test = storage.weapon_test

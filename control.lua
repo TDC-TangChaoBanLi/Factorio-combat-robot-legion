@@ -111,6 +111,14 @@ remote.add_interface("crot", {
   set_mode = function(unit_number, mode, x, y)
     local record = storage.crot.drone[unit_number]
     if not record then return false end
+
+    local group = storage.crot.group[record.group_key]
+    local entity = group and group.member[unit_number]
+    if entity and entity.valid and x and y then
+      local player = (record.player_index > 0) and game.get_player(record.player_index) or nil
+      return Deploy.set_mode_at(record, entity, { x = x, y = y }, mode, player)
+    end
+
     record.mode = mode
     if x and y then record.anchor = { x = x, y = y } end
     record.last_destination = nil
@@ -154,6 +162,9 @@ remote.add_interface("crot", {
       gather = AI.attack_gather(record),
       ready = record.attack_ready,
       committed = record.attack_committed,
+      waypoint_index = record.waypoint_index,
+      waypoint_count = #record.waypoints,
+      arrived_tick = record.arrived_tick,
       operable = entity.operable,
       ammo = ammo,
     }
@@ -225,11 +236,13 @@ local function setup_storage()
   s.ui = s.ui or {}                   -- [player_index] = { kind = "port"|"drone", unit_number }
 
   s.swap_queue = s.swap_queue or {}   -- [force_name] = { target_mk, list, index }
+  s.sp_dock = s.sp_dock or {}         -- [unit_number] = SpidertronPatrols dock（禁止我方无人机停靠）
 end
 
 local function on_init()
   setup_storage()
   CompatSP.exclude_from_spidertron_patrols()
+  CompatSP.scan_docks()
 
   local diagnostics = CompatSP.diagnose()
   log(string.format(
@@ -248,6 +261,7 @@ end
 local function on_configuration_changed()
   setup_storage()
   CompatSP.exclude_from_spidertron_patrols()
+  CompatSP.scan_docks()
 end
 
 script.on_init(on_init)
@@ -283,6 +297,8 @@ local function on_built(event)
 
   if entity.name == Models.DRONE_PORT then
     DronePort.register(entity)
+  elseif entity.name == "sp-spidertron-dock" then
+    CompatSP.register_dock(entity)
   else
     Deploy.on_built(event)
   end
@@ -293,7 +309,11 @@ script.on_event(defines.events.on_robot_built_entity, on_built)
 script.on_event(defines.events.script_raised_built, on_built)
 
 script.on_event(defines.events.on_entity_cloned, function(event)
-  Deploy.on_built({ entity = event.destination })
+  if event.destination and event.destination.name == "sp-spidertron-dock" then
+    CompatSP.register_dock(event.destination)
+  else
+    Deploy.on_built({ entity = event.destination })
+  end
 end)
 
 -- ============================================================
@@ -303,6 +323,7 @@ end)
 script.on_event(defines.events.on_object_destroyed, function(event)
   if event.type ~= defines.target_type.entity then return end
   DronePort.unregister(event.useful_id)
+  CompatSP.unregister_dock(event.useful_id)
   Deploy.unregister(event.useful_id)
 end)
 
@@ -353,6 +374,11 @@ script.on_event(defines.events.on_tick, function()
   Deploy.tick()
   Upgrade.tick()
   DronePort.tick()
+
+  -- SpidertronPatrols 的 dock 不允许停靠我方无人机（发现即强制离站）
+  if game.tick % 20 == 0 then
+    CompatSP.guard_docks()
+  end
 
   if game.tick % Runtime.ui_refresh_interval == 0 then
     DronePort.refresh_ui()
@@ -410,7 +436,7 @@ commands.add_command("crot-dump-config", "打印 CRO-TDC 当前生效的设置�
   local global_names = {
     "crot-follower-coefficient", "crot-ai-update-interval", "crot-aggro-radius",
     "crot-leash-radius", "crot-dormant-timeout", "crot-regeneration-multiplier",
-    "crot-auto-return-health", "crot-base-defence-perimeter", "crot-attack-delay",
+    "crot-base-defence-perimeter", "crot-attack-delay",
     "crot-attack-gather",
     "crot-port-deploy-interval", "crot-port-cap-limit-switch", "crot-global-deploy-budget",
     "crot-swap-batch-size", "crot-patrol-wait-seconds",

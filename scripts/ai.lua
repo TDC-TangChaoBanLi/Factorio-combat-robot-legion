@@ -263,6 +263,25 @@ local function orbit_point(entity, target)
   }
 end
 
+--- 防御者攻击机动：以进入攻击时的位置为中心，15 格内随机选点；
+--- 每次移动至少 5 格，到达后立刻再选下一个点（不停运动）。
+local function random_defender_point(origin, current)
+  for _ = 1, 12 do
+    local angle = math.random() * 2 * math.pi
+    local radius = math.random(5, 15)
+    local point = {
+      x = origin.x + math.cos(angle) * radius,
+      y = origin.y + math.sin(angle) * radius,
+    }
+    local dx = point.x - current.x
+    local dy = point.y - current.y
+    if dx * dx + dy * dy >= 25 then
+      return point
+    end
+  end
+  return { x = origin.x + 5, y = origin.y }
+end
+
 local function update_attack(entity, record)
   local target = record.combat_target
   if target and not target.valid then
@@ -271,7 +290,23 @@ local function update_attack(entity, record)
   end
 
   if target then
-    set_orbit_destination(entity, record, orbit_point(entity, target))
+    if record.model == "defender" then
+      local origin = record.attack_origin or record.anchor
+      local last = record.last_destination
+      local need = (last == nil)
+        or (entity.autopilot_destination == nil)
+        or (distance2(entity.position, last) <= 16)  -- 4 格内换点
+        or ((game.tick - (record.attack_move_tick or 0)) >= 25)
+
+      if need then
+        local point = random_defender_point(origin, entity.position)
+        entity.autopilot_destination = point
+        record.last_destination = point
+        record.attack_move_tick = game.tick
+      end
+    else
+      set_orbit_destination(entity, record, orbit_point(entity, target))
+    end
     return
   end
 
@@ -386,20 +421,33 @@ local function update_patrol(entity, record, player)
   end
 
   if record.arrived_tick then
-    local wait_seconds = per_user_number(player, "crot-waypoint-wait-seconds",
-      global_number("crot-patrol-wait-seconds", Runtime.patrol_wait_ticks / 60))
-    if (game.tick - record.arrived_tick) >= wait_seconds * 60 then
+    -- 到达事件可能因为障碍/提前停靠而误报；距离不对就继续走
+    local waypoint = record.waypoints[record.waypoint_index]
+    if waypoint and distance(entity.position, waypoint) > 3 then
       record.arrived_tick = nil
-      record.waypoint_index = (record.waypoint_index % count) + 1
+    else
+      local wait_seconds = global_number("crot-patrol-wait-seconds", Runtime.patrol_wait_ticks / 60)
+      if (game.tick - record.arrived_tick) >= wait_seconds * 60 then
+        record.arrived_tick = nil
+        record.waypoint_index = (record.waypoint_index % count) + 1
+        record.last_destination = nil
+      end
+      return
     end
   end
 
-  if not record.arrived_tick then
-    local waypoint = record.waypoints[record.waypoint_index]
-    if waypoint then
-      set_destination(entity, record, waypoint)
-    end
+  local waypoint = record.waypoints[record.waypoint_index]
+  if not waypoint then return end
+
+  -- 不依赖 on_spider_command_completed：每轮轮询距离，到了就停（防止蜘蛛冲过头）
+  if distance(entity.position, waypoint) <= 2.5 then
+    record.arrived_tick = game.tick
+    record.last_destination = nil
+    stop(entity, record)
+    return
   end
+
+  set_destination(entity, record, waypoint)
 end
 
 -- ============================================================
@@ -457,10 +505,14 @@ function M.on_spider_command_completed(event)
   local record = storage.crot.drone[vehicle.unit_number]
   if not record then return end
 
-  -- 攻击模式：到达盘旋点后立刻发下一个切线点，避免每圈停顿
+  -- 攻击模式：到达后立刻准备下一个机动点
   if record.mode == "attack" then
     local target = record.combat_target
-    if target and target.valid then
+    if record.model == "defender" then
+      -- 下一次 AI 轮次立即随机换点
+      record.last_destination = nil
+      record.attack_move_tick = 0
+    elseif target and target.valid then
       local point = orbit_point(vehicle, target)
       vehicle.autopilot_destination = { x = point.x, y = point.y }
       record.last_destination = { x = point.x, y = point.y }
@@ -470,6 +522,13 @@ function M.on_spider_command_completed(event)
 
   if record.mode ~= "patrol" then return end
   if #record.waypoints == 0 then return end
+
+  -- 只有真的到了当前航点才算到达；否则下一轮重新下发
+  local waypoint = record.waypoints[record.waypoint_index]
+  if waypoint and distance(vehicle.position, waypoint) > 3 then
+    record.last_destination = nil
+    return
+  end
 
   record.arrived_tick = game.tick
   record.last_destination = nil

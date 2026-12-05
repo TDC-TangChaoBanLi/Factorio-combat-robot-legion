@@ -97,7 +97,10 @@ for _, weapon in ipairs(Models.WEAPONS) do
     prototypes[#prototypes + 1] = {
       type = "ammo",
       name = Models.ammo_name(weapon, mk),
-      icons = Models.item_icons(AMMO_ICON[weapon], Models.BADGE.drone),
+      icons = {
+        { icon = AMMO_ICON[weapon], icon_size = 64, tint = { 0.12, 0.12, 0.12, 1 } },
+        Models.item_badge(Models.BADGE.drone),
+      },
       hidden = true,
       subgroup = "ammo",
       order = "z[crot]-" .. weapon .. "-" .. mk,
@@ -116,7 +119,7 @@ end
 prototypes[#prototypes + 1] = {
   type = "selection-tool",
   name = Models.COMMANDER,
-  icons = Models.item_icons("__base__/graphics/icons/spidertron-remote.png",
+  icons = Models.item_icons("__base__/graphics/icons/artillery-targeting-remote.png",
     Models.BADGE.drone),
   subgroup = "crot-drone",
   order = "b-commander",

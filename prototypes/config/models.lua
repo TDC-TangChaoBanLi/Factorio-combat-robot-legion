@@ -107,14 +107,13 @@ end
 M.FALLBACK_COLOR = { r = 0.85, g = 0.85, b = 0.85, a = 1.0 }
 
 --- 物品图标上的角标层。
---- 文档：expected_icon_size / 2 = 32 单位是整体图标的宽高，半宽 16；
---- scale 0.35 → 角标显示 32*0.35 = 11.2 单位，shift {10,10} 落在右下角。
+--- 图标坐标空间为 ±32（icon_size=64）；scale 0.5 → 角标 16 单位，shift {10,10} 不越界。
 function M.item_badge(badge_name)
   return {
     icon = M.icon(badge_name),
     icon_size = 32,
-    scale = 0.35,
-    shift = { 10, 10 },
+    scale = 0.5,
+    shift = { 9, 9 },
   }
 end
 

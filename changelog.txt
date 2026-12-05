@@ -1,4 +1,26 @@
 ---------------------------------------------------------------------------------------------------
+Version: 0.1.5
+Date: 2026-12-06
+  Info:
+    - 无人机面板只显示伤害（基础 + 加成 = 最终，伤害类型）与射程，不再显示弹药
+    - 弹药图标改为黑白、模组角标放大；指令器图标改为火炮遥控器风格
+    - 防御者攻击改为在进入攻击位置 15 格内随机机动（每次 ≥5 格）；哨兵/歼灭者继续盘旋
+    - 巡逻航点改为"每轮轮询距离 + 到点停靠"（参考 SpidertronPatrols），修复到点不生效
+    - 无人机港在周围随机、互不重叠地部署；新增"自动部署"开关，召回后自动关闭
+    - 胶囊投掷冷却 30 tick -> 5 tick
+    - 回血改为 0.1% / 0.5% / 1%；防御接敌/追击半径默认 128 格
+    - 设置精简为 26 项；强度档位改为下拉（rampant/rampant fixed 默认最高），设置名加分类前缀
+    - 移除配方成本倍率、启用原版机器人、绘制腿部、低血返航、重复的"新航点停留"
+    - Spidertron Docks 兜底：发现我方无人机停靠即强制离站
+  Changes:
+    - feat(ui): base+bonus=final damage with type in drone panel
+    - feat(art): monochrome ammo icons, bigger badge, artillery-remote commander icon
+    - feat(ai): random defender attack movement; patrol arrival polling like SpidertronPatrols
+    - feat(port): random non-overlapping deployment + auto-deploy toggle (off after recall)
+    - feat(settings): 26 settings, prefixed names, dropdown intensity, rampant default, new regen
+    - fix(compat): keep drones out of Spidertron Patrols docks
+    - docs: add numeric comparison (mod vs vanilla drones/vehicles/spidertron)
+---------------------------------------------------------------------------------------------------
 Version: 0.1.4
 Date: 2026-12-06
   Info:

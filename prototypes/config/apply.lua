@@ -22,6 +22,7 @@ end
 
 function A.number(name, default)
   local v = startup_value(name)
+  if type(v) == "string" then v = tonumber(v) end
   if type(v) ~= "number" then return default end
   return v
 end
@@ -50,7 +51,6 @@ local hp_mult = A.number("crot-hp-multiplier", 1.0)
 local dmg_mult = A.number("crot-damage-multiplier", 1.0)
 local res_offset = A.number("crot-resistance-offset", 0)
 local res_cap = A.number("crot-resistance-cap", 95)
-local recipe_mult = A.number("crot-recipe-cost-multiplier", 1.0)
 local capacity_mult = A.number("crot-capacity-multiplier", 1.0)
 
 A.tier_index = tier_index
@@ -86,7 +86,7 @@ end
 
 -- 配方材料数量
 function A.recipe_amount(base_amount)
-  return math.max(1, math.ceil(base_amount * recipe_mult))
+  return math.max(1, math.ceil(base_amount))
 end
 
 -- 数量池第 i 档

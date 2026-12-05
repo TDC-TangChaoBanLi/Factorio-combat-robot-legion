@@ -39,7 +39,8 @@ end
 -- ============================================================
 -- 2. 原版战斗机器人的去留
 -- ============================================================
-local keep_vanilla = A.flag("crot-enable-vanilla-combatrobots", false)
+-- 设置已移除：本模组始终隐藏原版战斗机器人/胶囊/配方
+local keep_vanilla = false
 
 local VANILLA_CAPSULES = { "defender-capsule", "distractor-capsule", "destroyer-capsule" }
 local VANILLA_ROBOTS = { "defender", "distractor", "destroyer" }

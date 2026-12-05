@@ -12,12 +12,11 @@ local S = {}
 -- 启动设置（改完必须重启游戏；影响原型，无法在运行中生效）
 -- ============================================================
 S[#S + 1] = {
-  type = "int-setting",
+  type = "string-setting",
   name = "crot-difficulty-tier",
   setting_type = "startup",
-  default_value = 1,
-  minimum_value = 1,
-  maximum_value = 3,
+  default_value = (type(mods) == "table" and (mods["rampant"] or mods["rampant-fixed"])) and "3" or "1",
+  allowed_values = { "1", "2", "3" },
   order = "a1",
 }
 S[#S + 1] = {
@@ -58,15 +57,6 @@ S[#S + 1] = {
 }
 S[#S + 1] = {
   type = "double-setting",
-  name = "crot-recipe-cost-multiplier",
-  setting_type = "startup",
-  default_value = 1.0,
-  minimum_value = 0.25,
-  maximum_value = 5.0,
-  order = "a6",
-}
-S[#S + 1] = {
-  type = "double-setting",
   name = "crot-capacity-multiplier",
   setting_type = "startup",
   default_value = 1.0,
@@ -76,24 +66,10 @@ S[#S + 1] = {
 }
 S[#S + 1] = {
   type = "bool-setting",
-  name = "crot-enable-vanilla-combatrobots",
-  setting_type = "startup",
-  default_value = false,
-  order = "b1",
-}
-S[#S + 1] = {
-  type = "bool-setting",
   name = "crot-sp-patrol-integration",
   setting_type = "startup",
   default_value = false,
   order = "b2",
-}
-S[#S + 1] = {
-  type = "bool-setting",
-  name = "crot-drone-leg-graphics",
-  setting_type = "startup",
-  default_value = false,
-  order = "b3",
 }
 S[#S + 1] = {
   type = "bool-setting",
@@ -128,7 +104,7 @@ S[#S + 1] = {
   type = "double-setting",
   name = "crot-aggro-radius",
   setting_type = "runtime-global",
-  default_value = 32,
+  default_value = 128,
   minimum_value = 8,
   maximum_value = 200,
   order = "a3",
@@ -159,24 +135,6 @@ S[#S + 1] = {
   minimum_value = 0.0,
   maximum_value = 5.0,
   order = "a6",
-}
-S[#S + 1] = {
-  type = "int-setting",
-  name = "crot-auto-return-health",
-  setting_type = "runtime-global",
-  default_value = 25,
-  minimum_value = 0,
-  maximum_value = 100,
-  order = "a7",
-}
-S[#S + 1] = {
-  type = "double-setting",
-  name = "crot-base-defence-perimeter",
-  setting_type = "runtime-global",
-  default_value = 2500,
-  minimum_value = 100,
-  maximum_value = 5000,
-  order = "b1",
 }
 S[#S + 1] = {
   type = "int-setting",
@@ -267,15 +225,6 @@ S[#S + 1] = {
   default_value = "follow",
   allowed_values = { "follow", "defend", "attack", "patrol" },
   order = "a3",
-}
-S[#S + 1] = {
-  type = "int-setting",
-  name = "crot-waypoint-wait-seconds",
-  setting_type = "runtime-per-user",
-  default_value = 5,
-  minimum_value = 0,
-  maximum_value = 60,
-  order = "a4",
 }
 S[#S + 1] = {
   type = "bool-setting",

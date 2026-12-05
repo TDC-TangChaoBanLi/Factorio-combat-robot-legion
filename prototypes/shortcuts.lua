@@ -16,9 +16,9 @@ data:extend({
     technology_to_unlock = "defender",
     unavailable_until_unlocked = true,
     item_to_spawn = Models.COMMANDER,
-    icon = "__base__/graphics/icons/shortcut-toolbar/mip/new-rts-tool-x56.png",
+    icon = "__base__/graphics/icons/shortcut-toolbar/mip/artillery-targeting-remote-x56.png",
     icon_size = 56,
-    small_icon = "__base__/graphics/icons/shortcut-toolbar/mip/new-rts-tool-x24.png",
+    small_icon = "__base__/graphics/icons/shortcut-toolbar/mip/artillery-targeting-remote-x24.png",
     small_icon_size = 24,
   },
 })

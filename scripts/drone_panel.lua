@@ -61,33 +61,31 @@ local function health_ratio(entity)
   return entity.health / entity.max_health
 end
 
---- 本机型的武器（只读：名称 / mk / 伤害 / 射程）+ 内置弹药数量
-local function weapon_rows(record, entity)
+--- 本机型的武器（只读）：基础伤害 + 加成伤害 = 最终伤害（伤害类型）· 射程
+local function weapon_rows(record)
   local rows = {}
-  local inventory = entity.get_inventory(defines.inventory.spider_ammo)
-
   for _, weapon in ipairs(B.model_guns[record.model]) do
-    local ammo = Models.ammo_name(weapon, record.mk)
+    local base = B.guns[weapon].damage
+    local total = A.gun_damage(weapon, record.mk)
     rows[#rows + 1] = {
       weapon = weapon,
       name = Models.weapon_locale(weapon),
       mk = Models.MK_LEVEL[record.mk] or 1,
-      damage = A.gun_damage(weapon, record.mk),
+      base = base,
+      bonus = total - base,
+      damage = total,
+      damage_type = { "crot.damage-" .. B.guns[weapon].damage_type },
       range = B.guns[weapon].range,
-      ammo = ammo,
-      count = (inventory and inventory.get_item_count(ammo)) or 0,
     }
   end
-
   return rows
 end
 
 local function weapon_caption(row)
-  return { "crot.drone-weapon-line", { row.name }, row.mk, row.damage, row.range }
-end
-
-local function ammo_caption(row)
-  return { "crot.drone-ammo-line", row.count }
+  return {
+    "crot.drone-weapon-line",
+    { row.name }, row.mk, row.base, row.bonus, row.damage, row.damage_type, row.range,
+  }
 end
 
 -- ============================================================
@@ -106,9 +104,8 @@ function M.render(frame, player, record, entity)
   UI.separator(frame)
   UI.label(frame, PREFIX .. "weapons-heading", { "crot.drone-weapons-heading" }, UI.COLOR.muted)
 
-  for _, row in ipairs(weapon_rows(record, entity)) do
+  for _, row in ipairs(weapon_rows(record)) do
     UI.label(frame, PREFIX .. "weapon-" .. row.weapon, weapon_caption(row), UI.COLOR.normal)
-    UI.label(frame, PREFIX .. "ammo-" .. row.weapon, ammo_caption(row), UI.COLOR.muted)
   end
 
   UI.separator(frame)
@@ -282,12 +279,10 @@ local function update_dynamic(player, open_state)
   if bar then bar.value = ratio end
 
   -- 武器伤害会随 mk / 难度档变化（换装后 unit_number 会变，通常面板已重开）；
-  -- 这里只在轻微刷新时更新武器行与弹药计数，成本可忽略。
-  for _, row in ipairs(weapon_rows(record, entity)) do
+  -- 这里只在轻微刷新时更新武器行，成本可忽略。
+  for _, row in ipairs(weapon_rows(record)) do
     local label = frame[PREFIX .. "weapon-" .. row.weapon]
     if label then label.caption = weapon_caption(row) end
-    local ammo_label = frame[PREFIX .. "ammo-" .. row.weapon]
-    if ammo_label then ammo_label.caption = ammo_caption(row) end
   end
 end
 

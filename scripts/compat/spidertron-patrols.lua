@@ -66,4 +66,61 @@ function M.diagnose()
   }
 end
 
+-- ============================================================
+-- Spidertron Docks：不允许本模组的无人机停靠
+-- ============================================================
+-- SP 的 dock 会连接附近任意 type="spider-vehicle" 的实体，没有名字白名单。
+-- 无法在 data 阶段排除，因此这里在运行期"发现即强制离站"：
+--   SP 在 spidertron.autopilot_destination 非空时会自动解除停靠。
+-- 只处理 SP 的 dock 实体，不影响原版蜘蛛机甲。
+
+local function dock_table()
+  storage.crot.sp_dock = storage.crot.sp_dock or {}
+  return storage.crot.sp_dock
+end
+
+function M.register_dock(entity)
+  if entity and entity.valid and entity.name == "sp-spidertron-dock" then
+    dock_table()[entity.unit_number] = entity
+  end
+end
+
+function M.unregister_dock(unit_number)
+  if storage.crot.sp_dock then storage.crot.sp_dock[unit_number] = nil end
+end
+
+--- 扫描已存在的 dock（读档/加模组后用）
+function M.scan_docks()
+  if type(is_allowed_spidertron_name) ~= "table" then return end
+  local prototype = game.entity_prototypes["sp-spidertron-dock"]
+  if not prototype then return end
+
+  for _, surface in pairs(game.surfaces) do
+    for _, dock in ipairs(surface.find_entities_filtered({ name = "sp-spidertron-dock" })) do
+      M.register_dock(dock)
+    end
+  end
+end
+
+--- 每 20 tick 检查一次：如果停靠的是我方无人机，让它离开
+function M.guard_docks()
+  if type(is_allowed_spidertron_name) ~= "table" then return end
+
+  for unit_number, dock in pairs(dock_table()) do
+    if not (dock and dock.valid) then
+      storage.crot.sp_dock[unit_number] = nil
+    else
+      local target = dock.proxy_target_entity
+      if target and target.valid and storage.crot.drone[target.unit_number] then
+        -- 非空 autopilot_destination 会让 SP 下一 tick 解除停靠
+        target.autopilot_destination = {
+          x = target.position.x + 3,
+          y = target.position.y,
+        }
+        dock.proxy_target_entity = nil
+      end
+    end
+  end
+end
+
 return M

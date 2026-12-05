@@ -53,6 +53,7 @@ function M.register(entity)
     mode = "defend",
     radius = Runtime.port_radius_default,
     attack_gather = nil,   -- nil = 跟随全局设置 crot-attack-gather
+    auto_deploy = true,    -- 是否自动部署；召回后自动关闭
     deployed = {},
     next_tick = game.tick,
   }
@@ -124,11 +125,51 @@ local function count_deployed(port)
   return count
 end
 
+--- 部署点附近 2 格内是否已有无人机（避免多架重叠在同一点）
+local function has_nearby_drone(surface, position)
+  local area = {
+    { position.x - 2, position.y - 2 },
+    { position.x + 2, position.y + 2 },
+  }
+  for _, entity in ipairs(surface.find_entities_filtered({
+    area = area,
+    type = "spider-vehicle",
+  })) do
+    if entity.valid and entity.unit_number then
+      local dx = entity.position.x - position.x
+      local dy = entity.position.y - position.y
+      if dx * dx + dy * dy < 4 then return true end
+    end
+  end
+  return false
+end
+
+--- 在港口周围随机取点（3~radius 格），要求不与已有无人机重叠。
+--- 不再用"最近空位"单点，否则多架会挤在同一个位置。
+local function find_deploy_position(surface, port_entity, name, radius)
+  local max_radius = math.max(4, math.floor(radius))
+  for _ = 1, 20 do
+    local angle = math.random() * 2 * math.pi
+    local distance = math.random(3, max_radius)
+    local candidate = {
+      x = port_entity.position.x + math.cos(angle) * distance,
+      y = port_entity.position.y + math.sin(angle) * distance,
+    }
+    local position = surface.find_non_colliding_position(name, candidate, 2, 0.5)
+    if position and not has_nearby_drone(surface, position) then
+      return position
+    end
+  end
+  return nil
+end
+
 local function try_deploy(port)
   if game.tick < port.next_tick then return end
 
   local interval = math.max(5, global_int("crot-port-deploy-interval", 30))
   port.next_tick = game.tick + interval
+
+  if port.auto_deploy == false then return end
 
   local entity = port.entity
   if not (entity and entity.valid) then return end
@@ -148,7 +189,7 @@ local function try_deploy(port)
   local mk = Deploy.highest_mk(force)
   local name = Models.entity_name(model, mk)
 
-  local position = surface.find_non_colliding_position(name, entity.position, port.radius, 1)
+  local position = find_deploy_position(surface, entity, name, port.radius)
   if not position then return end
 
   local drone = surface.create_entity({
@@ -184,6 +225,9 @@ end
 function M.recall(port)
   local entity = port.entity
   local force = entity and entity.valid and entity.force or nil
+
+  -- 召回后停止自动部署，避免刚召回又立刻补满
+  port.auto_deploy = false
 
   for unit_number, drone in pairs(port.deployed) do
     local record = storage.crot.drone[unit_number]
@@ -287,6 +331,11 @@ function M.render(frame, player, port)
     { "crot.port-radius-value", port.radius })
 
   UI.separator(frame)
+  frame.add({
+    type = "button",
+    name = PREFIX .. "auto",
+    caption = port.auto_deploy and { "crot.port-auto-on" } or { "crot.port-auto-off" },
+  })
   frame.add({ type = "button", name = PREFIX .. "recall", caption = { "crot.port-recall" } })
   UI.label(frame, PREFIX .. "hint", { "crot.port-hint" }, UI.COLOR.muted)
 end
@@ -366,6 +415,8 @@ function M.on_gui_click(event)
 
   if name == PREFIX .. "gather-global" then
     set_attack_gather(port, nil)
+  elseif name == PREFIX .. "auto" then
+    port.auto_deploy = not port.auto_deploy
   elseif name == PREFIX .. "gather-inc" or name == PREFIX .. "gather-dec" then
     local delta = (name == PREFIX .. "gather-inc") and 1 or -1
     local base = port.attack_gather or AI.attack_gather(nil)

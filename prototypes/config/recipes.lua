@@ -1,7 +1,7 @@
 --[[
   作用：配方表（材料 / 工时）
   生效阶段：data（修改后必须重启）
-  关联设置：crot-recipe-cost-multiplier（材料数量倍率，向上取整，最小 1）
+  数值：材料数量固定，不再提供配方成本倍率设置
   修改说明：三张无人机配方的材料与工时 = 原版同名配方，只把产物换成本 mod 胶囊。
             原版基准（base/prototypes/recipe.lua）：
               defender-capsule   穿甲弹匣×3 + 电子电路×3 + 铁齿轮×3, 8s

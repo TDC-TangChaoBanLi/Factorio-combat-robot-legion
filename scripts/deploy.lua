@@ -197,7 +197,8 @@ function M.register(entity, player, model, mk)
     waypoint_index = 1,
     arrived_tick = nil,
     last_destination = nil,
-    combat_target = nil,   -- 攻击模式：本轮批准打击的目标坐标（由组级 AI 写入）
+    combat_target = nil,   -- 攻击模式：本轮批准打击的目标实体（由组级 AI 写入）
+    attack_origin = nil,   -- 攻击模式：进入攻击时记录的位置（防御者随机机动中心）
     gather_start = nil,    -- 攻击模式：本次集结令的计时起点
     attack_gather = nil,   -- 攻击模式：集结数量覆盖值（港口部署时写入；nil = 用全局设置）
     attack_ready = false,  -- 攻击模式：已到过集结点（参与"集结了几架"的计数）
@@ -240,6 +241,9 @@ function M.set_mode_at(record, entity, position, mode, player)
   elseif mode == "defend" or mode == "attack" then
     record.mode = mode
     record.anchor = { x = position.x, y = position.y }
+    if mode == "attack" then
+      record.attack_origin = { x = entity.position.x, y = entity.position.y }
+    end
     record.arrived_tick = nil
     M.rearm_attack(record)
     M.apply_mode(record, entity, player)
@@ -315,6 +319,7 @@ function M.register_no_side_effects(entity, old_record, mk)
     last_destination = nil,
     -- 换装不打断进行中的攻击：目标、集结计数与出击状态原样继承
     combat_target = old_record.combat_target,
+    attack_origin = old_record.attack_origin,
     gather_start = old_record.gather_start,
     attack_gather = old_record.attack_gather,
     attack_ready = old_record.attack_ready,
