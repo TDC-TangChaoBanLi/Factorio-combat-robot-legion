@@ -79,6 +79,15 @@ remote.add_interface("crot", {
     return true
   end,
 
+  --- 走真实投掷落地路径（create_entity + on_trigger_created）的测试入口
+  spawn_via_trigger = function(model, mk, position)
+    local surface = game.surfaces[1]
+    local entity = surface.create_entity({ name = Models.entity_name(model, mk), position = position, force = game.forces.player })
+    if not entity then return nil end
+    Deploy.on_trigger_created({ entity = entity })
+    return entity.unit_number
+  end,
+
   swap = function(unit_number, mk)
     return Upgrade.swap_one(unit_number, mk)
   end,

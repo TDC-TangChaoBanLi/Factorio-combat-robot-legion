@@ -61,7 +61,7 @@ function M.on_trigger_created(event)
     owner = { index = 0, force = entity.force, valid = false, character = nil }
   end
 
-  Deploy.register(entity, owner, info.model, info.mk)
+  M.register(entity, owner, info.model, info.mk)
 
   local record = storage.crot.drone[entity.unit_number]
   if record and user and user.valid then

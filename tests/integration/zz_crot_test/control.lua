@@ -54,6 +54,11 @@ script.on_init(function()
     check(remote.call("crot", "set_mode", unit_number, mode, 10, 10) == true, "set_mode failed: " .. mode)
   end
 
+  -- 走真实"投掷落地"路径（projectile create-entity -> on_trigger_created_entity）
+  local trigger_position = land_position("sentry-unit", { -30, 0 })
+  local trigger_unit = remote.call("crot", "spawn_via_trigger", "sentry", "mk1", trigger_position)
+  check(trigger_unit ~= nil, "trigger path did not register the drone")
+
   -- 港口
   local port_position = land_position("crot-drone-port", { 30, 0 })
   check(port_position ~= nil, "cannot find port position")
@@ -63,7 +68,7 @@ script.on_init(function()
   check(remote.call("crot", "port_insert", port, "sentry-unit-capsule", 3), "port insert failed")
 
   local state = remote.call("crot", "state")
-  check(state.drones == 3, "expected 3 drones, got " .. tostring(state.drones))
+  check(state.drones == 4, "expected 4 drones (3 capsule + 1 trigger), got " .. tostring(state.drones))
   check(state.ports == 1, "expected 1 port, got " .. tostring(state.ports))
 
   log("[CROT-TEST] on_init ok: drones=3 ports=1, swap+modes ok")
