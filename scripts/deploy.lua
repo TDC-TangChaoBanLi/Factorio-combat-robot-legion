@@ -1,39 +1,26 @@
 --[[
-  部署：胶囊投掷 -> 按"已研究最高 mk"生成实体 -> 注册进数量池 / 编组 -> 注入弹药。
+  部署：胶囊投掷 / 建造 -> 按"已研究最高 mk"生成实体 -> 注册进数量池 / 编组。
 
-  为什么在 on_player_used_capsule 里生成、而不是让投掷物 create-entity：
-    1. 需要知道投掷者（last_user）来归属编组与数量池
-    2. 需要按 force 的科技等级选择 mk2/mk3 原型
-    3. 需要保留品质（event.quality）
-  投掷物只负责视觉（见 prototypes/projectiles.lua）。
+  两条入口：
+    1. 投掷胶囊：projectile 的 target_effects 里 create-entity + trigger_created_entity
+       -> on_trigger_created_entity -> M.on_trigger_created（原 CRO 的做法）
+    2. 建造（蓝图 / 隐藏 item-with-entity-data 直接放置）
+       -> on_built_entity / on_robot_built_entity / script_raised_built -> M.on_built
 
-  弹药：三把枪的 ammo_category 分别是 bullet / laser / beam，
-  各需要一枚对应物品在 spider_ammo 里占位；枪的 ammo_consumption_modifier = 0 所以永不消耗。
+  为什么不再用 on_player_used_capsule 直接 create_entity：
+    那样没有投掷飞行过程，而且胶囊若带 place_result 会被引擎当成建筑直接放下。
+
+  武器：没有 gun / 弹药原型；scripts/weapons.lua 按 balance.guns 直接结算伤害与特效。
+
+  GUI：无人机注册后立刻 operable = false —— 原版蜘蛛 GUI 打不开，
+  玩家无法操作武器/弹药；信息面板见 scripts/drone_panel.lua。
 ]]
 
 local Models = require("prototypes/config/models")
-local B = require("prototypes/config/balance")
 local Runtime = require("scripts/config")
 local Capacity = require("scripts/capacity")
 
 local M = {}
-
--- 胶囊物品 -> 机型
-local CAPSULE_MODEL = {}
-for model, capsule in pairs(Models.capsule) do
-  CAPSULE_MODEL[capsule] = model
-end
-
--- 机型 -> 需要的弹药物品
-local MODEL_AMMO = {}
-for _, model in ipairs(Models.MODELS) do
-  local list = {}
-  for _, weapon in ipairs(B.model_guns[model]) do
-    local ammo = Models.ammo[B.guns[weapon].ammo_category]
-    if ammo then list[#list + 1] = ammo end
-  end
-  MODEL_AMMO[model] = list
-end
 
 local ENTITY_INDEX = Models.entity_index()
 
@@ -48,6 +35,11 @@ function M.on_trigger_created(event)
   if storage.crot.drone[entity.unit_number] then return nil end
 
   local user = entity.last_user
+  -- create-entity 出来的实体经常没有 last_user；投掷物的所有者才是真正的投掷者
+  if not (user and user.valid) then
+    local source = event.source
+    if source and source.valid then user = source.last_user end
+  end
   if not Capacity.has_room(entity.force, entity.surface) then
     local capsule = Models.capsule[info.model]
     entity.destroy()
@@ -73,6 +65,37 @@ function M.on_trigger_created(event)
   end
 
   return entity.unit_number, M.highest_mk(entity.force)
+end
+
+--- 实体被"建造"出来（蓝图 / 隐藏物品 / 其它 mod 脚本）时也要登记并补弹药。
+--- 胶囊投掷走的是 on_trigger_created_entity，不会进这里。
+function M.on_built(event)
+  local entity = event.entity or event.created_entity or event.destination
+  if not (entity and entity.valid) then return nil end
+
+  local info = ENTITY_INDEX[entity.name]
+  if not info then return nil end
+  if storage.crot.drone[entity.unit_number] then return nil end
+
+  local user = entity.last_user
+  local owner
+  if user and user.valid then
+    owner = { index = user.index, force = user.force, valid = true, character = user.character }
+  else
+    owner = { index = 0, force = entity.force, valid = false, character = nil }
+  end
+
+  M.register(entity, owner, info.model, info.mk)
+
+  local record = storage.crot.drone[entity.unit_number]
+  if record and user and user.valid then
+    local mode_setting = user.mod_settings["crot-default-drone-mode"]
+    if mode_setting and mode_setting.value then record.mode = mode_setting.value end
+    M.rearm_attack(record)
+    M.apply_mode(record, entity, user)
+  end
+
+  return entity.unit_number
 end
 
 --- 该势力已研究的最高 mk
@@ -136,18 +159,16 @@ function M.register(entity, player, model, mk)
     attack_gather = nil,   -- 攻击模式：集结数量覆盖值（港口部署时写入；nil = 用全局设置）
     attack_ready = false,  -- 攻击模式：已到过集结点（参与"集结了几架"的计数）
     attack_committed = false, -- 攻击模式：已获准出击（之后不再受集结数量限制）
+    next_shot = 0,         -- 武器效果层：下一轮齐射的 tick（scripts/weapons.lua）
   }
 
   Capacity.add(player.force.name, surface.index, 1)
   script.register_on_object_destroyed(entity)
 
-  -- 注入弹药占位
-  local ammo_inventory = entity.get_inventory(defines.inventory.spider_ammo)
-  if ammo_inventory then
-    for _, ammo in ipairs(MODEL_AMMO[model] or {}) do
-      ammo_inventory.insert({ name = ammo, count = 1 })
-    end
-  end
+  -- 无人机不允许玩家打开原版蜘蛛 GUI（避免武器/弹药面板与自动武器切换）。
+  -- 交互面板由 scripts/drone_panel.lua 通过"选中实体"提供。
+  entity.operable = false
+  entity.color = Models.COLOR[model]
 
   M.apply_mode(storage.crot.drone[unit_number], entity, player)
   return group
@@ -211,23 +232,9 @@ function M.apply_mode(record, entity, player)
   end
 end
 
---- 弹药是"占位符"：玩家若把 spider_ammo 里的弹药拖走，枪就哑火。
---- 这里只补缺失的、不删玩家塞进来的其它物品。
-function M.ensure_ammo(entity, model)
-  if not (entity and entity.valid) then return end
-  local inventory = entity.get_inventory(defines.inventory.spider_ammo)
-  if not inventory then return end
-
-  for _, ammo in ipairs(MODEL_AMMO[model] or {}) do
-    if inventory.get_item_count(ammo) <= 0 then
-      inventory.insert({ name = ammo, count = 1 })
-    end
-  end
-end
-
---- 定期自检弹药（按 unit_number 分桶，每 tick 只处理一个桶）
+--- 定期自检：原版 GUI 关闭状态 / 涂装（按 unit_number 分桶，每 tick 只处理一个桶）
 function M.tick()
-  local buckets = Runtime.ammo_repair_buckets
+  local buckets = Runtime.maintenance_buckets
   local bucket = game.tick % buckets
 
   for unit_number, record in pairs(storage.crot.drone) do
@@ -235,65 +242,12 @@ function M.tick()
       local group = storage.crot.group[record.group_key]
       local entity = group and group.member[unit_number]
       if entity and entity.valid then
-        M.ensure_ammo(entity, record.model)
+        -- 旧存档里的无人机：补上"不可打开"与默认涂装
+        if entity.operable then entity.operable = false end
+        if entity.color == nil then entity.color = Models.COLOR[record.model] end
       end
     end
   end
-end
-
---- 投掷胶囊时调用的入口
-function M.on_player_used_capsule(event)
-  local item = event.item
-  if not item then return end
-
-  local model = CAPSULE_MODEL[item.name]
-  if not model then return end
-
-  local player = game.get_player(event.player_index)
-  if not (player and player.valid and player.character) then return end
-
-  local force = player.force
-  local surface = player.surface
-
-  -- 数量池检查：满了就把胶囊退回
-  if not Capacity.has_room(force, surface) then
-    player.insert({ name = item.name, count = 1 })
-    player.create_local_flying_text({
-      text = { "crot.pool-full" },
-      create_at_cursor = true,
-    })
-    return
-  end
-
-  local mk = M.highest_mk(force)
-  local entity = surface.create_entity({
-    name = Models.entity_name(model, mk),
-    position = event.position,
-    force = force,
-    player = player,
-    quality = event.quality,
-    create_build_effect_smoke = true,
-  })
-
-  if not entity then
-    player.insert({ name = item.name, count = 1 })
-    return
-  end
-
-  local record = storage.crot.drone[entity.unit_number]
-  if not record then
-    -- register 之前先建 record 已被 register 处理，这里只是防御
-    M.register(entity, player, model, mk)
-    record = storage.crot.drone[entity.unit_number]
-  end
-
-  -- 默认模式来自每用户设置
-  local mode_setting = player.mod_settings["crot-default-drone-mode"]
-  if mode_setting and mode_setting.value then
-    record.mode = mode_setting.value
-  end
-  M.rearm_attack(record)
-  M.apply_mode(record, entity, player)
 end
 
 --- 换装机专用：不改变数量池计数，只重建记录并接续旧的模式 / 锚点 / 航点。
@@ -321,9 +275,15 @@ function M.register_no_side_effects(entity, old_record, mk)
     attack_gather = old_record.attack_gather,
     attack_ready = old_record.attack_ready,
     attack_committed = old_record.attack_committed,
+    next_shot = old_record.next_shot or 0,
   }
 
   script.register_on_object_destroyed(entity)
+
+  -- 换装出来的新机体同样不可打开原版 GUI，并继承机型涂装
+  entity.operable = false
+  entity.color = Models.COLOR[old_record.model]
+
   return storage.crot.drone[unit_number]
 end
 

@@ -16,12 +16,17 @@
     （设置 crot-attack-gather，默认 5；港口可覆盖）或单机等待超过 crot-attack-delay 秒后，
     才把最近目标写进 record.combat_target 并出击；未达标时在集结点 stop()。
     attack_ready 粘性记录"到过集结点"，出击后不会因队形散开而折返；
-    目标丢失时解除 committed 并返回集结点。目标按坐标缓存，每轮重算。
+    目标丢失时解除 committed 并返回集结点。目标存实体，每轮重算。
+
+  武器（scripts/weapons.lua）：
+    没有 gun / 弹药原型；每个 AI 轮次按 balance.guns 的 cooldown/range 直接结算伤害
+    并生成特效。group.enemies 里缓存的是实体，供武器层取目标。
 ]]
 
 local Models = require("prototypes/config/models")
 local B = require("prototypes/config/balance")
 local Runtime = require("scripts/config")
+local Weapons = require("scripts/weapons")
 
 local M = {}
 
@@ -75,7 +80,17 @@ end
 -- 敌人缓存（每组每轮扫描一次）
 -- ============================================================
 
-local ENEMY_TYPES = { "unit", "turret", "unit-spawner", "segmented-unit", "spider-unit" }
+-- 注意：炮台的具体类型是 ammo-/electric-/fluid-/artillery-turret，没有抽象的 "turret"
+local ENEMY_TYPES = {
+  "unit",
+  "ammo-turret",
+  "electric-turret",
+  "fluid-turret",
+  "artillery-turret",
+  "unit-spawner",
+  "segmented-unit",
+  "spider-unit",
+}
 
 local function refresh_enemies(group)
   group.enemies = {}
@@ -102,7 +117,8 @@ local function refresh_enemies(group)
     type = ENEMY_TYPES,
     limit = 40,
   })) do
-    group.enemies[enemy.unit_number] = { x = enemy.position.x, y = enemy.position.y }
+    -- 存实体而不是坐标：武器效果层要直接对目标结算伤害（scripts/weapons.lua）
+    group.enemies[enemy.unit_number] = enemy
   end
 end
 
@@ -134,9 +150,9 @@ local function update_defend(entity, record, group)
   local aggro2 = aggro * aggro
 
   local target = nil
-  for _, position in pairs(group.enemies) do
-    if distance2(anchor, position) <= aggro2 then
-      target = position
+  for _, enemy in pairs(group.enemies) do
+    if enemy.valid and distance2(anchor, enemy.position) <= aggro2 then
+      target = enemy.position
       break
     end
   end
@@ -173,20 +189,55 @@ local function nearest_target(surface_index, position, max_distance)
   return best
 end
 
+--- 盘旋航点：目标点移动了、或已经飞到上一个航点、或还没指令时才重写。
+--- 注意不能用 set_destination（它有 retarget_distance 阈值，圆周小步进会被它吞掉）。
+local function set_orbit_destination(entity, record, position)
+  local last = record.last_destination
+  local need = (last == nil)
+    or (entity.autopilot_destination == nil)
+    or (distance2(entity.position, last) <= Runtime.orbit_arrive_radius * Runtime.orbit_arrive_radius)
+    or (distance2(last, position) > B.retarget_distance * B.retarget_distance)
+
+  if need then
+    entity.autopilot_destination = { x = position.x, y = position.y }
+    record.last_destination = { x = position.x, y = position.y }
+  end
+end
+
 local function update_attack(entity, record)
   local target = record.combat_target
+  if target and not target.valid then
+    target = nil
+    record.combat_target = nil
+  end
 
   if target then
-    -- 已获准出击：保持在 orbit_radius 环上（该值必须小于最短枪射程，否则打不到）
-    local dx = entity.position.x - target.x
-    local dy = entity.position.y - target.y
+    local target_position = target.position
+    -- 接敌：先在 orbit_radius 环上就位，然后沿着圆周不断推进 -> 真正的"盘旋攻击"
+    local dx = entity.position.x - target_position.x
+    local dy = entity.position.y - target_position.y
     local d = math.sqrt(dx * dx + dy * dy)
     if d < 0.001 then dx, dy, d = 1, 0, 1 end
-    local k = Runtime.orbit_radius / d
-    set_destination(entity, record, {
-      x = target.x + dx * k,
-      y = target.y + dy * k,
-    })
+    local ux, uy = dx / d, dy / d
+
+    local point
+    if d > Runtime.orbit_radius + Runtime.orbit_approach_margin then
+      -- 还远：沿当前方位飞到环上
+      point = {
+        x = target_position.x + ux * Runtime.orbit_radius,
+        y = target_position.y + uy * Runtime.orbit_radius,
+      }
+    else
+      -- 已在环上：绕目标切向前进一个角度步进
+      local step = Runtime.orbit_tangent_step
+      local c, s = math.cos(step), math.sin(step)
+      point = {
+        x = target_position.x + (ux * c - uy * s) * Runtime.orbit_radius,
+        y = target_position.y + (ux * s + uy * c) * Runtime.orbit_radius,
+      }
+    end
+
+    set_orbit_destination(entity, record, point)
     return
   end
 
@@ -261,7 +312,8 @@ local function plan_attack(members, gathered, now)
       local target = nearest_target(record.surface_index, record.anchor, Runtime.attack_radius)
       if target then
         record.attack_committed = true
-        record.combat_target = { x = target.position.x, y = target.position.y }
+        -- 直接存实体：武器效果层要拿它结算伤害（死亡后 valid 变 false，下一轮会重算）
+        record.combat_target = target
       else
         -- 没有目标：解除出击状态，回集结点待命；下一次有目标时再集结
         record.attack_committed = false
@@ -337,6 +389,9 @@ function M.update()
           update_patrol(entity, record, player)
         end
         -- attack 已在 plan_attack 处理
+
+        -- 武器效果：所有模式都在这里按 cooldown 自动开火（替代原版 gun）
+        Weapons.fire(entity, record, group)
       end
 
       if not next(group.member) then

@@ -1,13 +1,15 @@
 --[[
   投掷物层。
 
-  重要变更（相对 CRO）：
-    原版 CRO 的胶囊投掷物用 target_effects = create-entity 直接把无人机"变"出来，
-    但那样无法按"已研究的最高 mk"选择原型、也拿不到投掷者的 last_user。
-    所以这里把 create-entity 去掉：投掷物只负责视觉与落地反馈，
-    真正的生成在 scripts/deploy.lua 的 on_player_used_capsule 里完成。
+  投掷管线（与原 CRO 一致）：
+    胶囊 capsule_action -> projectile（本文件）-> target_effects 里的
+    create-entity + trigger_created_entity -> control.lua 的 on_trigger_created_entity
+    -> scripts/deploy.lua 注册 / 注入弹药 / 按最高 mk 换装。
 
-  指令器的投掷物同理，只做视觉；模式选择在 scripts/commander.lua。
+  所以这里必须保留 create-entity；只做视觉的是指令器的投掷物。
+
+  注意：胶囊物品不要再设 place_result，否则引擎会把它当建筑直接放下，
+  跳过投掷与注册（本模组曾经踩过：无人机没有编组、没有弹药）。
 ]]
 
 local sounds = require("__base__/prototypes/entity/sounds")

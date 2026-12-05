@@ -62,18 +62,6 @@ local function swap(entity, record, target_mk)
   local health = math.max(1, math.floor(new_entity.max_health * ratio))
   new_entity.health = math.min(health, new_entity.max_health)
 
-  -- 弹药（旧机里可能还有占位弹药，直接搬过去更稳）
-  local old_ammo = entity.get_inventory(defines.inventory.spider_ammo)
-  local new_ammo = new_entity.get_inventory(defines.inventory.spider_ammo)
-  if old_ammo and new_ammo then
-    for i = 1, #old_ammo do
-      local stack = old_ammo[i]
-      if stack and stack.valid_for_read then
-        new_ammo.insert({ name = stack.name, count = stack.count })
-      end
-    end
-  end
-
   -- 先把编组/模式数据搬过去，再通知外部模组，最后销毁旧机
   local old_unit_number = entity.unit_number
   local group = storage.crot.group[record.group_key]

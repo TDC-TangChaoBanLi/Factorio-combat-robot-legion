@@ -43,53 +43,8 @@ for _, model in ipairs(Models.MODELS) do
   end
 end
 
--- 弹药占位：不消耗，只需要"在对应 ammo_category 插槽里存在"。
--- 图标按用户要求：原版弹夹 / 激光 / 电击类图标 + 无人机角标。
-local ELECTRIC_ICON = (data.raw["item"]["tesla-turret"] or data.raw["item"]["discharge-defense-equipment"]).icon
-local LASER_ICON = data.raw["item"]["laser-turret"].icon
-
-local ammo = {
-  {
-    name = Models.ammo.laser,
-    ammo_category = "laser",
-    icon = LASER_ICON,
-    beam = Models.beam_name("laser", "mk1"),
-    order = "z[crot]-a[laser]",
-  },
-  {
-    name = Models.ammo.electric,
-    ammo_category = "electric",
-    icon = ELECTRIC_ICON,
-    beam = Models.beam_name("arc", "mk1"),
-    order = "z[crot]-b[beam]",
-  },
-}
-
-for _, spec in ipairs(ammo) do
-  prototypes[#prototypes + 1] = {
-    type = "ammo",
-    name = spec.name,
-    icons = Models.item_icons(spec.icon or ELECTRIC_ICON, Models.BADGE.drone),
-    hidden = true,
-    subgroup = "ammo",
-    order = spec.order,
-    ammo_category = spec.ammo_category,
-    magazine_size = 1,
-    stack_size = 1,
-    ammo_type = {
-      category = spec.ammo_category,
-      action = {
-        type = "direct",
-        action_delivery = {
-          type = "beam",
-          beam = spec.beam,
-          max_length = 30,
-          duration = 20,
-        },
-      },
-    },
-  }
-end
+-- 弹药：已移除。三种武器改为 scripts/weapons.lua 里的"效果"（直接结算伤害 +
+-- 光束/枪口特效），不再需要任何弹药物品或 ammo_category 占位。
 
 -- 指令器（对地投掷 -> 弹窗选模式）
 prototypes[#prototypes + 1] = {

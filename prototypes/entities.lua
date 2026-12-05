@@ -2,8 +2,9 @@
   实体层：3 机型 × 3 mk = 9 个 spider-vehicle 原型 + 1 条共享的不可见腿。
 
   为什么必须是 spider-vehicle（见 docs 2.2）：
-    只有它同时支持 guns 数组（多枪同时开火）、autopilot_destination（脚本驾驶）、
-    minable 回收、品质、以及被建设机器人维修。
+    只有它同时支持 autopilot_destination（脚本驾驶）、多武器（本文件不再挂 gun，
+    武器伤害改由 scripts/weapons.lua 按 balance.guns 直接结算）、minable 回收、
+    品质、以及被建设机器人维修。
 
   与蜘蛛机甲的三重隔离：
     allow_passengers = false      -> SpidertronEnhancements 不会生成 dummy，玩家也进不去
@@ -18,7 +19,6 @@
 ]]
 
 local Models = require("config/models")
-local B = require("config/balance")
 local A = require("config/apply")
 local animations = require("animations")
 
@@ -73,6 +73,15 @@ local function scale_graphics(value, k)
   for _, child in pairs(value) do scale_graphics(child, k) end
 end
 
+-- 给机体层上静态色（阴影与 runtime-tint 面罩层跳过）
+local function tint_graphics(value, tint)
+  if type(value) ~= "table" then return end
+  if value.filename and not value.apply_runtime_tint and not value.draw_as_shadow then
+    value.tint = tint
+  end
+  for _, child in pairs(value) do tint_graphics(child, tint) end
+end
+
 -- 克隆一份图形表并改成"飞行单位"渲染层（与 CRO 一致）
 local function graphics_set_for(model, k)
   local set = util.table.deepcopy(animations[GRAPHICS_KEY[model]])
@@ -84,6 +93,7 @@ local function graphics_set_for(model, k)
   set.autopilot_destination_queue_on_map_visualisation = util.empty_sprite()
   set.autopilot_destination_on_map_visualisation = util.empty_sprite()
   scale_graphics(set, k)
+  tint_graphics(set, Models.BODY_TINT[model])
   return set
 end
 
@@ -135,11 +145,6 @@ local prototypes = { leg }
 
 for _, model in ipairs(Models.MODELS) do
   for _, mk in ipairs(Models.MKS) do
-    local guns = {}
-    for _, weapon in ipairs(B.model_guns[model]) do
-      guns[#guns + 1] = Models.gun_name(weapon, mk)
-    end
-
     local visual_scale = MODEL_SCALE[model]
     local prototype = {
       type = "spider-vehicle",
@@ -168,7 +173,8 @@ for _, model in ipairs(Models.MODELS) do
       braking_force = 1,
       friction_force = 1,
 
-      guns = guns,
+      -- 两者在 spider-vehicle 原型里是必填项（即使没有再挂 gun）
+      -- 武器改由 scripts/weapons.lua 的"效果"结算，见 docs 7.4
       automatic_weapon_cycling = true,
       chain_shooting_cooldown_modifier = 0.5,
 

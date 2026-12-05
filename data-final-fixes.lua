@@ -1,4 +1,4 @@
-﻿--[[
+--[[
   data-final-fixes：所有 mod 的原型都已创建，这里做"最后一遍"修补。
 
   本文件做四件事：
@@ -149,11 +149,12 @@ if A.flag("crot-debug-print-balance", false) then
   end
   check("spider-leg", Models.LEG)
 
-  -- 9 把枪 + 6 条光束
+  -- 6 条纯视觉光束（武器伤害改由 scripts/weapons.lua 结算，不再有 gun 原型）
   for _, weapon in ipairs(Models.WEAPONS) do
-    for _, mk in ipairs(Models.MKS) do
-      check("gun", Models.gun_name(weapon, mk))
-      if weapon ~= "mg" then check("beam", Models.beam_name(weapon, mk)) end
+    if weapon ~= "mg" then
+      for _, mk in ipairs(Models.MKS) do
+        check("beam", Models.beam_name(weapon, mk))
+      end
     end
   end
 
@@ -166,7 +167,7 @@ if A.flag("crot-debug-print-balance", false) then
   check("technology", Models.TECH.upgrade3)
 
   if #missing == 0 then
-    log("[crot] prototype self-check: OK (9 drones, 9 guns, 6 beams, 3 recipes, 3 techs)")
+    log("[crot] prototype self-check: OK (9 drones, 6 beams, 3 recipes, 3 techs)")
   else
     log("[crot] prototype self-check: MISSING -> " .. table.concat(missing, ", "))
   end

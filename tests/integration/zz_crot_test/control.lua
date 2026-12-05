@@ -43,6 +43,13 @@ script.on_init(function()
     spawned[#spawned + 1] = unit_number
   end
 
+  -- 武器是"效果"而非弹药：不应再有任何弹药占位，也不允许打开原版蜘蛛 GUI
+  for index, model in ipairs({ "defender", "sentry", "destroyer" }) do
+    local state = remote.call("crot", "drone_state", spawned[index])
+    check(state ~= nil, "drone_state missing for " .. model)
+    check(state.operable == false, model .. " should not be operable (vanilla GUI must stay closed)")
+  end
+
   -- 换装：mk1 -> mk2，应保留血量比例
   local first = spawned[1]
   local swapped = remote.call("crot", "swap", first, "mk2")
@@ -118,15 +125,39 @@ script.on_init(function()
   check(after_spawn.drones == baseline.drones + 5,
     "attack scenario drones not registered (" .. tostring(after_spawn.drones) .. ")")
 
+  -- 武器效果伤害：mk3 防御者的机枪配置伤害 18（旧 gun+弹夹方案只有原版弹药的 8）
+  do
+    local target_position = land_position("gun-turret", { 0, 40 }, 20)
+    check(target_position ~= nil, "weapon test target position missing")
+    local target = surface.create_entity({
+      name = "gun-turret", position = target_position, force = "enemy",
+    })
+    check(target and target.valid, "weapon test target missing")
+    local position = { x = target_position.x + 10, y = target_position.y }
+    local unit_number = remote.call("crot", "spawn", "defender", "mk3", position, 0)
+    check(unit_number ~= nil, "weapon test drone missing")
+    remote.call("crot", "set_mode", unit_number, "defend", position.x, position.y)
+    storage.weapon_test = { target = target, drone = unit_number }
+  end
+
   log("[CROT-TEST] on_init ok: drones=4 ports=1, swap+modes ok, attack scenario ready")
 end)
 
--- 攻击集结状态机：每 10 tick 巡检一次（跳过 tick 0）
+-- 攻击集结状态机 + 武器靶子回血。
+-- on_nth_tick 同一个 tick 只能注册一个处理器，所以靶子回血必须并进这个 10 tick 处理器。
 script.on_nth_tick(10, function()
   local attack = storage.attack
   if not attack or game.tick == 0 then return end
 
   local tick = game.tick
+
+  -- 武器测试靶子：记录单次齐射伤害并回满，避免 300 tick 内被打死
+  local weapon_test = storage.weapon_test
+  if weapon_test and weapon_test.target and weapon_test.target.valid then
+    local missing = weapon_test.target.max_health - weapon_test.target.health
+    if missing > (weapon_test.max_damage or 0) then weapon_test.max_damage = missing end
+    weapon_test.target.health = weapon_test.target.max_health
+  end
 
   if attack.stage == "gather" then
     local state = remote.call("crot", "drone_state", attack.leader)
@@ -177,12 +208,25 @@ script.on_nth_tick(10, function()
   end
 end)
 
--- 跑一段时间后断言港口真的部署了无人机
+-- 港口 / 武器伤害断言（on_nth_tick(300) 也会在 tick 0 触发，跳过 0）
 script.on_nth_tick(300, function()
+  if game.tick == 0 then return end
+
   local baseline = remote.call("crot", "state")
   check(baseline.drones >= 4, "port did not deploy any drone (drones=" .. tostring(baseline.drones) .. ")")
   check(baseline.deployed >= 4, "capacity counter mismatch (deployed=" .. tostring(baseline.deployed) .. ")")
 
   log(string.format("[CROT-TEST] after %d ticks: drones=%d ports=%d deployed=%d/%d",
     game.tick, baseline.drones, baseline.ports, baseline.deployed, baseline.limit))
+
+  -- 武器效果伤害：mk3 机枪每次 18 点（旧的 gun + 原版弹夹方案只有 8 点）
+  local weapon_test = storage.weapon_test
+  if weapon_test and weapon_test.target and weapon_test.target.valid then
+    check((weapon_test.max_damage or 0) >= 18,
+      string.format("weapon effect damage too low: max volley damage %.1f (expected >= 18)",
+        weapon_test.max_damage or 0))
+    log(string.format("[CROT-TEST] weapon test: max volley damage %.1f", weapon_test.max_damage or 0))
+  else
+    error("[CROT-TEST FAIL] weapon test target is gone")
+  end
 end)

@@ -1,17 +1,25 @@
 --[[
   无人机只读面板（docs 5.2 / 10.4）。
 
-  打开方式：玩家点开我们的 spider-vehicle（原版蜘蛛窗口照常显示），
-  本面板以 relative GUI 挂在窗口右侧。
+  为什么不是 on_gui_opened：
+    无人机原型在注册时设了 `operable = false`，原版蜘蛛 GUI 打不开 ——
+    玩家既拿不走/放不进弹药，也看不到"自动武器切换"开关。
+    需要的信息与操作全部由本面板提供。
 
-  只读项：机型名、生命、当前模式、攻击集结数量。
-  可写项：四个模式按钮（只影响这一架）。
+  打开方式：左键选中一架无人机（on_selected_entity_changed + player.selected）。
+  面板挂在 player.gui.left，选中其它东西 / 点关闭按钮时收起。
 
-  弹药：面板只显示说明；打开时 + Deploy.tick() 会补回被拖走的占位弹药，
-  玩家拿不走"开火能力"（见 docs 5.2 的确认方案）。
+  内容：
+    - 机型名（标题）、当前模式、生命条
+    - 武器与弹药（只读：枪名 / 弹药名 / 数量）
+    - 攻击集结数量（攻击模式）
+    - 四个模式按钮（仅机主或同势力）
+    - 关闭按钮（同时清除选中，便于再次点击打开）
 ]]
 
 local Models = require("prototypes/config/models")
+local B = require("prototypes/config/balance")
+local A = require("prototypes/config/apply")
 local Deploy = require("scripts/deploy")
 local AI = require("scripts/ai")
 local UI = require("scripts/ui")
@@ -22,12 +30,9 @@ local FRAME = "crot-droneui-frame"
 local PREFIX = "crot-droneui-"
 local MODE_PREFIX = PREFIX .. "mode-"
 
-local DRONE_NAMES = Models.all_entity_names()
-
-local function anchor()
-  return UI.anchor(defines.relative_gui_type.spider_vehicle_gui,
-    defines.relative_gui_position.right, nil, DRONE_NAMES)
-end
+-- ============================================================
+-- 小工具
+-- ============================================================
 
 local function entity_of(unit_number, record)
   local group = storage.crot.group[record.group_key]
@@ -43,10 +48,6 @@ local function can_command(player, record)
   return record.player_index == player.index
 end
 
--- ============================================================
--- 渲染
--- ============================================================
-
 local function health_text(entity)
   return {
     "crot.drone-health",
@@ -60,6 +61,29 @@ local function health_ratio(entity)
   return entity.health / entity.max_health
 end
 
+--- 本机型的武器效果（纯只读：名称 / mk / 伤害 / 射程；没有弹药）
+local function weapon_rows(record)
+  local rows = {}
+  for _, weapon in ipairs(B.model_guns[record.model]) do
+    rows[#rows + 1] = {
+      weapon = weapon,
+      name = Models.weapon_locale(weapon),
+      mk = Models.MK_LEVEL[record.mk] or 1,
+      damage = A.gun_damage(weapon, record.mk),
+      range = B.guns[weapon].range,
+    }
+  end
+  return rows
+end
+
+local function weapon_caption(row)
+  return { "crot.drone-weapon-line", { row.name }, row.mk, row.damage, row.range }
+end
+
+-- ============================================================
+-- 渲染
+-- ============================================================
+
 function M.render(frame, player, record, entity)
   local ratio = health_ratio(entity)
 
@@ -70,7 +94,13 @@ function M.render(frame, player, record, entity)
   UI.progress(frame, PREFIX .. "bar", ratio)
 
   UI.separator(frame)
+  UI.label(frame, PREFIX .. "weapons-heading", { "crot.drone-weapons-heading" }, UI.COLOR.muted)
 
+  for _, row in ipairs(weapon_rows(record)) do
+    UI.label(frame, PREFIX .. "weapon-" .. row.weapon, weapon_caption(row), UI.COLOR.normal)
+  end
+
+  UI.separator(frame)
   local allowed = can_command(player, record)
   UI.mode_buttons(frame, MODE_PREFIX, record.mode, allowed)
   if not allowed then
@@ -83,32 +113,35 @@ function M.render(frame, player, record, entity)
       { "crot.drone-gather", AI.attack_gather(record), source }, UI.COLOR.accent)
   end
 
-  UI.label(frame, PREFIX .. "ammo", { "crot.drone-ammo-note" }, UI.COLOR.muted)
+  UI.label(frame, PREFIX .. "ammo-note", { "crot.drone-readonly" }, UI.COLOR.muted)
+  frame.add({ type = "button", name = PREFIX .. "close", caption = { "crot.drone-close" } })
 end
 
-local function close(player)
+-- ============================================================
+-- 打开 / 关闭 / 重绘
+-- ============================================================
+
+local function close(player, clear_selection)
   UI.close(player, FRAME)
-  local open = storage.crot.ui[player.index]
-  if open and open.kind == "drone" then storage.crot.ui[player.index] = nil end
+
+  local open_state = storage.crot.ui[player.index]
+  if open_state and open_state.kind == "drone" then storage.crot.ui[player.index] = nil end
+
+  if clear_selection and player.valid then
+    player.selected = nil
+  end
 end
 
-local function open(player, record, entity)
-  local frame = UI.relative_frame(player, FRAME, entity.localised_name, anchor())
-  storage.crot.ui[player.index] = { kind = "drone", unit_number = record.unit_number }
-  M.render(frame, player, record, entity)
-end
-
---- 重建当前面板（模式/集结数量变化后调用）
-function M.refresh(player)
+local function rebuild(player)
   local open_state = storage.crot.ui[player.index]
   if not (open_state and open_state.kind == "drone") then return end
 
   local record = storage.crot.drone[open_state.unit_number]
   local entity = record and entity_of(open_state.unit_number, record)
-  local frame = player.gui.relative[FRAME]
+  local frame = player.gui.left[FRAME]
 
   if not (record and entity and frame) then
-    close(player)
+    close(player, false)
     return
   end
 
@@ -116,36 +149,43 @@ function M.refresh(player)
   M.render(frame, player, record, entity)
 end
 
+local function open(player, record, entity)
+  local frame = player.gui.left[FRAME]
+  if not frame then
+    frame = player.gui.left.add({
+      type = "frame",
+      name = FRAME,
+      caption = entity.localised_name,
+      direction = "vertical",
+    })
+  else
+    frame.caption = entity.localised_name
+    frame.clear()
+  end
+
+  storage.crot.ui[player.index] = { kind = "drone", unit_number = record.unit_number }
+  M.render(frame, player, record, entity)
+end
+
 -- ============================================================
 -- 事件
 -- ============================================================
 
-function M.on_gui_opened(event)
-  local entity = event.entity
-  if not (entity and entity.valid) then return end
-
-  local record = storage.crot.drone[entity.unit_number]
-  if not record then return end
-
+--- 左键选中无人机 -> 打开；选中其它实体 / 空选 -> 关闭
+function M.on_selected_entity_changed(event)
   local player = game.get_player(event.player_index)
   if not (player and player.valid) then return end
 
-  -- 打开面板顺手把被拖走的占位弹药补回去（周期自检在 Deploy.tick）
-  Deploy.ensure_ammo(entity, record.model)
-  open(player, record, entity)
-end
-
-function M.on_gui_closed(event)
-  local player = game.get_player(event.player_index)
-  if not (player and player.valid) then return end
-
-  local open_state = storage.crot.ui[player.index]
-  if not (open_state and open_state.kind == "drone") then return end
-
-  local entity = event.entity
-  if entity and entity.unit_number == open_state.unit_number then
-    close(player)
+  local entity = player.selected
+  if entity and entity.valid then
+    local record = storage.crot.drone[entity.unit_number]
+    if record then
+      open(player, record, entity)
+      return
+    end
   end
+
+  close(player, false)
 end
 
 function M.on_gui_click(event)
@@ -153,41 +193,50 @@ function M.on_gui_click(event)
   if not (element and element.valid) then return false end
 
   local name = element.name
-  if name:sub(1, #MODE_PREFIX) ~= MODE_PREFIX then return false end
+  if name:sub(1, #PREFIX) ~= PREFIX then return false end
 
   local player = game.get_player(event.player_index)
   if not (player and player.valid) then return true end
 
   local open_state = storage.crot.ui[player.index]
-  if not (open_state and open_state.kind == "drone") then return true end
+  if not (open_state and open_state.kind == "drone") then
+    close(player, false)
+    return true
+  end
+
+  if name == PREFIX .. "close" then
+    close(player, true)
+    return true
+  end
 
   local record = storage.crot.drone[open_state.unit_number]
   local entity = record and entity_of(open_state.unit_number, record)
   if not (record and entity) then
-    close(player)
+    close(player, false)
     return true
   end
 
+  if name:sub(1, #MODE_PREFIX) ~= MODE_PREFIX then return true end
   if not can_command(player, record) then return true end
 
   local mode = name:sub(#MODE_PREFIX + 1)
   if Deploy.set_mode_at(record, entity, entity.position, mode, player) then
-    M.refresh(player)
+    rebuild(player)
   end
   return true
 end
 
 -- ============================================================
--- 周期刷新（血量）
+-- 周期刷新（生命 / 弹药数量）
 -- ============================================================
 
 local function update_dynamic(player, open_state)
-  local frame = player.gui.relative[FRAME]
+  local frame = player.gui.left[FRAME]
   local record = storage.crot.drone[open_state.unit_number]
   local entity = record and entity_of(open_state.unit_number, record)
 
   if not (frame and record and entity) then
-    close(player)
+    close(player, false)
     return
   end
 
@@ -199,6 +248,13 @@ local function update_dynamic(player, open_state)
   end
   local bar = frame[PREFIX .. "bar"]
   if bar then bar.value = ratio end
+
+  -- 武器伤害会随 mk / 难度档变化（换装后 unit_number 会变，通常面板已重开）；
+  -- 这里只在轻微刷新时更新武器行，成本可忽略。
+  for _, row in ipairs(weapon_rows(record)) do
+    local label = frame[PREFIX .. "weapon-" .. row.weapon]
+    if label then label.caption = weapon_caption(row) end
+  end
 end
 
 function M.refresh_ui()

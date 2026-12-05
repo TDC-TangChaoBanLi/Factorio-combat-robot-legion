@@ -36,26 +36,20 @@ M.capsule = {
   destroyer = "destroyer-unit-capsule",
 }
 
--- 武器名（配置里的 key）与原型名
+-- 武器名（配置里的 key）与光束原型名（伤害改由 scripts/weapons.lua 结算）
 M.WEAPONS = { "mg", "laser", "arc" }
-
-function M.gun_name(weapon, mk)
-  return "drone-gun-" .. weapon .. "-" .. mk
-end
 
 function M.beam_name(weapon, mk)
   return "drone-" .. weapon .. "-beam-" .. mk
 end
 
+-- 武器的显示名（没有 gun 原型了，GUI 用这组 locale key）
+function M.weapon_locale(weapon)
+  return "crot.weapon-" .. weapon
+end
+
 -- 共享的不可见腿
 M.LEG = "drone-leg"
-
--- 弹药物品（按 ammo_category 配对，见 balance.guns）
-M.ammo = {
-  bullet = "piercing-rounds-magazine",  -- 原版物品
-  laser  = "drone-ammo-laser",          -- 本 mod 隐藏弹药
-  electric = "drone-ammo-electric",     -- 本 mod 隐藏弹药（原版 electric 类别）
-}
 
 -- 建筑与物品
 M.DRONE_PORT = "crot-drone-port"
@@ -83,6 +77,13 @@ M.BADGE = {
 }
 
 -- GUI 模式图标（32×32 sprite-button）
+-- 注意：GUI 的 sprite 只能填 sprite 原型名（见 prototypes/ui-sprites.lua），
+-- 不能直接填 PNG 路径，否则运行时报 "Unknown sprite"。
+function M.mode_sprite(mode)
+  return "crot-mode-" .. mode
+end
+
+-- 同一图标的文件路径（供养 sprite 原型 / 其它 data 阶段用途）
 function M.mode_icon(mode)
   return M.icon("crot-mode-" .. mode .. ".png")
 end
@@ -91,6 +92,22 @@ end
 function M.minimap_icon(model)
   return M.icon(model .. "-icon.png")
 end
+
+--[[ 机型涂装：
+     机体贴图是原版灰白图，用 BODY_TINT 乘出对应颜色；
+     发光/面罩层仍用 apply_runtime_tint，运行时由 entity.color（COLOR）上色。
+     顺序与图标一致：防御者天蓝 / 哨兵苹果绿 / 歼灭者红。 ]]
+M.COLOR = {
+  defender  = { r = 0.24, g = 0.58, b = 1.00, a = 1.0 },
+  sentry    = { r = 0.40, g = 0.86, b = 0.32, a = 1.0 },
+  destroyer = { r = 0.92, g = 0.26, b = 0.22, a = 1.0 },
+}
+
+M.BODY_TINT = {
+  defender  = { r = 0.60, g = 0.78, b = 1.00, a = 1.0 },
+  sentry    = { r = 0.62, g = 0.92, b = 0.56, a = 1.0 },
+  destroyer = { r = 1.00, g = 0.60, b = 0.56, a = 1.0 },
+}
 
 --- 物品图标上的角标层。
 --- 文档：expected_icon_size / 2 = 32 单位是整体图标的宽高，半宽 16；

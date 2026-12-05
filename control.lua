@@ -129,18 +129,22 @@ remote.add_interface("crot", {
     if not (entity and entity.valid) then return nil end
 
     local target = record.combat_target
+    if target and not target.valid then target = nil end
     local destination = record.last_destination
 
     return {
       mode = record.mode,
       position = { x = entity.position.x, y = entity.position.y },
       anchor = { x = record.anchor.x, y = record.anchor.y },
-      combat_target = target and { x = target.x, y = target.y } or nil,
+      combat_target = target and { x = target.position.x, y = target.position.y } or nil,
+      combat_target_id = target and target.unit_number or nil,
       destination = destination and { x = destination.x, y = destination.y } or nil,
       gather_start = record.gather_start,
       gather = AI.attack_gather(record),
       ready = record.attack_ready,
       committed = record.attack_committed,
+      operable = entity.operable,
+      next_shot = record.next_shot,
     }
   end,
 
@@ -264,14 +268,22 @@ end)
 
 local function on_built(event)
   local entity = event.entity or event.created_entity
-  if entity and entity.valid and entity.name == Models.DRONE_PORT then
+  if not (entity and entity.valid) then return end
+
+  if entity.name == Models.DRONE_PORT then
     DronePort.register(entity)
+  else
+    Deploy.on_built(event)
   end
 end
 
 script.on_event(defines.events.on_built_entity, on_built)
 script.on_event(defines.events.on_robot_built_entity, on_built)
 script.on_event(defines.events.script_raised_built, on_built)
+
+script.on_event(defines.events.on_entity_cloned, function(event)
+  Deploy.on_built({ entity = event.destination })
+end)
 
 -- ============================================================
 -- 清理
@@ -342,8 +354,12 @@ end)
 -- ============================================================
 
 script.on_event(defines.events.on_gui_opened, function(event)
-  DronePanel.on_gui_opened(event)
   DronePort.on_gui_opened(event)
+end)
+
+--- 无人机不可打开原版 GUI（operable = false）；由"选中实体"驱动只读面板
+script.on_event(defines.events.on_selected_entity_changed, function(event)
+  DronePanel.on_selected_entity_changed(event)
 end)
 
 script.on_event(defines.events.on_gui_click, function(event)
@@ -356,7 +372,6 @@ end)
 script.on_event(defines.events.on_gui_closed, function(event)
   Commander.on_gui_closed(event)
   DronePort.on_gui_closed(event)
-  DronePanel.on_gui_closed(event)
 end)
 
 -- ============================================================

@@ -80,12 +80,13 @@ function UI.relative_frame(player, name, caption, anchor)
   })
 end
 
---- 销毁某个玩家身上的面板（relative 与 screen 两处都查，兼容旧版残留）
+--- 销毁某个玩家身上的面板（relative / screen / left / top 都查，兼容旧版残留）
 function UI.close(player, name)
-  local relative = player.gui.relative[name]
-  if relative then relative.destroy() end
-  local screen = player.gui.screen[name]
-  if screen then screen.destroy() end
+  local roots = { player.gui.relative, player.gui.screen, player.gui.left, player.gui.top }
+  for _, root in ipairs(roots) do
+    local element = root[name]
+    if element then element.destroy() end
+  end
 end
 
 --- 模式图标按钮组；元素名为 prefix .. mode（on_gui_click 靠它分派）
@@ -97,7 +98,7 @@ function UI.mode_buttons(parent, prefix, current_mode, enabled)
     row.add({
       type = "sprite-button",
       name = prefix .. mode,
-      sprite = Models.mode_icon(mode),
+      sprite = Models.mode_sprite(mode),
       tooltip = { "crot.mode-" .. mode },
       enabled = enabled ~= false and mode ~= current_mode,
     })
@@ -140,14 +141,14 @@ function UI.selftest(player)
       icons.add({
         type = "sprite-button",
         name = "crot-ui-selftest-" .. mode,
-        sprite = Models.mode_icon(mode),
+        sprite = Models.mode_sprite(mode),
         tooltip = { "crot.mode-" .. mode },
       })
     end
     icons.add({
       type = "sprite-button",
       name = "crot-ui-selftest-recall",
-      sprite = Models.mode_icon("recall"),
+      sprite = Models.mode_sprite("recall"),
       tooltip = { "crot.mode-recall" },
     })
 

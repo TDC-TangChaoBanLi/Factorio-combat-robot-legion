@@ -90,6 +90,7 @@ function M.run()
     unit_number = 10,
     group_key = "0|1",
     model = "defender",
+    mk = "mk1",
     mode = "attack",
     attack_gather = nil,
     attack_committed = false,
@@ -152,8 +153,11 @@ function M.run()
     T:truthy(find(frame, "crot-droneui-mode"), "drone mode label")
     T:truthy(find(frame, "crot-droneui-health"), "drone health label")
     T:truthy(find(frame, "crot-droneui-bar"), "drone health bar")
+    T:truthy(find(frame, "crot-droneui-weapons-heading"), "drone weapons heading")
+    T:truthy(find(frame, "crot-droneui-weapon-mg"), "drone weapon row")
     T:truthy(find(frame, "crot-droneui-gather"), "drone gather label (attack mode)")
-    T:truthy(find(frame, "crot-droneui-ammo"), "drone ammo note")
+    T:truthy(find(frame, "crot-droneui-ammo-note"), "drone read-only note")
+    T:truthy(find(frame, "crot-droneui-close"), "drone close button")
     T:eq(find(frame, "crot-droneui-mode-attack").spec.enabled, false, "current mode disabled")
     T:eq(find(frame, "crot-droneui-mode-follow").spec.enabled, true, "other mode enabled")
     T:truthy(find(frame, "crot-droneui-mode-follow").spec.sprite:find("crot%-mode%-follow"),

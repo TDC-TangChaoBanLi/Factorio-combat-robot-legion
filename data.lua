@@ -8,8 +8,8 @@
 ]]
 
 require("prototypes/items")
-require("prototypes/guns")
 require("prototypes/beams")
+require("prototypes/ui-sprites")
 
 require("prototypes/entities")
 require("prototypes/projectiles")

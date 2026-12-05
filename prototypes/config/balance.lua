@@ -33,14 +33,15 @@ B.resistances = {
 B.unlisted_damage_resistance = 0
 
 --[[ ===== 武器基准（mk1 数值）=====
-     kind = "projectile"：伤害直接写在枪原型里
-     kind = "beam"      ：伤害写在独立 beam 原型里，枪统一 damage_modifier = 1
-                           （这样"伤害数字"永远只出现在一个地方）
-     cooldown 单位 tick；range 单位格 ]]
+     三种武器都是"纯效果"：没有 gun / ammo 原型，由 scripts/weapons.lua 按
+     cooldown 直接结算伤害并生成特效（mg = 枪口/命中爆点，laser/arc = 光束）。
+     kind = "projectile"：命中特效 + 直接伤害（物理，原版子弹也是 hitscan）
+     kind = "beam"      ：生成对应 beam 原型（纯视觉）
+     cooldown 单位 tick；range 单位格；damage_type 交给原版抗性结算 ]]
 B.guns = {
-  mg    = { kind = "projectile", damage =  8, damage_type = "physical", cooldown = 20, range = 15, ammo_category = "bullet" },
-  laser = { kind = "beam",       damage = 12, damage_type = "laser",    cooldown = 20, range = 15, ammo_category = "laser"  },
-  arc   = { kind = "beam",       damage = 30, damage_type = "electric", cooldown = 20, range = 20, ammo_category = "electric" },
+  mg    = { kind = "projectile", damage =  8, damage_type = "physical", cooldown = 20, range = 15 },
+  laser = { kind = "beam",       damage = 12, damage_type = "laser",    cooldown = 20, range = 15 },
+  arc   = { kind = "beam",       damage = 30, damage_type = "electric", cooldown = 20, range = 20 },
 }
 
 -- mk 伤害倍率（乘在基准伤害上，四舍五入，最小 1）
