@@ -23,7 +23,13 @@ end
 local surface, force
 
 local function land_position(name, near, radius)
-  return surface.find_non_colliding_position(name, near, radius or 200, 1)
+  local r = radius or 200
+  while r <= 600 do
+    local position = surface.find_non_colliding_position(name, near, r, 1)
+    if position then return position end
+    r = r + 40
+  end
+  return nil
 end
 
 script.on_init(function()

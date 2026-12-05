@@ -92,7 +92,7 @@ end
 --- 扫描已存在的 dock（读档/加模组后用）
 function M.scan_docks()
   if not (script.active_mods and script.active_mods["SpidertronPatrols"]) then return end
-  local prototype = game.entity_prototypes["sp-spidertron-dock"]
+  local prototype = prototypes.entity["sp-spidertron-dock"]
   if not prototype then return end
 
   for _, surface in pairs(game.surfaces) do
