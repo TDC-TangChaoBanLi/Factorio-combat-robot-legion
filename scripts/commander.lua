@@ -96,6 +96,7 @@ local function open_gui(player)
 
   local actions = UI.flow(frame)
   actions.add({ type = "button", name = PREFIX .. "recall", caption = { "crot.mode-recall" } })
+  actions.add({ type = "button", name = "crot-commander-clear", caption = { "crot.commander-clear" } })
   actions.add({ type = "button", name = "crot-commander-close", caption = { "crot.commander-close" } })
 
   local count = state and #state.units or 0
@@ -223,7 +224,8 @@ function M.on_gui_click(event)
   if not element or not element.valid then return false end
 
   local name = element.name
-  if name ~= "crot-commander-close" and name:sub(1, #PREFIX) ~= PREFIX then
+  if name ~= "crot-commander-close" and name ~= "crot-commander-clear"
+    and name:sub(1, #PREFIX) ~= PREFIX then
     return false
   end
 
@@ -239,6 +241,25 @@ function M.on_gui_click(event)
   local state = state_of(player.index)
   if not state then
     close_gui(player)
+    return true
+  end
+
+  if name == "crot-commander-clear" then
+    local touched = 0
+    for _, unit_number in ipairs(state.units) do
+      local record = storage.crot.drone[unit_number]
+      local entity = record and entity_of(unit_number, record)
+      if record and entity then
+        record.waypoints = {}
+        record.waypoint_index = 1
+        record.arrived_tick = nil
+        record.last_destination = nil
+        record.mode = "patrol"
+        Deploy.apply_mode(record, entity, player)
+        touched = touched + 1
+      end
+    end
+    player.print({ "crot.commander-waypoints-cleared", touched })
     return true
   end
 
