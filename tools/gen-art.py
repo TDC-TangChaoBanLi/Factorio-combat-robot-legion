@@ -117,12 +117,9 @@ def _drone_silhouette(d, s, c, radius, body_color, core_color, outline=OUTLINE):
     d.polygon(inner, fill=_rgba(mix(body_color, (255, 255, 255), 0.35)))
 
     # core
-    core = radius * 0.42
+    core = radius * 0.55
     d.ellipse([c[0] - core, c[1] - core, c[0] + core, c[1] + core],
               fill=_rgba(core_color), outline=_rgba(outline))
-    d.ellipse([c[0] - core * 0.42, c[1] - core * 0.42,
-               c[0] + core * 0.42, c[1] + core * 0.42],
-              fill=_rgba(STEEL_LIGHT))
 
 
 def badge(size, pips=0, big=False):
@@ -265,7 +262,7 @@ def minimap_icon(model, accent, size=64):
     img = Image.new("RGBA", (s, s), (0, 0, 0, 0))
     layer = Image.new("RGBA", (s, s), (0, 0, 0, 0))
     d = ImageDraw.Draw(layer)
-    _drone_silhouette(d, s, None, s * 0.34, STEEL_LIGHT, accent, outline=OUTLINE)
+    _drone_silhouette(d, s, None, s * 0.38, STEEL_LIGHT, accent, outline=OUTLINE)
 
     outline = layer.filter(ImageFilter.MaxFilter(5))
     img.alpha_composite(outline)
@@ -461,6 +458,53 @@ def ammo_icon(kind):
 
     return img
 
+
+# ---------------------------------------------------------------- weapon icons
+def weapon_icon(kind):
+    """64px colored gun icons drawn from scratch (no vanilla art copied)."""
+    s = 64
+    k = SS
+    img = Image.new("RGBA", (s * k, s * k), (0, 0, 0, 0))
+    d = ImageDraw.Draw(img)
+
+    steel = (150, 154, 150, 255)
+    light = (210, 212, 205, 255)
+    dark = (70, 72, 68, 255)
+    outline = (28, 28, 25, 255)
+    width = 3 * k
+
+    def p(v):
+        return int(v * k)
+
+    if kind == "mg":
+        d.rounded_rectangle([p(12), p(26), p(48), p(38)], radius=p(3),
+                            fill=steel, outline=outline, width=width)
+        d.rectangle([p(48), p(29), p(60), p(35)], fill=dark, outline=outline)
+        d.polygon([(p(20), p(38)), (p(28), p(38)), (p(25), p(52)), (p(17), p(52))],
+                  fill=(188, 156, 84, 255), outline=outline)
+        d.rectangle([p(30), p(20), p(38), p(27)], fill=light, outline=outline)
+        d.line([p(14), p(32), p(48), p(32)], fill=light, width=2 * k)
+    elif kind == "laser":
+        d.rounded_rectangle([p(10), p(28), p(42), p(40)], radius=p(4),
+                            fill=steel, outline=outline, width=width)
+        d.polygon([(p(42), p(30)), (p(58), p(24)), (p(58), p(44)), (p(42), p(38))],
+                  fill=(78, 150, 220, 255), outline=outline)
+        d.ellipse([p(44), p(27), p(56), p(39)], fill=(120, 220, 255, 255),
+                  outline=outline, width=2 * k)
+        d.line([p(50), p(33), p(62), p(33)], fill=(200, 245, 255, 255), width=2 * k)
+        d.rectangle([p(22), p(40), p(30), p(49)], fill=dark, outline=outline)
+    else:
+        d.rounded_rectangle([p(14), p(30), p(40), p(42)], radius=p(4),
+                            fill=steel, outline=outline, width=width)
+        d.ellipse([p(28), p(18), p(50), p(40)], fill=(120, 90, 180, 255),
+                  outline=outline, width=width)
+        d.ellipse([p(33), p(23), p(45), p(35)], fill=(200, 160, 255, 255))
+        for x in (16, 22, 28):
+            d.line([p(x), p(18), p(x + 6), p(10)], fill=(180, 140, 255, 255), width=2 * k)
+        d.rectangle([p(16), p(42), p(24), p(50)], fill=dark, outline=outline)
+
+    return img
+
 def build_all():
     preview = []
 
@@ -488,6 +532,12 @@ def build_all():
         save_icon(f"ammo-{kind}.png", img, 64)
         preview.append((f"ammo-{kind}", img, 64))
 
+    # colored weapon glyphs
+    for kind in ("mg", "laser", "arc"):
+        img = weapon_icon(kind)
+        save_icon(f"weapon-{kind}.png", img, 64)
+        preview.append((f"weapon-{kind}", img, 64))
+
     # GUI mode icons
     for mode in ("follow", "defend", "attack", "patrol", "recall"):
         img = mode_icon(mode)
@@ -496,9 +546,9 @@ def build_all():
 
     # minimap silhouettes
     accents = {
-        "defender": (96, 148, 196),
-        "sentry": (156, 116, 196),
-        "destroyer": (206, 142, 82),
+        "defender": (80, 170, 255),   # sky blue
+        "sentry": (120, 210, 80),     # apple green
+        "destroyer": (235, 70, 60),   # red
     }
     for model, accent in accents.items():
         img = minimap_icon(model, accent)

@@ -233,6 +233,7 @@ function M.on_player_alt_selected_area(event)
   local player = game.get_player(event.player_index)
   if not (player and player.valid) then return end
   if not is_commander_item(event, player) then return end
+  if not player.gui.screen[FRAME] then return end
 
   local state = state_of(player.index)
   if not (state and state.pending) then return end
@@ -242,10 +243,9 @@ function M.on_player_alt_selected_area(event)
   local touched = apply_mode(player, state, mode, position)
 
   if mode == "patrol" then
-    -- 保持选择与面板，允许连续右键添加航点
+    -- 保持选择与面板，允许连续右键添加航点；不要重建面板，避免选择状态被引擎关闭事件影响
     state.waypoints = (state.waypoints or 0) + 1
     state.pending = "patrol"
-    open_gui(player)
     player.print({ "crot.commander-waypoint", touched })
     return
   end
@@ -302,7 +302,6 @@ function M.on_gui_click(event)
       end
     end
     player.print({ active and "crot.commander-patrol-started" or "crot.commander-patrol-stopped", touched })
-    open_gui(player)
     return true
   end
 
@@ -352,11 +351,11 @@ function M.on_gui_click(event)
     return true
   end
 
-  -- 防御 / 攻击 / 巡逻：等右键选点
+  -- 防御 / 攻击 / 巡逻：等右键选点；不要在这里重建面板
   state.pending = mode
   state.confirm = nil
   state.waypoints = nil
-  open_gui(player)
+  player.print({ "crot.commander-pick-point", { "crot.mode-" .. mode } })
   return true
 end
 
@@ -396,7 +395,8 @@ function M.on_gui_closed(event)
 
   local player = game.get_player(event.player_index)
   if player and player.valid then
-    clear(player.index)
+    -- 只销毁面板；不要在这里清空选择。否则按钮重建/引擎延迟事件会把 units 清零，
+    -- 导致"选中数量变 0、模式/航点设置无效"。
     close_gui(player)
   end
 end

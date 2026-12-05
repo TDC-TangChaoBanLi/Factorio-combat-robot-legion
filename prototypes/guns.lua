@@ -15,9 +15,9 @@ local Models = require("config/models")
 local B = require("config/balance")
 
 local ICON = {
-  mg    = "__base__/graphics/icons/submachine-gun.png",
-  laser = "__base__/graphics/icons/laser-turret.png",
-  arc   = "__base__/graphics/icons/discharge-defense-equipment.png",
+  mg    = Models.icon("weapon-mg.png"),
+  laser = Models.icon("weapon-laser.png"),
+  arc   = Models.icon("weapon-arc.png"),
 }
 
 local prototypes = {}

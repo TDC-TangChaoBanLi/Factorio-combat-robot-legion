@@ -6,6 +6,9 @@ graphics/icons/crot-badge-drone-gray.png
 graphics/icons/ammo-mg.png
 graphics/icons/ammo-laser.png
 graphics/icons/ammo-arc.png
+graphics/icons/weapon-mg.png
+graphics/icons/weapon-laser.png
+graphics/icons/weapon-arc.png
 graphics/icons/crot-mode-follow.png
 graphics/icons/crot-mode-defend.png
 graphics/icons/crot-mode-attack.png

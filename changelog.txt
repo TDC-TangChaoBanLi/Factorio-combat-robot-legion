@@ -1,4 +1,17 @@
 ---------------------------------------------------------------------------------------------------
+Version: 0.1.9
+Date: 2026-12-06
+  Info:
+    - 自绘 3 个武器图标与 3 个弹药图标（弹药为灰度图 + 灰度角标，武器为彩色）
+    - 小地图图标改为实心大圆：防御者天蓝、哨兵苹果绿、歼灭者红，并放大地图图标
+    - 指令器选模式后不再重建面板，避免选择状态被清空；右键选点/航点应恢复正常
+    - SE 兼容：data-final-fixes 强制 corpse/loot = nil，并声明可选依赖 space-exploration
+  Changes:
+    - feat(art): weapon icons, solid minimap cores, grayscale ammo badge
+    - fix(commander): no panel rebuild on pending mode; keep selection state
+    - fix(se): final-fixes corpse/loot removal, optional dependency
+---------------------------------------------------------------------------------------------------
+---------------------------------------------------------------------------------------------------
 Version: 0.1.8
 Date: 2026-12-06
   Info:

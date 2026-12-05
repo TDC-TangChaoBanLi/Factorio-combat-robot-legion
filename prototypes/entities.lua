@@ -44,7 +44,7 @@ for _, model in ipairs(Models.MODELS) do
     filename = Models.minimap_icon(model),
     flags = { "icon" },
     size = { 64, 64 },
-    scale = 0.15,
+    scale = 0.2,
   }
 end
 
