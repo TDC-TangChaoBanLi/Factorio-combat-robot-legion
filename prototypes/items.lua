@@ -47,9 +47,9 @@ end
 -- 隐藏弹药：每种武器 × 每个 mk 一份。弹药永不消耗，只负责"这一发是什么效果"。
 -- mg 用 instant 伤害 + 枪口/命中特效；laser/arc 用 beam 交付（伤害在 beam 里）。
 local AMMO_ICON = {
-  mg    = "__base__/graphics/icons/piercing-rounds-magazine.png",
-  laser = "__base__/graphics/icons/laser-turret.png",
-  arc   = "__base__/graphics/icons/discharge-defense-equipment.png",
+  mg    = Models.icon("ammo-mg-gray.png"),
+  laser = Models.icon("ammo-laser-gray.png"),
+  arc   = Models.icon("ammo-arc-gray.png"),
 }
 
 local function ammo_action(weapon, mk)
