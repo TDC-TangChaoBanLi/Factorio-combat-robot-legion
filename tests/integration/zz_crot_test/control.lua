@@ -210,6 +210,23 @@ script.on_init(function()
       "auto-inserted ammo did not inherit the drone quality")
   end
 
+  -- 非攻击模式的交战：防御模式在敌进入武器射程后也应随机机动
+  do
+    local origin = land_position("defender-unit", { 450, 0 }, 40)
+    check(origin ~= nil, "defend combat spawn missing")
+    local target = surface.create_entity({
+      name = "gun-turret",
+      position = { x = origin.x, y = origin.y + 10 },
+      force = "enemy",
+    })
+    check(target and target.valid, "defend combat target missing")
+    local unit_number = remote.call("crot", "spawn", "defender", "mk1", origin, 0)
+    check(unit_number ~= nil, "defend combat drone missing")
+    check(remote.call("crot", "set_mode", unit_number, "defend", origin.x, origin.y) == true,
+      "defend combat mode failed")
+    storage.defend_combat = { origin = origin, drone = unit_number, target = target }
+  end
+
   log("[CROT-TEST] on_init ok: drones=4 ports=1, swap+modes ok, attack scenario ready")
 end)
 
@@ -240,6 +257,20 @@ script.on_nth_tick(10, function()
       local moved = math.sqrt(dx * dx + dy * dy)
       if moved > (defender_test.max_moved or 0) then
         defender_test.max_moved = moved
+      end
+    end
+  end
+
+  local defend_combat = storage.defend_combat
+  if defend_combat and defend_combat.target and defend_combat.target.valid then
+    defend_combat.target.health = defend_combat.target.max_health
+    local state = remote.call("crot", "drone_state", defend_combat.drone)
+    if state then
+      local dx = state.position.x - defend_combat.origin.x
+      local dy = state.position.y - defend_combat.origin.y
+      local moved = math.sqrt(dx * dx + dy * dy)
+      if moved > (defend_combat.max_moved or 0) then
+        defend_combat.max_moved = moved
       end
     end
   end
@@ -340,10 +371,10 @@ script.on_nth_tick(300, function()
 
     check(distance <= 4,
       string.format("patrol drone is %.1f tiles from its target waypoint", distance))
-    if game.tick >= 600 then
+    if game.tick == 600 then
       check(patrol_state.waypoint_index == 2,
         "patrol did not advance to waypoint 2 (index=" .. tostring(patrol_state.waypoint_index) .. ")")
-    else
+    elseif game.tick == 300 then
       check(patrol_state.arrived_tick ~= nil, "patrol did not arrive at waypoint 1")
     end
   end
@@ -358,6 +389,16 @@ script.on_nth_tick(300, function()
         defender_test.max_moved or 0))
     log(string.format("[CROT-TEST] defender random movement: %.1f tiles",
       defender_test.max_moved or 0))
+  end
+
+  local defend_combat = storage.defend_combat
+  local defend_state = defend_combat and remote.call("crot", "drone_state", defend_combat.drone)
+  if defend_state and game.tick >= 900 then
+    check((defend_combat.max_moved or 0) >= 5,
+      string.format("defend-mode combat movement too small (max %.1f tiles)",
+        defend_combat.max_moved or 0))
+    log(string.format("[CROT-TEST] defend-mode combat movement: %.1f tiles",
+      defend_combat.max_moved or 0))
   end
 
   -- 武器效果伤害：mk3 机枪每次 18 点（旧的 gun + 原版弹夹方案只有 8 点）

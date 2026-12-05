@@ -156,6 +156,15 @@ S[#S + 1] = {
 }
 S[#S + 1] = {
   type = "int-setting",
+  name = "crot-attack-radius",
+  setting_type = "runtime-global",
+  default_value = 120,
+  minimum_value = 16,
+  maximum_value = 512,
+  order = "b4",
+}
+S[#S + 1] = {
+  type = "int-setting",
   name = "crot-port-deploy-interval",
   setting_type = "runtime-global",
   default_value = 30,

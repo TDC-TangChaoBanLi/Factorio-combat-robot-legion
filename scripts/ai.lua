@@ -88,6 +88,10 @@ local function global_number(name, default)
   return default
 end
 
+local function attack_radius()
+  return global_number("crot-attack-radius", Runtime.attack_radius)
+end
+
 local function per_user_number(player, name, default)
   if not (player and player.valid) then return default end
   local setting = player.mod_settings[name]
@@ -282,6 +286,36 @@ local function random_defender_point(origin, current)
   return { x = origin.x + 5, y = origin.y }
 end
 
+local function max_weapon_range(record)
+  local max_range = 0
+  for _, weapon in ipairs(B.model_guns[record.model]) do
+    max_range = math.max(max_range, B.guns[weapon].range)
+  end
+  return max_range
+end
+
+--- 交战机动：防御者随机换点；哨兵/歼灭者绕目标盘旋。
+--- 同一套函数用于攻击模式和其它模式的“交战中”状态。
+local function combat_move(entity, record, target, origin)
+  origin = origin or record.attack_origin or record.anchor or entity.position
+  if record.model == "defender" then
+    local last = record.last_destination
+    local need = (last == nil)
+      or (entity.autopilot_destination == nil)
+      or (distance2(entity.position, last) <= 16)  -- 4 格内换点
+      or ((game.tick - (record.attack_move_tick or 0)) >= 25)
+
+    if need then
+      local point = random_defender_point(origin, entity.position)
+      entity.autopilot_destination = point
+      record.last_destination = point
+      record.attack_move_tick = game.tick
+    end
+  else
+    set_orbit_destination(entity, record, orbit_point(entity, target))
+  end
+end
+
 local function update_attack(entity, record)
   local target = record.combat_target
   if target and not target.valid then
@@ -290,23 +324,7 @@ local function update_attack(entity, record)
   end
 
   if target then
-    if record.model == "defender" then
-      local origin = record.attack_origin or record.anchor
-      local last = record.last_destination
-      local need = (last == nil)
-        or (entity.autopilot_destination == nil)
-        or (distance2(entity.position, last) <= 16)  -- 4 格内换点
-        or ((game.tick - (record.attack_move_tick or 0)) >= 25)
-
-      if need then
-        local point = random_defender_point(origin, entity.position)
-        entity.autopilot_destination = point
-        record.last_destination = point
-        record.attack_move_tick = game.tick
-      end
-    else
-      set_orbit_destination(entity, record, orbit_point(entity, target))
-    end
+    combat_move(entity, record, target, record.attack_origin or record.anchor)
     return
   end
 
@@ -316,6 +334,44 @@ local function update_attack(entity, record)
   else
     stop(entity, record)
   end
+end
+
+--- 非攻击模式的交战判定：敌人进入本机最大武器射程就视为交火。
+--- group.enemies 是每轮组扫描的缓存；缓存没有时每 40 tick 做一次本机扫描。
+local function update_engagement(entity, record, group)
+  if record.mode == "attack" then return false end
+
+  local radius = max_weapon_range(record)
+  local target = nil
+  local best2 = radius * radius
+  for _, enemy in pairs(group.enemies or {}) do
+    if enemy and enemy.valid then
+      local d2 = distance2(entity.position, enemy.position)
+      if d2 <= best2 then target, best2 = enemy, d2 end
+    end
+  end
+
+  if not target and (game.tick - (record.combat_scan_tick or 0) >= 40) then
+    record.combat_scan_tick = game.tick
+    target = M.find_nearby_enemy(entity, radius)
+  end
+
+  if target then
+    if record.mode == "follow" and entity.follow_target then
+      entity.follow_target = nil
+    end
+    record.combat_target = target
+    record.combat_origin = record.combat_origin or {
+      x = entity.position.x,
+      y = entity.position.y,
+    }
+    combat_move(entity, record, target, record.combat_origin)
+    return true
+  end
+
+  record.combat_target = nil
+  record.combat_origin = nil
+  return false
 end
 
 --- 本架无人机生效的集结数量：港口覆盖 > 全局设置 > 兜底常量
@@ -378,7 +434,7 @@ local function plan_attack(members, gathered, now)
       or (now - record.gather_start) >= timeout
 
     if allowed then
-      local target = nearest_target(record.surface_index, record.anchor, Runtime.attack_radius)
+      local target = nearest_target(record.surface_index, record.anchor, attack_radius())
 
       -- 已知目标表里没有时：
       --   1) 保留上一轮锁定的附近敌人
@@ -388,7 +444,7 @@ local function plan_attack(members, gathered, now)
       end
       if not target and (now - (record.target_scan_tick or 0)) >= 60 then
         record.target_scan_tick = now
-        target = M.find_nearby_enemy(member.entity, Runtime.attack_radius)
+        target = M.find_nearby_enemy(member.entity, attack_radius())
       end
 
       if target then
@@ -482,11 +538,17 @@ function M.update()
           -- 掉线/被拆的清理交给 on_object_destroyed；这里兜底
           group.member[unit_number] = nil
         elseif record.mode == "follow" then
-          update_follow(entity, record)
+          if not update_engagement(entity, record, group) then
+            update_follow(entity, record)
+          end
         elseif record.mode == "defend" then
-          update_defend(entity, record, group)
+          if not update_engagement(entity, record, group) then
+            update_defend(entity, record, group)
+          end
         elseif record.mode == "patrol" then
-          update_patrol(entity, record, player)
+          if not update_engagement(entity, record, group) then
+            update_patrol(entity, record, player)
+          end
         end
         -- attack 已在 plan_attack 处理
 
