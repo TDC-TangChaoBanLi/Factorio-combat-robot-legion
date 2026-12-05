@@ -1,4 +1,4 @@
-# 0.2 秒语法预筛（LuaJIT）
+﻿# 0.2 秒语法预筛（LuaJIT）
 # 用法: pwsh -File tools/check.ps1
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot -Parent

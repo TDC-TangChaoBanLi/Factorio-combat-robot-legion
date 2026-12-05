@@ -1,4 +1,4 @@
-# 用 Factorio 本体做权威验证：同步 mod -> 生成一次性存档 -> data/on_init 阶段报错即失败
+﻿# 用 Factorio 本体做权威验证：同步 mod -> 生成一次性存档 -> data/on_init 阶段报错即失败
 #
 # 用法:
 #   pwsh -File tools/test.ps1                  # 生成 stage.zip
