@@ -167,14 +167,23 @@ local function nearest_target(surface_index, position, max_distance)
 end
 
 local function update_attack(entity, record)
-  local target = nearest_target(record.surface_index, record.anchor, 600)
+  -- 只在 attack_radius 内交战；接敌后绕着目标盘旋（保持在 orbit_radius 上），不再站着不动
+  local target = nearest_target(record.surface_index, record.anchor, Runtime.attack_radius)
 
   if target then
-    set_destination(entity, record, target.position)
+    local dx = entity.position.x - target.position.x
+    local dy = entity.position.y - target.position.y
+    local d = math.sqrt(dx * dx + dy * dy)
+    if d < 0.001 then dx, dy, d = 1, 0, 1 end
+    local k = Runtime.orbit_radius / d
+    set_destination(entity, record, {
+      x = target.position.x + dx * k,
+      y = target.position.y + dy * k,
+    })
     return
   end
 
-  -- 没有已知目标：在集结点待命
+  -- 范围内没有已知目标：回集结点待命
   if distance(entity.position, record.anchor) > 10 then
     set_destination(entity, record, record.anchor)
   else

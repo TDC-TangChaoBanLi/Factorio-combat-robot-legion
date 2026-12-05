@@ -18,6 +18,10 @@ C.leash_radius = 48
 -- 无敌人多久后休眠（tick）；对应 crot-dormant-timeout（秒 × 60）
 C.dormant_timeout_ticks = 3600
 
+C.attack_radius = 120   -- 攻击模式最大交战距离（格）：范围外不再远征
+C.orbit_radius = 20     -- 接敌后绕目标盘旋的半径（格）
+C.attack_gather = 5     -- 集结满几架才出击
+
 -- 回血分桶：60 个桶，每 tick 处理 1 桶（1000 架 ≈ 17 次 health 读写/tick）
 C.regen_buckets = 60
 
