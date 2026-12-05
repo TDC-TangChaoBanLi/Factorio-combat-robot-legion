@@ -1,4 +1,22 @@
 ---------------------------------------------------------------------------------------------------
+Version: 0.1.2
+Date: 2026-12-05
+  Info:
+    - 武器改为脚本效果：机枪 / 激光 / 电弧直接结算伤害 + 特效，不再有 gun、弹药或 ammo_category
+    - 修复投掷：胶囊不再被引擎当成建筑直接放置，恢复投掷飞行过程并自动升到最高 mk
+    - 无人机不可打开原版蜘蛛 GUI；左键选中打开只读面板（武器/血量/模式 + 单机模式按钮）
+    - 机型涂装：防御者天蓝 / 哨兵苹果绿 / 歼灭者红；机体整体染色
+    - 攻击时绕目标持续盘旋（不再停在环上）；敌人缓存改为实体并支持真实炮台类型
+    - 修复港口面板崩溃（GUI 模式图标改为 sprite 原型）与蓝图无人机的登记
+  Changes:
+    - feat(weapons): scripted weapon effects replace gun/ammo prototypes (fixes per-mk mg damage)
+    - feat(deploy): capsules throw again; built/cloned drones are registered; no ammo inventory
+    - feat(ui): selection-driven read-only drone panel; operable=false blocks vanilla spider GUI
+    - feat(ui): mode icon sprite prototypes fix "Unknown sprite" in the port panel
+    - feat(visuals): per-model body tint + entity color
+    - feat(ai): orbiting attack waypoints and real turret types in the enemy scan
+    - test: weapon-effect damage assertion, updated UI contract, five test layers
+---------------------------------------------------------------------------------------------------
 Version: 0.1.1
 Date: 2026-12-05
   Info:
@@ -18,7 +36,7 @@ Version: 0.1.0
 Date: 2026-12-05
   Info:
     - 基于 Combat Robots Overhaul 2.1.32（MIT，Copyright 2020 Wannie）的二次开发。
-    - 完整设计见 docs/战斗无人机强化改造方案-v2.md。
+    - 完整设计见 docs/README.md。
   Changes:
     - 阶段 1（数据层）完成：
       - 新增单一数据源配置层 prototypes/config/{models,balance,recipes,technology,settings,apply}.lua
