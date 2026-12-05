@@ -203,7 +203,7 @@ local function setup_storage()
   s.drone = s.drone or {}             -- [unit_number] = record
   s.group = s.group or {}             -- ["owner|surface"] = group
   s.target = s.target or {}           -- [surface_index] = { [unit_number] = LuaEntity }
-  s.commander = s.commander or {}     -- [player_index] = { position, pending }
+  s.commander = s.commander or {}     -- [player_index] = { units = {...}, position, pending }
   s.count = s.count or {}             -- [force_name][surface_index] = deployed count
 
   s.port = s.port or {}               -- [unit_number] = port
@@ -247,9 +247,9 @@ script.on_configuration_changed(on_configuration_changed)
 -- 部署 / 指令器
 -- ============================================================
 
-script.on_event(defines.events.on_player_used_capsule, function(event)
-  Commander.on_player_used_capsule(event, event.item)
-end)
+-- 指令器是 selection-tool：左键/框选无人机，右键/框选地面选点
+script.on_event(defines.events.on_player_selected_area, Commander.on_player_selected_area)
+script.on_event(defines.events.on_player_alt_selected_area, Commander.on_player_alt_selected_area)
 
 -- 胶囊投掷物落地时由 projectile 的 create-entity 触发：注册 + 按科技升级到最高 mk
 script.on_event(defines.events.on_trigger_created_entity, function(event)
@@ -354,12 +354,10 @@ end)
 -- ============================================================
 
 script.on_event(defines.events.on_gui_opened, function(event)
-  DronePort.on_gui_opened(event)
-end)
-
---- 无人机不可打开原版 GUI（operable = false）；由"选中实体"驱动只读面板
-script.on_event(defines.events.on_selected_entity_changed, function(event)
-  DronePanel.on_selected_entity_changed(event)
+  -- 无人机：关掉原版蜘蛛 GUI，打开只读面板
+  if DronePanel.on_gui_opened(event) then return end
+  -- 其它实体：港口面板（内部会判断是不是 crot-drone-port）
+  if event.entity then DronePort.on_gui_opened(event) end
 end)
 
 script.on_event(defines.events.on_gui_click, function(event)
@@ -370,7 +368,6 @@ script.on_event(defines.events.on_gui_click, function(event)
 end)
 
 script.on_event(defines.events.on_gui_closed, function(event)
-  Commander.on_gui_closed(event)
   DronePort.on_gui_closed(event)
 end)
 

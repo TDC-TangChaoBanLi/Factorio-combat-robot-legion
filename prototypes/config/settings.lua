@@ -253,15 +253,6 @@ S[#S + 1] = {
 -- ============================================================
 S[#S + 1] = {
   type = "double-setting",
-  name = "crot-commander-radius",
-  setting_type = "runtime-per-user",
-  default_value = 50,
-  minimum_value = 10,
-  maximum_value = 200,
-  order = "a1",
-}
-S[#S + 1] = {
-  type = "double-setting",
   name = "crot-defender-distance",
   setting_type = "runtime-per-user",
   default_value = 0,

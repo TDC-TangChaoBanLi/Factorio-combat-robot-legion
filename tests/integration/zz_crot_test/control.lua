@@ -43,11 +43,11 @@ script.on_init(function()
     spawned[#spawned + 1] = unit_number
   end
 
-  -- 武器是"效果"而非弹药：不应再有任何弹药占位，也不允许打开原版蜘蛛 GUI
+  -- 无人机可点击（on_gui_opened 会关掉原版蜘蛛 GUI，改成只读面板）
   for index, model in ipairs({ "defender", "sentry", "destroyer" }) do
     local state = remote.call("crot", "drone_state", spawned[index])
     check(state ~= nil, "drone_state missing for " .. model)
-    check(state.operable == false, model .. " should not be operable (vanilla GUI must stay closed)")
+    check(state.operable == true, model .. " should be clickable (operable = true)")
   end
 
   -- 换装：mk1 -> mk2，应保留血量比例
@@ -125,9 +125,10 @@ script.on_init(function()
   check(after_spawn.drones == baseline.drones + 5,
     "attack scenario drones not registered (" .. tostring(after_spawn.drones) .. ")")
 
-  -- 武器效果伤害：mk3 防御者的机枪配置伤害 18（旧 gun+弹夹方案只有原版弹药的 8）
+  -- 武器效果伤害与"本地扫描"：把靶子放到离组焦点很远的地方（300,300），
+  -- 组级敌人缓存扫不到它，只能靠 weapons.lua 的无人机自身范围扫描才能开火。
   do
-    local target_position = land_position("gun-turret", { 0, 40 }, 20)
+    local target_position = land_position("gun-turret", { 300, 300 }, 40)
     check(target_position ~= nil, "weapon test target position missing")
     local target = surface.create_entity({
       name = "gun-turret", position = target_position, force = "enemy",

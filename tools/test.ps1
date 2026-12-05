@@ -24,8 +24,10 @@ if (Test-Path $modDir) { Remove-Item $modDir -Recurse -Force }
 robocopy $root $modDir /E /XD .git .harness docs tools /XF *.md /NFL /NDL /NJH /NJS /NP | Out-Null
 if ($LASTEXITCODE -ge 8) { throw "robocopy 失败: $LASTEXITCODE" }
 
-# 2) 只启用 base + 本 mod，绝不继承用户真实存档的 mod 列表
+# 2) 清掉上一轮集成测试留下的测试 mod（留在 mods 目录里会被引擎自动启用），
+#    然后只启用 base + 本 mod，绝不继承用户真实存档的 mod 列表
 # 删除旧的 mod-settings.dat：否则第一次运行时的默认值会被记住，覆盖后续改过的默认值
+Remove-Item (Join-Path $mods 'zz_crot_test') -Recurse -Force -ErrorAction SilentlyContinue
 Remove-Item (Join-Path $mods 'mod-settings.dat') -Force -ErrorAction SilentlyContinue
 
 @"

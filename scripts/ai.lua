@@ -310,6 +310,18 @@ local function plan_attack(members, gathered, now)
 
     if allowed then
       local target = nearest_target(record.surface_index, record.anchor, Runtime.attack_radius)
+
+      -- 已知目标表里没有时：
+      --   1) 保留上一轮锁定的附近敌人（weapons.lua 发现的目标）
+      --   2) 每 60 tick 以无人机自身为中心扫一次，允许主动找附近虫群
+      if not target and record.combat_target and record.combat_target.valid then
+        target = record.combat_target
+      end
+      if not target and (now - (record.target_scan_tick or 0)) >= 60 then
+        record.target_scan_tick = now
+        target = Weapons.find_nearby_enemy(member.entity, Runtime.attack_radius)
+      end
+
       if target then
         record.attack_committed = true
         -- 直接存实体：武器效果层要拿它结算伤害（死亡后 valid 变 false，下一轮会重算）

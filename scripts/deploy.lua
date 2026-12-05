@@ -12,8 +12,8 @@
 
   武器：没有 gun / 弹药原型；scripts/weapons.lua 按 balance.guns 直接结算伤害与特效。
 
-  GUI：无人机注册后立刻 operable = false —— 原版蜘蛛 GUI 打不开，
-  玩家无法操作武器/弹药；信息面板见 scripts/drone_panel.lua。
+  GUI：无人机 operable = true，但 on_gui_opened 会立刻把原版蜘蛛 GUI 关掉
+  （player.opened = nil），换成 scripts/drone_panel.lua 的只读面板。
 ]]
 
 local Models = require("prototypes/config/models")
@@ -165,9 +165,10 @@ function M.register(entity, player, model, mk)
   Capacity.add(player.force.name, surface.index, 1)
   script.register_on_object_destroyed(entity)
 
-  -- 无人机不允许玩家打开原版蜘蛛 GUI（避免武器/弹药面板与自动武器切换）。
-  -- 交互面板由 scripts/drone_panel.lua 通过"选中实体"提供。
-  entity.operable = false
+  -- 无人机可以点击打开 GUI：on_gui_opened 里会立刻把原版蜘蛛 GUI 关掉
+  -- （player.opened = nil），换成 scripts/drone_panel.lua 的只读面板，
+  -- 所以玩家仍然碰不到弹药/自动武器切换。
+  entity.operable = true
   entity.color = Models.COLOR[model]
 
   M.apply_mode(storage.crot.drone[unit_number], entity, player)
@@ -232,7 +233,7 @@ function M.apply_mode(record, entity, player)
   end
 end
 
---- 定期自检：原版 GUI 关闭状态 / 涂装（按 unit_number 分桶，每 tick 只处理一个桶）
+--- 定期自检：可点击状态 / 涂装（按 unit_number 分桶，每 tick 只处理一个桶）
 function M.tick()
   local buckets = Runtime.maintenance_buckets
   local bucket = game.tick % buckets
@@ -242,8 +243,8 @@ function M.tick()
       local group = storage.crot.group[record.group_key]
       local entity = group and group.member[unit_number]
       if entity and entity.valid then
-        -- 旧存档里的无人机：补上"不可打开"与默认涂装
-        if entity.operable then entity.operable = false end
+        -- 旧存档里的无人机：恢复可点击（GUI 由面板接管）并补默认涂装
+        if not entity.operable then entity.operable = true end
         if entity.color == nil then entity.color = Models.COLOR[record.model] end
       end
     end
@@ -280,8 +281,8 @@ function M.register_no_side_effects(entity, old_record, mk)
 
   script.register_on_object_destroyed(entity)
 
-  -- 换装出来的新机体同样不可打开原版 GUI，并继承机型涂装
-  entity.operable = false
+  -- 换装出来的新机体同样可点击（面板会接管原版 GUI），并继承机型涂装
+  entity.operable = true
   entity.color = Models.COLOR[old_record.model]
 
   return storage.crot.drone[unit_number]

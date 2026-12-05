@@ -64,7 +64,7 @@ local function make_player(index, force_name)
     connected = true,
     force = { name = force_name or "player" },
     gui = { relative = new_element("relative"), screen = new_element("screen") },
-    mod_settings = { ["crot-commander-radius"] = { value = 50 } },
+    mod_settings = {},
     print = function() end,
   }
 end

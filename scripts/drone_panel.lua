@@ -1,20 +1,20 @@
 --[[
-  无人机只读面板（docs 5.2 / 10.4）。
+  无人机只读面板（点击无人机打开）。
 
-  为什么不是 on_gui_opened：
-    无人机原型在注册时设了 `operable = false`，原版蜘蛛 GUI 打不开 ——
-    玩家既拿不走/放不进弹药，也看不到"自动武器切换"开关。
-    需要的信息与操作全部由本面板提供。
+  打开方式：点击无人机 -> on_gui_opened。
+    无人机 operable = true，但这里立刻 `player.opened = nil` 把原版蜘蛛 GUI 关掉，
+    再打开本面板 —— 所以玩家仍然看不到/碰不到弹药与自动武器切换。
 
-  打开方式：左键选中一架无人机（on_selected_entity_changed + player.selected）。
-  面板挂在 player.gui.left，选中其它东西 / 点关闭按钮时收起。
+  面板挂在 player.gui.left；点关闭按钮、或打开其它 GUI 时收起。
+  注意：不要用 on_selected_entity_changed，那个事件是"鼠标悬停高亮"，
+  面板会跟着鼠标出现/消失，无法点击。
 
   内容：
     - 机型名（标题）、当前模式、生命条
-    - 武器与弹药（只读：枪名 / 弹药名 / 数量）
+    - 武器（只读：名称 / mk / 伤害 / 射程；没有弹药）
     - 攻击集结数量（攻击模式）
     - 四个模式按钮（仅机主或同势力）
-    - 关闭按钮（同时清除选中，便于再次点击打开）
+    - 关闭按钮
 ]]
 
 local Models = require("prototypes/config/models")
@@ -121,15 +121,11 @@ end
 -- 打开 / 关闭 / 重绘
 -- ============================================================
 
-local function close(player, clear_selection)
+local function close(player)
   UI.close(player, FRAME)
 
   local open_state = storage.crot.ui[player.index]
   if open_state and open_state.kind == "drone" then storage.crot.ui[player.index] = nil end
-
-  if clear_selection and player.valid then
-    player.selected = nil
-  end
 end
 
 local function rebuild(player)
@@ -141,7 +137,7 @@ local function rebuild(player)
   local frame = player.gui.left[FRAME]
 
   if not (record and entity and frame) then
-    close(player, false)
+    close(player)
     return
   end
 
@@ -171,21 +167,24 @@ end
 -- 事件
 -- ============================================================
 
---- 左键选中无人机 -> 打开；选中其它实体 / 空选 -> 关闭
-function M.on_selected_entity_changed(event)
+--- 点击无人机 -> 关掉原版蜘蛛 GUI -> 打开只读面板；打开其它 GUI 则收起面板
+function M.on_gui_opened(event)
   local player = game.get_player(event.player_index)
-  if not (player and player.valid) then return end
+  if not (player and player.valid) then return false end
 
-  local entity = player.selected
+  local entity = event.entity
   if entity and entity.valid then
     local record = storage.crot.drone[entity.unit_number]
     if record then
+      -- 关键：先关掉原版蜘蛛 GUI（弹药/自动武器面板），再显示我们的面板
+      player.opened = nil
       open(player, record, entity)
-      return
+      return true
     end
   end
 
-  close(player, false)
+  close(player)
+  return false
 end
 
 function M.on_gui_click(event)
@@ -200,19 +199,19 @@ function M.on_gui_click(event)
 
   local open_state = storage.crot.ui[player.index]
   if not (open_state and open_state.kind == "drone") then
-    close(player, false)
+    close(player)
     return true
   end
 
   if name == PREFIX .. "close" then
-    close(player, true)
+    close(player)
     return true
   end
 
   local record = storage.crot.drone[open_state.unit_number]
   local entity = record and entity_of(open_state.unit_number, record)
   if not (record and entity) then
-    close(player, false)
+    close(player)
     return true
   end
 
@@ -236,7 +235,7 @@ local function update_dynamic(player, open_state)
   local entity = record and entity_of(open_state.unit_number, record)
 
   if not (frame and record and entity) then
-    close(player, false)
+    close(player)
     return
   end
 

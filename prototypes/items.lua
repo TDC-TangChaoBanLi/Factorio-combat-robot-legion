@@ -46,39 +46,25 @@ end
 -- 弹药：已移除。三种武器改为 scripts/weapons.lua 里的"效果"（直接结算伤害 +
 -- 光束/枪口特效），不再需要任何弹药物品或 ammo_category 占位。
 
--- 指令器（对地投掷 -> 弹窗选模式）
+-- 指令器（选择工具）：左键点选/框选无人机 -> 模式面板；点类模式再右键选点
 prototypes[#prototypes + 1] = {
-  type = "capsule",
+  type = "selection-tool",
   name = Models.COMMANDER,
   icons = Models.item_icons("__base__/graphics/icons/spidertron-remote.png",
     Models.BADGE.drone),
   subgroup = "crot-drone",
   order = "b-commander",
-  stack_size = 10,
-  capsule_action = {
-    type = "throw",
-    attack_parameters = {
-      type = "projectile",
-      activation_type = "throw",
-      ammo_category = "capsule",
-      projectile_creation_distance = 0.6,
-      cooldown = 30,
-      range = 50,
-      ammo_type = {
-        category = "capsule",
-        target_type = "position",
-        action = {
-          {
-            type = "direct",
-            action_delivery = {
-              type = "projectile",
-              projectile = "crot-commander-projectile",
-              starting_speed = 0.3,
-            },
-          },
-        },
-      },
-    },
+  stack_size = 1,
+  flags = { "not-stackable", "spawnable" },
+  select = {
+    border_color = { 0.35, 0.65, 1.0 },
+    mode = { "any-entity", "same-force" },
+    cursor_box_type = "entity",
+  },
+  alt_select = {
+    border_color = { 1.0, 0.70, 0.25 },
+    mode = { "nothing" },
+    cursor_box_type = "entity",
   },
 }
 

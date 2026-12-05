@@ -23,6 +23,53 @@ local A = require("prototypes/config/apply")
 
 local M = {}
 
+-- 与 ai.lua 的扫描保持一致（原版没有抽象的 "turret" 类型）
+local ENEMY_TYPES = {
+  "unit",
+  "ammo-turret",
+  "electric-turret",
+  "fluid-turret",
+  "artillery-turret",
+  "unit-spawner",
+  "segmented-unit",
+  "spider-unit",
+}
+
+local function distance2(a, b)
+  local dx, dy = a.x - b.x, a.y - b.y
+  return dx * dx + dy * dy
+end
+
+--- 以无人机自身为中心扫描最近的敌人。
+--- group.enemies 每轮只围绕"玩家/组焦点"扫一次；无人机被丢到远处的虫群里时
+--- 缓存里没有目标，必须靠这个本地扫描才能开火（也是攻击模式找附近敌人的兜底）。
+function M.find_nearby_enemy(entity, range)
+  if not (entity and entity.valid) then return nil end
+
+  local position = entity.position
+  local area = {
+    { position.x - range, position.y - range },
+    { position.x + range, position.y + range },
+  }
+
+  local best, best2 = nil, range * range
+  for _, enemy in ipairs(entity.surface.find_entities_filtered({
+    area = area,
+    force = "enemy",
+    type = ENEMY_TYPES,
+    limit = 20,
+  })) do
+    if enemy.valid then
+      local d2 = distance2(position, enemy.position)
+      if d2 < best2 then
+        best, best2 = enemy, d2
+      end
+    end
+  end
+
+  return best
+end
+
 -- 每种机型一次齐射的冷却按最长的那把武器算（当前三把都是 20 tick）
 local function volley_cooldown(model)
   local cooldown = 1
@@ -65,7 +112,10 @@ local function find_target(entity, record, group, range)
     end
   end
 
-  return best
+  if best then return best end
+
+  -- 组缓存里没有（玩家/组焦点离无人机太远）时，退回无人机自身范围扫描
+  return M.find_nearby_enemy(entity, range)
 end
 
 --- 一次武器命中的视觉表现（伤害已在调用处结算）
@@ -106,6 +156,13 @@ function M.fire(entity, record, group)
 
   local target = find_target(entity, record, group, max_range(record.model))
   if not target then return end
+
+  -- 攻击模式：附近敌人（本地扫描发现的）直接锁成 combat_target，
+  -- 下一轮 AI 会围绕它盘旋；否则只会在原地打，永远不会进入盘旋。
+  if record.mode == "attack" and not record.combat_target then
+    record.combat_target = target
+    record.attack_committed = true
+  end
 
   local fired = false
   for _, weapon in ipairs(B.model_guns[record.model]) do

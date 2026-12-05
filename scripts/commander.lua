@@ -1,14 +1,16 @@
 --[[
-  指令器：对地投掷 -> 弹窗选模式 -> 对半径内"自己的"无人机批量生效。
+  指令器（selection-tool）：左键点选/框选无人机 -> 选模式；点类模式再右键选点。
 
-  五种动作：
-    follow  跟随：交给引擎原生 follow_target
-    defend  防御：以投掷点为守卫点
-    attack  攻击：以投掷点为集结点
-    patrol  巡逻：把投掷点"追加"为该机航线上的一个新航点（连投几次就是一条路线）
-    recall  召回：把无人机收回成胶囊
+  流程：
+    1. 左键点击或拖框：选中"自己的"无人机，弹出模式面板
+    2. 跟随 / 召回：立即对已选无人机生效
+    3. 防御 / 攻击：点模式后，右键点/拖地面选择守卫点/集结点
+    4. 巡逻：点模式后，右键点/拖地面添加一个航点；可连续右键添加多个，
+       面板保持打开，点关闭结束
+    5. 召回：可选二次确认（crot-confirm-commander-mode-change）
 
-  作用半径 = 每用户设置 crot-commander-radius。
+  为什么从"投掷胶囊"改成选择工具：
+    投掷的落点半径无法精确控制选中了谁；用户需要点选/框选后按模式下命令。
 ]]
 
 local Models = require("prototypes/config/models")
@@ -19,10 +21,35 @@ local UI = require("scripts/ui")
 local M = {}
 
 local FRAME = "crot-commander-frame"
+local PREFIX = "crot-mode-"
 
-local function commander_position(player_index)
-  local pending = storage.crot.commander[player_index]
-  return pending and pending.position or nil
+-- ============================================================
+-- 小工具
+-- ============================================================
+
+local function state_of(player_index)
+  return storage.crot.commander[player_index]
+end
+
+local function entity_of(unit_number, record)
+  local group = storage.crot.group[record.group_key]
+  local entity = group and group.member[unit_number]
+  if entity and entity.valid then return entity end
+  return nil
+end
+
+--- 港口/无人主编组（player_index == 0）同势力可操作；否则仅机主。
+local function can_command(player, record)
+  if not (player and player.valid) then return false end
+  if record.player_index == 0 then return player.force.name == record.force_name end
+  return record.player_index == player.index
+end
+
+local function area_center(area)
+  return {
+    x = (area.left_top.x + area.right_bottom.x) / 2,
+    y = (area.left_top.y + area.right_bottom.y) / 2,
+  }
 end
 
 local function close_gui(player)
@@ -30,9 +57,32 @@ local function close_gui(player)
   if frame then frame.destroy() end
 end
 
+local function clear(player_index)
+  storage.crot.commander[player_index] = nil
+end
+
+-- ============================================================
+-- 面板
+-- ============================================================
+
+local function hint_caption(state)
+  if not state then return { "crot.commander-hint", 0 } end
+  if state.confirm == "recall" then
+    return { "crot.commander-confirm-recall", #state.units }
+  end
+  if state.pending then
+    return { "crot.commander-point", #state.units }
+  end
+  if (state.waypoints or 0) > 0 then
+    return { "crot.commander-waypoints", #state.units, state.waypoints }
+  end
+  return { "crot.commander-hint", #state.units }
+end
+
 local function open_gui(player)
   close_gui(player)
 
+  local state = state_of(player.index)
   local frame = player.gui.screen.add({
     type = "frame",
     name = FRAME,
@@ -40,143 +90,189 @@ local function open_gui(player)
     direction = "vertical",
   })
 
-  UI.label(frame, "crot-commander-hint", { "crot.commander-hint" }, UI.COLOR.muted)
+  UI.label(frame, "crot-commander-hint", hint_caption(state), UI.COLOR.muted)
 
-  UI.mode_buttons(frame, "crot-mode-", nil, true)
+  UI.mode_buttons(frame, PREFIX, state and state.pending or nil, true)
 
   local actions = UI.flow(frame)
-  actions.add({ type = "button", name = "crot-mode-recall", caption = { "crot.mode-recall" } })
-  actions.add({ type = "button", name = "crot-mode-close", caption = { "crot.commander-close" } })
+  actions.add({ type = "button", name = PREFIX .. "recall", caption = { "crot.mode-recall" } })
+  actions.add({ type = "button", name = "crot-commander-close", caption = { "crot.commander-close" } })
 
-  local radius = player.mod_settings["crot-commander-radius"].value
+  local count = state and #state.units or 0
   UI.label(frame, "crot-commander-stats",
-    { "crot.commander-stats", radius, AI.attack_gather(nil) }, UI.COLOR.accent)
+    { "crot.commander-stats", count, AI.attack_gather(nil) }, UI.COLOR.accent)
 
   frame.force_auto_center()
 end
 
---- 投掷指令器：记住落点并开面板
-function M.on_player_used_capsule(event, item)
-  if not item or item.name ~= Models.COMMANDER then return false end
+-- ============================================================
+-- 选择 / 应用
+-- ============================================================
+
+local function selected_units(player, entities)
+  local units = {}
+  for _, entity in ipairs(entities or {}) do
+    local record = storage.crot.drone[entity.unit_number]
+    if record and can_command(player, record) then
+      units[#units + 1] = entity.unit_number
+    end
+  end
+  return units
+end
+
+--- 左键/框选：选无人机，打开面板
+function M.on_player_selected_area(event)
+  if event.item ~= Models.COMMANDER then return end
 
   local player = game.get_player(event.player_index)
-  if not (player and player.valid) then return true end
+  if not (player and player.valid) then return end
+
+  local units = selected_units(player, event.entities)
+  if #units == 0 then
+    clear(player.index)
+    close_gui(player)
+    player.print({ "crot.commander-none" })
+    return
+  end
 
   storage.crot.commander[player.index] = {
-    position = { x = event.position.x, y = event.position.y },
+    units = units,
+    position = area_center(event.area),
+    surface_index = event.surface.index,
     pending = nil,
+    confirm = nil,
   }
 
   open_gui(player)
-  return true
 end
 
--- ============================================================
--- 应用
--- ============================================================
+local function recall(player, units)
+  local touched = 0
+  for _, unit_number in ipairs(units) do
+    local record = storage.crot.drone[unit_number]
+    local entity = record and entity_of(unit_number, record)
+    if record and entity then
+      player.insert({ name = Models.capsule[record.model], count = 1 })
+      Deploy.unregister(unit_number)
+      entity.destroy()
+      touched = touched + 1
+    end
+  end
+  return touched
+end
 
-local function drones_in_radius(player, position, radius)
-  local found = {}
-  local radius2 = radius * radius
-  local surface_index = position.surface_index or player.physical_surface_index
+local function apply_mode(player, state, mode, position)
+  local touched = 0
 
-  for unit_number, record in pairs(storage.crot.drone) do
-    if record.player_index == player.index and record.surface_index == surface_index then
-      local group = storage.crot.group[record.group_key]
-      local entity = group and group.member[unit_number]
-      if entity and entity.valid then
-        local dx, dy = entity.position.x - position.x, entity.position.y - position.y
-        if dx * dx + dy * dy <= radius2 then
-          found[#found + 1] = { unit_number = unit_number, entity = entity, record = record }
+  for _, unit_number in ipairs(state.units) do
+    local record = storage.crot.drone[unit_number]
+    local entity = record and entity_of(unit_number, record)
+    if record and entity then
+      local point = position
+      if mode == "follow" then
+        point = entity.position
+      end
+      if Deploy.set_mode_at(record, entity, point, mode, player) then
+        touched = touched + 1
+        local group = storage.crot.group[record.group_key]
+        if group and (mode == "defend" or mode == "attack") then
+          -- 把组扫描焦点移到命令点，避免扫描半径落空
+          group.focus = { x = position.x, y = position.y }
         end
       end
     end
   end
 
-  return found
-end
-
-local function apply_mode(player, position, mode)
-  local radius = player.mod_settings["crot-commander-radius"].value
-  local drones = drones_in_radius(player, position, radius)
-
-  local group = nil
-  local touched = 0
-
-  for _, entry in ipairs(drones) do
-    local entity, record = entry.entity, entry.record
-    group = storage.crot.group[record.group_key] or group
-
-    if mode == "recall" then
-      player.insert({ name = Models.capsule[record.model], count = 1 })
-      Deploy.unregister(entry.unit_number)
-      entity.destroy()
-    else
-      Deploy.set_mode_at(record, entity, position, mode, player)
-    end
-
-    touched = touched + 1
-  end
-
-  -- 防御/攻击组把扫描焦点移到投掷点，避免扫描半径落空
-  if group and (mode == "defend" or mode == "attack") then
-    group.focus = { x = position.x, y = position.y }
-  end
-
   return touched
 end
 
---- GUI 点击
-function M.on_gui_click(event)
-  local element = event.element
-  if not element or not element.valid then return end
+--- 右键/框选地面：给"待定点"的模式选点；巡逻可连续添加航点
+function M.on_player_alt_selected_area(event)
+  if event.item ~= Models.COMMANDER then return end
 
   local player = game.get_player(event.player_index)
   if not (player and player.valid) then return end
 
-  local name = element.name
-  if name == "crot-mode-close" then
-    close_gui(player)
-    return
-  end
-  if name:sub(1, 9) ~= "crot-mode" then return end
+  local state = state_of(player.index)
+  if not (state and state.pending) then return end
 
-  local position = commander_position(player.index)
-  if not position then
-    close_gui(player)
-    return
-  end
+  local mode = state.pending
+  local position = area_center(event.area)
+  local touched = apply_mode(player, state, mode, position)
 
-  local mode = name:sub(11)  -- "crot-mode-" 之后
-  if mode == "close" then
-    close_gui(player)
+  if mode == "patrol" then
+    -- 保持选择与面板，允许连续右键添加航点
+    state.waypoints = (state.waypoints or 0) + 1
+    state.pending = "patrol"
+    open_gui(player)
+    player.print({ "crot.commander-waypoint", touched })
     return
   end
 
-  local confirm_needed = player.mod_settings["crot-confirm-commander-mode-change"].value
-  if mode ~= "recall" and confirm_needed then
-    local pending = storage.crot.commander[player.index]
-    if not (pending and pending.pending == mode) then
-      storage.crot.commander[player.index].pending = mode
-      local hint = player.gui.screen[FRAME] and player.gui.screen[FRAME]["crot-commander-hint"]
-      if hint then
-        hint.caption = { "crot.commander-confirm", { "crot.mode-" .. mode } }
-      end
-      return
-    end
-  end
-
-  local touched = apply_mode(player, position, mode)
-  player.print({ "crot-commander-applied", touched, { "crot.mode-" .. mode } })
-
-  storage.crot.commander[player.index] = nil
+  player.print({ "crot.commander-applied", touched, { "crot.mode-" .. mode } })
+  clear(player.index)
   close_gui(player)
 end
 
-function M.on_gui_closed(event)
-  if event.element and event.element.valid and event.element.name == FRAME then
-    event.element.destroy()
+-- ============================================================
+-- GUI 点击
+-- ============================================================
+
+function M.on_gui_click(event)
+  local element = event.element
+  if not element or not element.valid then return false end
+
+  local name = element.name
+  if name ~= "crot-commander-close" and name:sub(1, #PREFIX) ~= PREFIX then
+    return false
   end
+
+  local player = game.get_player(event.player_index)
+  if not (player and player.valid) then return true end
+
+  if name == "crot-commander-close" then
+    clear(player.index)
+    close_gui(player)
+    return true
+  end
+
+  local state = state_of(player.index)
+  if not state then
+    close_gui(player)
+    return true
+  end
+
+  local mode = name:sub(#PREFIX + 1)
+
+  if mode == "recall" then
+    local confirm_needed = player.mod_settings["crot-confirm-commander-mode-change"].value
+    if confirm_needed and state.confirm ~= "recall" then
+      state.confirm = "recall"
+      open_gui(player)
+      return true
+    end
+
+    local touched = recall(player, state.units)
+    player.print({ "crot.commander-applied", touched, { "crot.mode-recall" } })
+    clear(player.index)
+    close_gui(player)
+    return true
+  end
+
+  if mode == "follow" then
+    local touched = apply_mode(player, state, "follow", state.position)
+    player.print({ "crot.commander-applied", touched, { "crot.mode-follow" } })
+    clear(player.index)
+    close_gui(player)
+    return true
+  end
+
+  -- 防御 / 攻击 / 巡逻：等右键选点
+  state.pending = mode
+  state.confirm = nil
+  state.waypoints = nil
+  open_gui(player)
+  return true
 end
 
 return M
