@@ -1,0 +1,9 @@
+{
+  "name": "zz_crot_test",
+  "version": "0.1.0",
+  "title": "CRO-TDC integration tests",
+  "author": "test",
+  "factorio_version": "2.1",
+  "dependencies": ["base", "combat-robot-overhaul-tdc"],
+  "description": "自动化集成测试：生成 / 换装 / 港口部署 / 模式切换。仅在 .harness 测试环境启用。"
+}

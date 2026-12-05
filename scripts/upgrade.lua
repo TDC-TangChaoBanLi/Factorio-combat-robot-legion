@@ -97,8 +97,10 @@ local function swap(entity, record, target_mk)
     })
   end
 
+  local new_unit_number = new_entity.unit_number
   entity.destroy()
-  return true
+  -- 换装后 unit_number 改变，返回新编号给调用方（指令器 / 港口 / remote API / 测试）
+  return new_unit_number
 end
 
 --- 研究完成时建立换装队列

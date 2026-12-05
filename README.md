@@ -47,7 +47,8 @@ Factorio 2.1 模组：把 Combat Robots Overhaul 重做成"可修复的多型号
 |---|---|---|---|
 | 1. 语法预筛 | `powershell -ExecutionPolicy Bypass -File tools\check.ps1` | ~0.2s | 全部 .lua 的语法错误（LuaJIT） |
 | 2. 数值单测 | `powershell -ExecutionPolicy Bypass -File tools\unittest.ps1` | ~0.2s | 生命/伤害/抗性夹取/配方取整/数量池倍率（40 条断言） |
-| 3. 真机集成 | `powershell -ExecutionPolicy Bypass -File tools\test.ps1` | ~3s | data 阶段 + on_init；`--benchmark` 跑 tick 抓运行时错误 |
+| 3. 真机冒烟 | `powershell -ExecutionPolicy Bypass -File tools\test.ps1` | ~3s | data 阶段 + on_init；`--benchmark` 跑 tick 抓运行时错误 |
+| 4. 行为集成 | `powershell -ExecutionPolicy Bypass -File tools\test-integration.ps1` | ~8s | 通过 `remote.add_interface("crot", ...)` 断言：生成 / mk 换装（含编号变化）/ 四模式切换 / 港口部署 |
 
 前置：本机 Factorio 2.1 路径写在 `tools/test.ps1` 里；层 1/2 需要 `.harness\tools` 下的便携 LuaJIT（没有会自动跳过）。
 

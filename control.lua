@@ -20,6 +20,89 @@ local Commander = require("scripts/commander")
 local Upgrade = require("scripts/upgrade")
 local Regen = require("scripts/regen")
 local DronePort = require("scripts/drone_port")
+local Models = require("prototypes/config/models")
+
+-- ============================================================
+-- 集成接口（供其它模组 / 自动化测试调用）
+-- ============================================================
+remote.add_interface("crot", {
+  --- 生成一架无人机并登记（测试用；正常游玩请用胶囊）
+  spawn = function(model, mk, position, owner_index)
+    local force = game.forces.player
+    local player = owner_index and owner_index > 0 and game.get_player(owner_index) or nil
+    if player then force = player.force end
+
+    local surface = game.surfaces[1]
+    local name = Models.entity_name(model, mk)
+    local entity = surface.create_entity({ name = name, position = position, force = force })
+    if not entity then return nil end
+
+    local owner = {
+      index = owner_index or 0,
+      force = force,
+      valid = false,
+      character = nil,
+    }
+    Deploy.register(entity, owner, model, mk)
+    return entity.unit_number
+  end,
+
+  --- 创建并登记一个无人机港
+  create_port = function(position)
+    local surface = game.surfaces[1]
+    local entity = surface.create_entity({
+      name = Models.DRONE_PORT,
+      position = position,
+      force = game.forces.player,
+    })
+    if not entity then return nil end
+    DronePort.register(entity)
+    return entity.unit_number
+  end,
+
+  --- 往港口塞胶囊
+  port_insert = function(unit_number, capsule, count)
+    local port = storage.crot.port[unit_number]
+    if not (port and port.entity and port.entity.valid) then return false end
+    local inventory = port.entity.get_inventory(defines.inventory.chest)
+    if not inventory then return false end
+    inventory.insert({ name = capsule, count = count or 1 })
+    return true
+  end,
+
+  set_mode = function(unit_number, mode, x, y)
+    local record = storage.crot.drone[unit_number]
+    if not record then return false end
+    record.mode = mode
+    if x and y then record.anchor = { x = x, y = y } end
+    record.last_destination = nil
+    return true
+  end,
+
+  swap = function(unit_number, mk)
+    return Upgrade.swap_one(unit_number, mk)
+  end,
+
+  entity_name = function(unit_number)
+    local record = storage.crot.drone[unit_number]
+    if not record then return nil end
+    local group = storage.crot.group[record.group_key]
+    local entity = group and group.member[unit_number]
+    return entity and entity.valid and entity.name or nil
+  end,
+
+  state = function()
+    local drones = 0
+    for _ in pairs(storage.crot.drone) do drones = drones + 1 end
+    local force = game.forces.player
+    return {
+      drones = drones,
+      ports = #storage.crot.port_list,
+      deployed = Capacity.count(force.name, game.surfaces[1].index),
+      limit = Capacity.limit(force),
+    }
+  end,
+})
 
 -- ============================================================
 -- storage 初始化 / 迁移
