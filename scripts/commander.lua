@@ -13,11 +13,12 @@
 
 local Models = require("prototypes/config/models")
 local Deploy = require("scripts/deploy")
+local AI = require("scripts/ai")
+local UI = require("scripts/ui")
 
 local M = {}
 
 local FRAME = "crot-commander-frame"
-local MODES = { "follow", "defend", "attack", "patrol" }
 
 local function commander_position(player_index)
   local pending = storage.crot.commander[player_index]
@@ -39,38 +40,17 @@ local function open_gui(player)
     direction = "vertical",
   })
 
-  frame.add({
-    type = "label",
-    name = "crot-commander-hint",
-    caption = { "crot.commander-hint" },
-  })
+  UI.label(frame, "crot-commander-hint", { "crot.commander-hint" }, UI.COLOR.muted)
 
-  local buttons = frame.add({
-    type = "table",
-    name = "crot-commander-buttons",
-    column_count = 2,
-  })
+  UI.mode_buttons(frame, "crot-mode-", nil, true)
 
-  for _, mode in ipairs(MODES) do
-    buttons.add({
-      type = "button",
-      name = "crot-mode-" .. mode,
-      caption = { "crot.mode-" .. mode },
-      style = "button",
-    })
-  end
+  local actions = UI.flow(frame)
+  actions.add({ type = "button", name = "crot-mode-recall", caption = { "crot.mode-recall" } })
+  actions.add({ type = "button", name = "crot-mode-close", caption = { "crot.commander-close" } })
 
-  frame.add({
-    type = "button",
-    name = "crot-mode-recall",
-    caption = { "crot.mode-recall" },
-  })
-
-  frame.add({
-    type = "button",
-    name = "crot-mode-close",
-    caption = { "crot.commander-close" },
-  })
+  local radius = player.mod_settings["crot-commander-radius"].value
+  UI.label(frame, "crot-commander-stats",
+    { "crot.commander-stats", radius, AI.attack_gather(nil) }, UI.COLOR.accent)
 
   frame.force_auto_center()
 end

@@ -15,6 +15,8 @@ local Models = require("prototypes/config/models")
 local Capacity = require("scripts/capacity")
 local Deploy = require("scripts/deploy")
 local Runtime = require("scripts/config")
+local AI = require("scripts/ai")
+local UI = require("scripts/ui")
 
 local M = {}
 
@@ -24,8 +26,6 @@ for model, capsule in pairs(Models.capsule) do
 end
 
 local CAPSULE_ORDER = { "defender", "sentry", "destroyer" }
-
-local FRAME = "crot-port-frame"
 
 local function global_int(name, default)
   local setting = settings.global[name]
@@ -210,45 +210,116 @@ function M.recall(port)
 end
 
 -- ============================================================
--- GUI
+-- GUI：挂在原版容器窗口右侧（relative）
 -- ============================================================
 
-local MODES = { "follow", "defend", "attack", "patrol" }
+local FRAME = "crot-port-ui"
+local PREFIX = "crot-port-"
+local MODE_PREFIX = PREFIX .. "mode-"
+local LEGACY_FRAME = "crot-port-frame"   -- 旧版 screen 浮窗，打开时顺手清掉
 
-local function close_gui(player)
-  local frame = player.gui.screen[FRAME]
-  if frame then frame.destroy() end
-  storage.crot.port_gui[player.index] = nil
+local MODE_SET = {}
+for _, mode in ipairs(UI.MODES) do
+  MODE_SET[mode] = true
 end
 
-local function open_gui(player, port)
-  close_gui(player)
-  storage.crot.port_gui[player.index] = port.unit_number
+local function anchor()
+  return UI.anchor(defines.relative_gui_type.container_gui,
+    defines.relative_gui_position.right, Models.DRONE_PORT, nil)
+end
 
-  local frame = player.gui.screen.add({
-    type = "frame",
-    name = FRAME,
-    caption = { "crot.port-title" },
-    direction = "vertical",
-  })
+--- 显示用的上限：开启每港上限时用每港配额，否则用全局池
+local function port_limit(port)
+  local entity = port.entity
+  if not (entity and entity.valid) then return 0 end
 
-  local deployed = frame.add({ type = "label", name = "crot-port-deployed", caption = "" })
-  deployed.caption = { "crot.port-deployed", count_deployed(port) }
+  local cap = per_port_cap(port)
+  if cap ~= math.huge then return cap end
+  return Capacity.limit(entity.force)
+end
 
-  local buttons = frame.add({ type = "table", column_count = 2 })
-  for _, mode in ipairs(MODES) do
-    buttons.add({
-      type = "button",
-      name = "crot-port-mode-" .. mode,
-      caption = { "crot.mode-" .. mode },
-      style = "button",
-    })
+local function clamp(value, low, high)
+  return math.max(low, math.min(high, value))
+end
+
+--- 集结数量覆盖值：nil = 跟随全局；同时同步本港已部署的无人机
+local function set_attack_gather(port, value)
+  port.attack_gather = value
+  for unit_number in pairs(port.deployed) do
+    local record = storage.crot.drone[unit_number]
+    if record then record.attack_gather = value end
+  end
+end
+
+function M.render(frame, player, port)
+  local deployed = count_deployed(port)
+  local limit = port_limit(port)
+
+  UI.label(frame, PREFIX .. "deployed",
+    { "crot.port-deployed", deployed, limit }, UI.COLOR.normal)
+  UI.progress(frame, PREFIX .. "bar", limit > 0 and deployed / limit or 0)
+
+  UI.separator(frame)
+  UI.label(frame, PREFIX .. "mode-heading", { "crot.port-mode-heading" }, UI.COLOR.muted)
+  UI.mode_buttons(frame, MODE_PREFIX, port.mode, true)
+
+  UI.separator(frame)
+  local global_gather = AI.attack_gather(nil)
+  local gather_caption
+  if port.attack_gather then
+    gather_caption = { "crot.port-gather-value-port", port.attack_gather }
+  else
+    gather_caption = { "crot.port-gather-value-global", global_gather }
   end
 
-  frame.add({ type = "button", name = "crot-port-recall", caption = { "crot.port-recall" } })
-  frame.add({ type = "button", name = "crot-port-close", caption = { "crot.commander-close" } })
+  UI.label(frame, PREFIX .. "gather-heading", { "crot.port-gather-heading" }, UI.COLOR.muted)
+  local gather_row = UI.stepper(frame, PREFIX .. "gather-value",
+    PREFIX .. "gather-dec", PREFIX .. "gather-inc", gather_caption)
+  gather_row.add({
+    type = "button",
+    name = PREFIX .. "gather-global",
+    caption = { "crot.port-gather-follow" },
+    enabled = port.attack_gather ~= nil,
+  })
 
-  frame.force_auto_center()
+  UI.label(frame, PREFIX .. "radius-heading", { "crot.port-radius-heading" }, UI.COLOR.muted)
+  UI.stepper(frame, PREFIX .. "radius-value", PREFIX .. "radius-dec", PREFIX .. "radius-inc",
+    { "crot.port-radius-value", port.radius })
+
+  UI.separator(frame)
+  frame.add({ type = "button", name = PREFIX .. "recall", caption = { "crot.port-recall" } })
+  UI.label(frame, PREFIX .. "hint", { "crot.port-hint" }, UI.COLOR.muted)
+end
+
+local function close(player)
+  UI.close(player, FRAME)
+  local legacy = player.gui.screen[LEGACY_FRAME]
+  if legacy then legacy.destroy() end
+
+  local open_state = storage.crot.ui[player.index]
+  if open_state and open_state.kind == "port" then storage.crot.ui[player.index] = nil end
+end
+
+local function open(player, port)
+  local frame = UI.relative_frame(player, FRAME, { "crot.port-title" }, anchor())
+  storage.crot.ui[player.index] = { kind = "port", unit_number = port.unit_number }
+  M.render(frame, player, port)
+end
+
+--- 重建当前面板（模式/集结/半径变化后调用）
+function M.refresh(player)
+  local open_state = storage.crot.ui[player.index]
+  if not (open_state and open_state.kind == "port") then return end
+
+  local port = storage.crot.port[open_state.unit_number]
+  local frame = player.gui.relative[FRAME]
+  if not (port and frame) then
+    close(player)
+    return
+  end
+
+  frame.clear()
+  M.render(frame, player, port)
 end
 
 function M.on_gui_opened(event)
@@ -264,48 +335,101 @@ function M.on_gui_opened(event)
     port = storage.crot.port[entity.unit_number]
   end
 
-  if port then open_gui(player, port) end
+  if port then open(player, port) end
 end
 
 function M.on_gui_click(event)
   local element = event.element
-  if not (element and element.valid) then return end
+  if not (element and element.valid) then return false end
 
   local name = element.name
-  if name:sub(1, 10) ~= "crot-port-" then return false end
+  if name:sub(1, #PREFIX) ~= PREFIX then return false end
 
   local player = game.get_player(event.player_index)
   if not (player and player.valid) then return true end
 
-  local unit_number = storage.crot.port_gui[player.index]
-  local port = unit_number and storage.crot.port[unit_number]
+  local open_state = storage.crot.ui[player.index]
+  if not (open_state and open_state.kind == "port") then return true end
+
+  local port = storage.crot.port[open_state.unit_number]
   if not port then
-    close_gui(player)
+    close(player)
     return true
   end
 
-  if name == "crot-port-close" then
-    close_gui(player)
-  elseif name == "crot-port-recall" then
+  if name == PREFIX .. "recall" then
     M.recall(port)
-    close_gui(player)
     player.print({ "crot.port-recalled" })
-  else
-    local mode = name:sub(16)  -- "crot-port-mode-" 之后
-    if mode == "follow" or mode == "defend" or mode == "attack" or mode == "patrol" then
-      port.mode = mode
-      player.print({ "crot.port-mode-set", { "crot.mode-" .. mode } })
-    end
+    M.refresh(player)
+    return true
   end
 
+  if name == PREFIX .. "gather-global" then
+    set_attack_gather(port, nil)
+  elseif name == PREFIX .. "gather-inc" or name == PREFIX .. "gather-dec" then
+    local delta = (name == PREFIX .. "gather-inc") and 1 or -1
+    local base = port.attack_gather or AI.attack_gather(nil)
+    set_attack_gather(port, clamp(base + delta,
+      Runtime.attack_gather_min, Runtime.attack_gather_max))
+  elseif name == PREFIX .. "radius-inc" or name == PREFIX .. "radius-dec" then
+    local delta = (name == PREFIX .. "radius-inc") and Runtime.port_radius_step
+      or -Runtime.port_radius_step
+    port.radius = clamp(port.radius + delta,
+      Runtime.port_radius_min, Runtime.port_radius_max)
+  else
+    local mode = name:sub(#MODE_PREFIX + 1)
+    if not MODE_SET[mode] then return true end
+    port.mode = mode
+    player.print({ "crot.port-mode-set", { "crot.mode-" .. mode } })
+  end
+
+  M.refresh(player)
   return true
 end
 
 function M.on_gui_closed(event)
-  if event.element and event.element.valid and event.element.name == FRAME then
-    event.element.destroy()
+  local player = game.get_player(event.player_index)
+  if not (player and player.valid) then return end
+
+  local open_state = storage.crot.ui[player.index]
+  if not (open_state and open_state.kind == "port") then return end
+
+  local entity = event.entity
+  if entity and entity.unit_number == open_state.unit_number then
+    close(player)
   end
 end
+
+--- 周期刷新（部署数/进度条）
+local function update_dynamic(player, open_state)
+  local frame = player.gui.relative[FRAME]
+  local port = storage.crot.port[open_state.unit_number]
+  if not (frame and port) then
+    close(player)
+    return
+  end
+
+  local deployed = count_deployed(port)
+  local limit = port_limit(port)
+
+  local label = frame[PREFIX .. "deployed"]
+  if label then label.caption = { "crot.port-deployed", deployed, limit } end
+  local bar = frame[PREFIX .. "bar"]
+  if bar then bar.value = limit > 0 and deployed / limit or 0 end
+end
+
+function M.refresh_ui()
+  for player_index, open_state in pairs(storage.crot.ui) do
+    if open_state.kind == "port" then
+      local player = game.players[player_index]
+      if player and player.valid and player.connected then
+        update_dynamic(player, open_state)
+      end
+    end
+  end
+end
+
+M.close = close
 
 -- ============================================================
 -- 主循环：round-robin，每个 tick 只推进一个港口

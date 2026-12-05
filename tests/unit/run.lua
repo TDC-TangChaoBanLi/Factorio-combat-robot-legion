@@ -157,5 +157,11 @@ with_settings({ ["crot-capacity-multiplier"] = 2.5 }, function()
   total_failed = total_failed + T:report()
 end)
 
+-- ============================================================
+-- 6. UI 渲染契约（LuaJIT + GUI mock；无头环境没有玩家，只能测到渲染层）
+-- ============================================================
+local UIContract = require("tests.unit.ui_contract")
+total_failed = total_failed + UIContract.run()
+
 print(string.format("=== unit tests: %s ===", total_failed == 0 and "ALL PASS" or (total_failed .. " FAILED")))
 os.exit(total_failed == 0 and 0 or 1)

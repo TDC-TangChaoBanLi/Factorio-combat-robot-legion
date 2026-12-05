@@ -6,9 +6,11 @@
     scripts/deploy.lua      胶囊投掷 -> 生成 / 注册 / 弹药 / 清理
     scripts/ai.lua          组级 AI 与四种模式
     scripts/commander.lua   指令器 GUI 与批量改模式
+    scripts/drone_panel.lua 无人机只读面板（relative GUI）
+    scripts/ui.lua          共享 UI 构件
     scripts/upgrade.lua     mk2 / mk3 换装
     scripts/regen.lua       被动回血（分桶）
-    scripts/drone_port.lua  无人机港
+    scripts/drone_port.lua  无人机港 + 港口面板（relative GUI）
     scripts/compat/*        与 SpidertronEnhancements / SpidertronPatrols 的隔离
 ]]
 
@@ -20,7 +22,10 @@ local Commander = require("scripts/commander")
 local Upgrade = require("scripts/upgrade")
 local Regen = require("scripts/regen")
 local DronePort = require("scripts/drone_port")
+local DronePanel = require("scripts/drone_panel")
+local UI = require("scripts/ui")
 local Models = require("prototypes/config/models")
+local Runtime = require("scripts/config")
 
 -- 攻击模式的"已知目标"来源：已探明的巢穴 / 炮台
 -- 注意：炮台的具体原型类型是 ammo-/electric-/fluid-/artillery-turret，
@@ -325,6 +330,11 @@ script.on_event(defines.events.on_tick, function()
   Deploy.tick()
   Upgrade.tick()
   DronePort.tick()
+
+  if game.tick % Runtime.ui_refresh_interval == 0 then
+    DronePort.refresh_ui()
+    DronePanel.refresh_ui()
+  end
 end)
 
 -- ============================================================
@@ -332,22 +342,38 @@ end)
 -- ============================================================
 
 script.on_event(defines.events.on_gui_opened, function(event)
+  DronePanel.on_gui_opened(event)
   DronePort.on_gui_opened(event)
 end)
 
 script.on_event(defines.events.on_gui_click, function(event)
   if DronePort.on_gui_click(event) then return end
+  if DronePanel.on_gui_click(event) then return end
+  if UI.on_gui_click(event) then return end
   Commander.on_gui_click(event)
 end)
 
 script.on_event(defines.events.on_gui_closed, function(event)
   Commander.on_gui_closed(event)
   DronePort.on_gui_closed(event)
+  DronePanel.on_gui_closed(event)
 end)
 
 -- ============================================================
 -- 诊断命令
 -- ============================================================
+
+commands.add_command("crot-ui-selftest", "构建一次 CRO-TDC 的 UI 组件自检面板（图标/进度条/颜色）", function(event)
+  local player = event.player_index and game.get_player(event.player_index) or nil
+  if not (player and player.valid) then return end
+
+  local ok, err = UI.selftest(player)
+  if ok then
+    player.print("[crot] UI selftest OK")
+  else
+    player.print("[crot] UI selftest FAILED: " .. tostring(err))
+  end
+end)
 
 commands.add_command("crot-dump-config", "打印 CRO-TDC 当前生效的设置与派生常量", function(event)
   local player = event.player_index and game.get_player(event.player_index) or nil
