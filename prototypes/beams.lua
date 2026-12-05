@@ -1,15 +1,17 @@
 --[[
-  光束层：激光 / 电弧两种 weapon × 3 mk = 6 条 beam 原型，**仅作视觉**。
+  光束层：激光 / 电弧两种 weapon × 3 mk = 6 条隐藏 beam。
 
-  为什么这里没有伤害：
-    三种武器已改为 scripts/weapons.lua 里的"效果"——伤害由 A.gun_damage() 直接
-    通过 LuaEntity.damage() 结算（走原版抗性），弹药与 gun 原型都已删除。
-    beam 只负责画线，所以清空 action，避免脚本 create_entity 时意外造成伤害。
+  使用原版 beam 交付：弹药物品（items.lua）的 action 里指定 beam，
+  引擎在开火时生成光束并把 beam.action 里的伤害结算给目标。
+  伤害 = A.gun_damage(weapon, mk)；与 ammo 的 ammo_category 配合，
+  原版激光/电击伤害科技也会照常生效。
 
   外观来源：激光用 laser-beam，电弧用 electric-beam。
 ]]
 
 local Models = require("config/models")
+local B = require("config/balance")
+local A = require("config/apply")
 
 local SOURCE_BEAM = {
   laser = "laser-beam",
@@ -28,11 +30,20 @@ for weapon, source_name in pairs(SOURCE_BEAM) do
       prototype.name = Models.beam_name(weapon, mk)
       prototype.hidden = true
 
-      -- 纯视觉：不挂 action（脚本创建时不会结算伤害）
-      prototype.action = nil
-
       -- 声音：上千架同时开火会非常吵，且每个音源都是开销
       prototype.working_sound = nil
+
+      -- 把伤害改成配置值（原版 target_effects 第一项就是 damage）
+      local delivery = prototype.action and prototype.action.action_delivery
+      local target_effects = delivery and delivery.target_effects
+      if target_effects and target_effects[1] then
+        target_effects[1].damage = {
+          amount = A.gun_damage(weapon, mk),
+          type = B.guns[weapon].damage_type,
+        }
+      else
+        log("[crot] WARNING: unexpected beam action structure for " .. source_name)
+      end
 
       prototypes[#prototypes + 1] = prototype
     end

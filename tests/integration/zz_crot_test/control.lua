@@ -43,11 +43,20 @@ script.on_init(function()
     spawned[#spawned + 1] = unit_number
   end
 
-  -- 无人机可点击（on_gui_opened 会关掉原版蜘蛛 GUI，改成只读面板）
+  -- 无人机可点击（on_gui_opened 会关掉原版蜘蛛 GUI，改成只读面板），并带有隐藏弹药
+  local EXPECT_AMMO = {
+    defender  = { "mg" },
+    sentry    = { "mg", "laser" },
+    destroyer = { "mg", "laser", "arc" },
+  }
   for index, model in ipairs({ "defender", "sentry", "destroyer" }) do
     local state = remote.call("crot", "drone_state", spawned[index])
     check(state ~= nil, "drone_state missing for " .. model)
     check(state.operable == true, model .. " should be clickable (operable = true)")
+    for _, weapon in ipairs(EXPECT_AMMO[model]) do
+      local ammo = "drone-ammo-" .. weapon .. "-mk1"
+      check((state.ammo[ammo] or 0) >= 1, model .. " is missing " .. ammo)
+    end
   end
 
   -- 换装：mk1 -> mk2，应保留血量比例
@@ -57,6 +66,11 @@ script.on_init(function()
   check(remote.call("crot", "entity_name", swapped) == "defender-unit-mk2", "swapped entity name wrong")
   check(remote.call("crot", "entity_name", first) == nil, "old unit_number should be gone after swap")
   spawned[1] = swapped  -- 换装后编号变了，后续用新编号
+
+  -- 换装后弹药也应换成 mk2
+  local swapped_state = remote.call("crot", "drone_state", swapped)
+  check((swapped_state.ammo["drone-ammo-mg-mk2"] or 0) >= 1, "swap did not install mk2 ammo")
+  check((swapped_state.ammo["drone-ammo-mg-mk1"] or 0) == 0, "swap left mk1 ammo behind")
 
   -- 四种模式都能设置（不崩即合格）
   for i, mode in ipairs({ "follow", "defend", "attack", "patrol" }) do
@@ -196,15 +210,40 @@ script.on_nth_tick(10, function()
 
   elseif attack.stage == "wait_damage" then
     local turret = attack.turret
-    local damaged = (not turret.valid) or turret.health < turret.max_health
 
-    if damaged then
+    -- 保持靶子存活，专门观察"盘旋"（否则 5 架无人机几轮就打死了）
+    if turret.valid then
+      if turret.health < turret.max_health then attack.damaged = true end
+      turret.health = turret.max_health
+    end
+
+    -- 采样队长位置：在环上（6~18 格）且相邻采样有明显位移，计一次盘旋
+    local state = remote.call("crot", "drone_state", attack.leader)
+    if state and turret.valid then
+      local dx = state.position.x - turret.position.x
+      local dy = state.position.y - turret.position.y
+      local d = math.sqrt(dx * dx + dy * dy)
+      if d >= 6 and d <= 18 then
+        if attack.last_sample then
+          local mx = state.position.x - attack.last_sample.x
+          local my = state.position.y - attack.last_sample.y
+          if math.sqrt(mx * mx + my * my) > 0.5 then
+            attack.orbit_steps = (attack.orbit_steps or 0) + 1
+          end
+        end
+        attack.last_sample = { x = state.position.x, y = state.position.y }
+      end
+    end
+
+    local orbit_steps = attack.orbit_steps or 0
+    if (attack.damaged or not turret.valid) and orbit_steps >= 2 then
       attack.stage = "done"
-      log(string.format("[CROT-TEST] attack: target hit at tick %d (after %d ticks of engaging)",
-        tick, tick - attack.probe_tick))
+      log(string.format("[CROT-TEST] attack: target hit + orbit confirmed at tick %d (%d moves)",
+        tick, orbit_steps))
       log("[CROT-TEST] CROT-TEST PASS")
-    elseif tick - attack.probe_tick >= 600 then
-      error("[CROT-TEST FAIL] attacking drones never damaged the test target")
+    elseif tick - attack.probe_tick >= 900 then
+      error(string.format("[CROT-TEST FAIL] no damage/orbit (damaged=%s, orbit_steps=%d)",
+        tostring(attack.damaged or false), orbit_steps))
     end
   end
 end)
@@ -227,6 +266,13 @@ script.on_nth_tick(300, function()
       string.format("weapon effect damage too low: max volley damage %.1f (expected >= 18)",
         weapon_test.max_damage or 0))
     log(string.format("[CROT-TEST] weapon test: max volley damage %.1f", weapon_test.max_damage or 0))
+
+    -- 隐藏弹药必须"不消耗"：打了几轮后仍然在弹匣里
+    local weapon_state = remote.call("crot", "drone_state", weapon_test.drone)
+    if weapon_state then
+      check((weapon_state.ammo["drone-ammo-mg-mk3"] or 0) >= 1,
+        "hidden ammo was consumed (ammo_consumption_modifier should be 0)")
+    end
   else
     error("[CROT-TEST FAIL] weapon test target is gone")
   end

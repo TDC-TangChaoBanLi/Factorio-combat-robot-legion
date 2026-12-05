@@ -9,6 +9,8 @@
 
 require("prototypes/items")
 require("prototypes/beams")
+require("prototypes/guns")
+require("prototypes/shortcuts")
 require("prototypes/ui-sprites")
 
 require("prototypes/entities")

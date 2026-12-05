@@ -94,18 +94,6 @@ end
 
 -- 指令器：随 defender 科技解锁（与"是否启用原版机器人"无关）
 -- 指令器原型在阶段 2 实现；在此之前配方不存在，跳过即可
-local commander_recipe = data.raw["recipe"][Models.COMMANDER]
-local defender_tech = data.raw["technology"]["defender"]
-if commander_recipe and defender_tech then
-  defender_tech.effects = defender_tech.effects or {}
-  local already = false
-  for _, effect in ipairs(defender_tech.effects) do
-    if effect.type == "unlock-recipe" and effect.recipe == Models.COMMANDER then already = true end
-  end
-  if not already then
-    defender_tech.effects[#defender_tech.effects + 1] = { type = "unlock-recipe", recipe = Models.COMMANDER }
-  end
-end
 
 -- 恢复启用 distractor / destroyer 科技（CRO 曾把它们 disabled）
 for _, name in ipairs({ "distractor", "destroyer" }) do
@@ -149,10 +137,12 @@ if A.flag("crot-debug-print-balance", false) then
   end
   check("spider-leg", Models.LEG)
 
-  -- 6 条纯视觉光束（武器伤害改由 scripts/weapons.lua 结算，不再有 gun 原型）
+  -- 3 把 gun + 9 个隐藏弹药 + 6 条 beam
   for _, weapon in ipairs(Models.WEAPONS) do
-    if weapon ~= "mg" then
-      for _, mk in ipairs(Models.MKS) do
+    check("gun", Models.gun_name(weapon))
+    for _, mk in ipairs(Models.MKS) do
+      check("ammo", Models.ammo_name(weapon, mk))
+      if weapon ~= "mg" then
         check("beam", Models.beam_name(weapon, mk))
       end
     end
@@ -165,9 +155,10 @@ if A.flag("crot-debug-print-balance", false) then
   check("technology", Models.TECH.port)
   check("technology", Models.TECH.upgrade2)
   check("technology", Models.TECH.upgrade3)
+  check("shortcut", "give-crot-drone-commander")
 
   if #missing == 0 then
-    log("[crot] prototype self-check: OK (9 drones, 6 beams, 3 recipes, 3 techs)")
+    log("[crot] prototype self-check: OK (9 drones, 3 guns, 9 ammo, 6 beams, 3 recipes, 3 techs)")
   else
     log("[crot] prototype self-check: MISSING -> " .. table.concat(missing, ", "))
   end

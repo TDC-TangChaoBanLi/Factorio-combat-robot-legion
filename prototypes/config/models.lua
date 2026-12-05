@@ -36,14 +36,22 @@ M.capsule = {
   destroyer = "destroyer-unit-capsule",
 }
 
--- 武器名（配置里的 key）与光束原型名（伤害改由 scripts/weapons.lua 结算）
+-- 武器名（配置里的 key）、gun / 弹药原型名、光束原型名
 M.WEAPONS = { "mg", "laser", "arc" }
+
+function M.gun_name(weapon)
+  return "drone-gun-" .. weapon
+end
+
+function M.ammo_name(weapon, mk)
+  return "drone-ammo-" .. weapon .. "-" .. mk
+end
 
 function M.beam_name(weapon, mk)
   return "drone-" .. weapon .. "-beam-" .. mk
 end
 
--- 武器的显示名（没有 gun 原型了，GUI 用这组 locale key）
+-- 武器的显示名（GUI 用这组 locale key）
 function M.weapon_locale(weapon)
   return "crot.weapon-" .. weapon
 end
@@ -93,21 +101,10 @@ function M.minimap_icon(model)
   return M.icon(model .. "-icon.png")
 end
 
---[[ 机型涂装：
-     机体贴图是原版灰白图，用 BODY_TINT 乘出对应颜色；
-     发光/面罩层仍用 apply_runtime_tint，运行时由 entity.color（COLOR）上色。
-     顺序与图标一致：防御者天蓝 / 哨兵苹果绿 / 歼灭者红。 ]]
-M.COLOR = {
-  defender  = { r = 0.24, g = 0.58, b = 1.00, a = 1.0 },
-  sentry    = { r = 0.40, g = 0.86, b = 0.32, a = 1.0 },
-  destroyer = { r = 0.92, g = 0.26, b = 0.22, a = 1.0 },
-}
-
-M.BODY_TINT = {
-  defender  = { r = 0.60, g = 0.78, b = 1.00, a = 1.0 },
-  sentry    = { r = 0.62, g = 0.92, b = 0.56, a = 1.0 },
-  destroyer = { r = 1.00, g = 0.60, b = 0.56, a = 1.0 },
-}
+--[[ 机体颜色：
+     跟随玩家自己的颜色（entity.color，运行期写入）；港口/无主无人机用势力色或兜底色。
+     不再按机型静态染色（图标仍按机型选择原版底图）。 ]]
+M.FALLBACK_COLOR = { r = 0.85, g = 0.85, b = 0.85, a = 1.0 }
 
 --- 物品图标上的角标层。
 --- 文档：expected_icon_size / 2 = 32 单位是整体图标的宽高，半宽 16；

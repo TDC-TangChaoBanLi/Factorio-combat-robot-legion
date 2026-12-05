@@ -53,14 +53,5 @@ R["crot-drone-port"] = {
   result = "crot-drone-port",
 }
 
-R["crot-drone-commander"] = {
-  stage = 0,
-  energy_required = 5,
-  ingredients = {
-    { type = "item", name = "iron-plate",         amount = 5 },
-    { type = "item", name = "electronic-circuit", amount = 3 },
-  },
-  result = "crot-drone-commander",
-}
 
 return R

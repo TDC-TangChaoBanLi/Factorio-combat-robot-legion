@@ -18,15 +18,14 @@
     attack_ready 粘性记录"到过集结点"，出击后不会因队形散开而折返；
     目标丢失时解除 committed 并返回集结点。目标存实体，每轮重算。
 
-  武器（scripts/weapons.lua）：
-    没有 gun / 弹药原型；每个 AI 轮次按 balance.guns 的 cooldown/range 直接结算伤害
-    并生成特效。group.enemies 里缓存的是实体，供武器层取目标。
+  武器（原版 gun + 隐藏弹药）：
+    引擎负责索敌/开火/弹道；AI 只负责移动与"打谁"（combat_target）。
+    group.enemies 缓存实体，供攻击模式在没有已登记目标时寻找附近敌人。
 ]]
 
 local Models = require("prototypes/config/models")
 local B = require("prototypes/config/balance")
 local Runtime = require("scripts/config")
-local Weapons = require("scripts/weapons")
 
 local M = {}
 
@@ -41,6 +40,46 @@ end
 
 local function distance(a, b)
   return math.sqrt(distance2(a, b))
+end
+
+-- 与扫描/目标过滤一致（原版没有抽象的 "turret" 类型）
+local ENEMY_TYPES = {
+  "unit",
+  "ammo-turret",
+  "electric-turret",
+  "fluid-turret",
+  "artillery-turret",
+  "unit-spawner",
+  "segmented-unit",
+  "spider-unit",
+}
+
+--- 以无人机自身为中心扫描最近敌人（攻击模式找附近虫群、没有登记目标时用）
+function M.find_nearby_enemy(entity, range)
+  if not (entity and entity.valid) then return nil end
+
+  local position = entity.position
+  local area = {
+    { position.x - range, position.y - range },
+    { position.x + range, position.y + range },
+  }
+
+  local best, best2 = nil, range * range
+  for _, enemy in ipairs(entity.surface.find_entities_filtered({
+    area = area,
+    force = "enemy",
+    type = ENEMY_TYPES,
+    limit = 20,
+  })) do
+    if enemy.valid then
+      local d2 = distance2(position, enemy.position)
+      if d2 < best2 then
+        best, best2 = enemy, d2
+      end
+    end
+  end
+
+  return best
 end
 
 local function global_number(name, default)
@@ -117,7 +156,7 @@ local function refresh_enemies(group)
     type = ENEMY_TYPES,
     limit = 40,
   })) do
-    -- 存实体而不是坐标：武器效果层要直接对目标结算伤害（scripts/weapons.lua）
+    -- 存实体而不是坐标：攻击模式要围绕它盘旋（原版 gun 负责开火）
     group.enemies[enemy.unit_number] = enemy
   end
 end
@@ -189,19 +228,39 @@ local function nearest_target(surface_index, position, max_distance)
   return best
 end
 
---- 盘旋航点：目标点移动了、或已经飞到上一个航点、或还没指令时才重写。
---- 注意不能用 set_destination（它有 retarget_distance 阈值，圆周小步进会被它吞掉）。
+--- 盘旋航点：每轮都按当前方位算出"前方一点"。不能等到达再算，
+--- 否则会在环上停一下再走，看起来像顿挫而不是盘旋。
 local function set_orbit_destination(entity, record, position)
   local last = record.last_destination
-  local need = (last == nil)
-    or (entity.autopilot_destination == nil)
-    or (distance2(entity.position, last) <= Runtime.orbit_arrive_radius * Runtime.orbit_arrive_radius)
-    or (distance2(last, position) > B.retarget_distance * B.retarget_distance)
-
-  if need then
+  local changed = (last == nil) or (distance2(last, position) > 0.25)
+  if changed or entity.autopilot_destination == nil then
     entity.autopilot_destination = { x = position.x, y = position.y }
     record.last_destination = { x = position.x, y = position.y }
   end
+end
+
+--- 在目标周围算下一个盘旋点：远处先切到环上，进环后沿切线推进一个角度。
+local function orbit_point(entity, target)
+  local target_position = target.position
+  local dx = entity.position.x - target_position.x
+  local dy = entity.position.y - target_position.y
+  local d = math.sqrt(dx * dx + dy * dy)
+  if d < 0.001 then dx, dy, d = 1, 0, 1 end
+  local ux, uy = dx / d, dy / d
+
+  if d > Runtime.orbit_radius + Runtime.orbit_approach_margin then
+    return {
+      x = target_position.x + ux * Runtime.orbit_radius,
+      y = target_position.y + uy * Runtime.orbit_radius,
+    }
+  end
+
+  local step = Runtime.orbit_tangent_step
+  local c, s = math.cos(step), math.sin(step)
+  return {
+    x = target_position.x + (ux * c - uy * s) * Runtime.orbit_radius,
+    y = target_position.y + (ux * s + uy * c) * Runtime.orbit_radius,
+  }
 end
 
 local function update_attack(entity, record)
@@ -212,32 +271,7 @@ local function update_attack(entity, record)
   end
 
   if target then
-    local target_position = target.position
-    -- 接敌：先在 orbit_radius 环上就位，然后沿着圆周不断推进 -> 真正的"盘旋攻击"
-    local dx = entity.position.x - target_position.x
-    local dy = entity.position.y - target_position.y
-    local d = math.sqrt(dx * dx + dy * dy)
-    if d < 0.001 then dx, dy, d = 1, 0, 1 end
-    local ux, uy = dx / d, dy / d
-
-    local point
-    if d > Runtime.orbit_radius + Runtime.orbit_approach_margin then
-      -- 还远：沿当前方位飞到环上
-      point = {
-        x = target_position.x + ux * Runtime.orbit_radius,
-        y = target_position.y + uy * Runtime.orbit_radius,
-      }
-    else
-      -- 已在环上：绕目标切向前进一个角度步进
-      local step = Runtime.orbit_tangent_step
-      local c, s = math.cos(step), math.sin(step)
-      point = {
-        x = target_position.x + (ux * c - uy * s) * Runtime.orbit_radius,
-        y = target_position.y + (ux * s + uy * c) * Runtime.orbit_radius,
-      }
-    end
-
-    set_orbit_destination(entity, record, point)
+    set_orbit_destination(entity, record, orbit_point(entity, target))
     return
   end
 
@@ -312,14 +346,14 @@ local function plan_attack(members, gathered, now)
       local target = nearest_target(record.surface_index, record.anchor, Runtime.attack_radius)
 
       -- 已知目标表里没有时：
-      --   1) 保留上一轮锁定的附近敌人（weapons.lua 发现的目标）
+      --   1) 保留上一轮锁定的附近敌人
       --   2) 每 60 tick 以无人机自身为中心扫一次，允许主动找附近虫群
       if not target and record.combat_target and record.combat_target.valid then
         target = record.combat_target
       end
       if not target and (now - (record.target_scan_tick or 0)) >= 60 then
         record.target_scan_tick = now
-        target = Weapons.find_nearby_enemy(member.entity, Runtime.attack_radius)
+        target = M.find_nearby_enemy(member.entity, Runtime.attack_radius)
       end
 
       if target then
@@ -402,8 +436,7 @@ function M.update()
         end
         -- attack 已在 plan_attack 处理
 
-        -- 武器效果：所有模式都在这里按 cooldown 自动开火（替代原版 gun）
-        Weapons.fire(entity, record, group)
+
       end
 
       if not next(group.member) then
@@ -422,7 +455,20 @@ function M.on_spider_command_completed(event)
   if not (vehicle and vehicle.valid) then return end
 
   local record = storage.crot.drone[vehicle.unit_number]
-  if not record or record.mode ~= "patrol" then return end
+  if not record then return end
+
+  -- 攻击模式：到达盘旋点后立刻发下一个切线点，避免每圈停顿
+  if record.mode == "attack" then
+    local target = record.combat_target
+    if target and target.valid then
+      local point = orbit_point(vehicle, target)
+      vehicle.autopilot_destination = { x = point.x, y = point.y }
+      record.last_destination = { x = point.x, y = point.y }
+    end
+    return
+  end
+
+  if record.mode ~= "patrol" then return end
   if #record.waypoints == 0 then return end
 
   record.arrived_tick = game.tick

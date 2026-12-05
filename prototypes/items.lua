@@ -1,13 +1,15 @@
 --[[
   物品层：
     - 9 个隐藏 item-with-entity-data（让蓝图能记住具体机型 + mk）
-    - 2 个隐藏弹药物品（激光 / 电弧枪需要对应 ammo_category 的弹药占位）
+    - 9 个隐藏弹药（3 武器 × 3 mk；gun 不消耗，只决定这一发的效果）
     - 一个物品子分组
   图标策略：原版基础图标 + 无人机角标（mk2/mk3 用数字角标）。
   胶囊本体在 prototypes/capsules.lua，配方在 prototypes/recipes.lua。
 ]]
 
 local Models = require("config/models")
+local B = require("config/balance")
+local A = require("config/apply")
 
 -- 原版战斗机器人图标（120×64 mip 图集，icon_size = 64）
 local BASE_ICON = {
@@ -43,8 +45,72 @@ for _, model in ipairs(Models.MODELS) do
   end
 end
 
--- 弹药：已移除。三种武器改为 scripts/weapons.lua 里的"效果"（直接结算伤害 +
--- 光束/枪口特效），不再需要任何弹药物品或 ammo_category 占位。
+-- 隐藏弹药：每种武器 × 每个 mk 一份。弹药永不消耗，只负责"这一发是什么效果"。
+-- mg 用 instant 伤害 + 枪口/命中特效；laser/arc 用 beam 交付（伤害在 beam 里）。
+local AMMO_ICON = {
+  mg    = "__base__/graphics/icons/piercing-rounds-magazine.png",
+  laser = "__base__/graphics/icons/laser-turret.png",
+  arc   = "__base__/graphics/icons/discharge-defense-equipment.png",
+}
+
+local function ammo_action(weapon, mk)
+  if B.guns[weapon].kind == "beam" then
+    return {
+      type = "direct",
+      action_delivery = {
+        type = "beam",
+        beam = Models.beam_name(weapon, mk),
+        max_length = 30,
+        duration = 20,
+      },
+    }
+  end
+
+  return {
+    type = "direct",
+    action_delivery = {
+      type = "instant",
+      source_effects = {
+        { type = "create-explosion", entity_name = "explosion-gunshot" },
+      },
+      target_effects = {
+        {
+          type = "create-entity",
+          entity_name = "explosion-hit",
+          offsets = { { 0, 1 } },
+          offset_deviation = { { -0.5, -0.5 }, { 0.5, 0.5 } },
+        },
+        {
+          type = "damage",
+          damage = {
+            amount = A.gun_damage(weapon, mk),
+            type = B.guns[weapon].damage_type,
+          },
+        },
+      },
+    },
+  }
+end
+
+for _, weapon in ipairs(Models.WEAPONS) do
+  for _, mk in ipairs(Models.MKS) do
+    prototypes[#prototypes + 1] = {
+      type = "ammo",
+      name = Models.ammo_name(weapon, mk),
+      icons = Models.item_icons(AMMO_ICON[weapon], Models.BADGE.drone),
+      hidden = true,
+      subgroup = "ammo",
+      order = "z[crot]-" .. weapon .. "-" .. mk,
+      ammo_category = B.guns[weapon].ammo_category,
+      magazine_size = 1,
+      stack_size = 1,
+      ammo_type = {
+        category = B.guns[weapon].ammo_category,
+        action = ammo_action(weapon, mk),
+      },
+    }
+  end
+end
 
 -- 指令器（选择工具）：左键点选/框选无人机 -> 模式面板；点类模式再右键选点
 prototypes[#prototypes + 1] = {
@@ -55,7 +121,9 @@ prototypes[#prototypes + 1] = {
   subgroup = "crot-drone",
   order = "b-commander",
   stack_size = 1,
-  flags = { "not-stackable", "spawnable" },
+  -- 和原版蜘蛛遥控器一样：不占背包，只从快捷栏生成到光标
+  flags = { "not-stackable", "only-in-cursor", "spawnable", "always-show",
+    "excluded-from-character-lift-weight" },
   select = {
     border_color = { 0.35, 0.65, 1.0 },
     mode = { "any-entity", "same-force" },

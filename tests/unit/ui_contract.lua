@@ -84,6 +84,9 @@ function M.run()
     max_health = 240,
     position = { x = 0, y = 0 },
     localised_name = "Defender Unit",
+    get_inventory = function()
+      return { get_item_count = function() return 1 end }
+    end,
   }
 
   local record = {
@@ -155,6 +158,7 @@ function M.run()
     T:truthy(find(frame, "crot-droneui-bar"), "drone health bar")
     T:truthy(find(frame, "crot-droneui-weapons-heading"), "drone weapons heading")
     T:truthy(find(frame, "crot-droneui-weapon-mg"), "drone weapon row")
+    T:truthy(find(frame, "crot-droneui-ammo-mg"), "drone ammo row")
     T:truthy(find(frame, "crot-droneui-gather"), "drone gather label (attack mode)")
     T:truthy(find(frame, "crot-droneui-ammo-note"), "drone read-only note")
     T:truthy(find(frame, "crot-droneui-close"), "drone close button")

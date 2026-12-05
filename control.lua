@@ -132,6 +132,17 @@ remote.add_interface("crot", {
     if target and not target.valid then target = nil end
     local destination = record.last_destination
 
+    local ammo = {}
+    local inventory = entity.get_inventory(defines.inventory.spider_ammo)
+    if inventory then
+      for i = 1, #inventory do
+        local stack = inventory[i]
+        if stack and stack.valid_for_read then
+          ammo[stack.name] = (ammo[stack.name] or 0) + stack.count
+        end
+      end
+    end
+
     return {
       mode = record.mode,
       position = { x = entity.position.x, y = entity.position.y },
@@ -144,7 +155,7 @@ remote.add_interface("crot", {
       ready = record.attack_ready,
       committed = record.attack_committed,
       operable = entity.operable,
-      next_shot = record.next_shot,
+      ammo = ammo,
     }
   end,
 
@@ -368,6 +379,7 @@ script.on_event(defines.events.on_gui_click, function(event)
 end)
 
 script.on_event(defines.events.on_gui_closed, function(event)
+  DronePanel.on_gui_closed(event)
   DronePort.on_gui_closed(event)
 end)
 

@@ -1,4 +1,22 @@
 ---------------------------------------------------------------------------------------------------
+Version: 0.1.4
+Date: 2026-12-06
+  Info:
+    - 武器改回原版 gun 机制：3 把隐藏 gun + 9 个隐藏弹药（每武器×mk），弹药不消耗；
+      引擎负责索敌/开火/弹道/伤害，修复脚本攻击的命中与特效问题
+    - 盘旋修复：每轮重算盘旋点并在到达事件里补下一个点，不再每圈停顿（集成测试已断言）
+    - 机体颜色改为跟随玩家自己的颜色（entity.color），不再按机型静态染色
+    - 躯干晃动速度按反馈调低（0.5/0.45/0.4）
+    - 无人机面板注册为 player.opened：Esc/E 或打开其它界面会关闭
+    - 指令器改为快捷栏工具（shortcut + only-in-cursor，仿原版蜘蛛遥控器），无配方、不占背包
+  Changes:
+    - feat(weapons): native gun + 9 hidden ammo; ammo_consumption_modifier = 0
+    - feat(ai): recompute orbit point every update and on command-completed; nearby target fallback
+    - feat(color): player color via entity.color; force/fallback for unowned drones
+    - feat(ui): player.opened panel close; ammo count in drone panel
+    - feat(commander): shortcut spawn-item; remove commander recipe
+    - test: ammo injection/non-consumption, mk swap ammo, orbit movement, damage 18
+---------------------------------------------------------------------------------------------------
 Version: 0.1.3
 Date: 2026-12-06
   Info:

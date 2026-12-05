@@ -61,23 +61,33 @@ local function health_ratio(entity)
   return entity.health / entity.max_health
 end
 
---- 本机型的武器效果（纯只读：名称 / mk / 伤害 / 射程；没有弹药）
-local function weapon_rows(record)
+--- 本机型的武器（只读：名称 / mk / 伤害 / 射程）+ 内置弹药数量
+local function weapon_rows(record, entity)
   local rows = {}
+  local inventory = entity.get_inventory(defines.inventory.spider_ammo)
+
   for _, weapon in ipairs(B.model_guns[record.model]) do
+    local ammo = Models.ammo_name(weapon, record.mk)
     rows[#rows + 1] = {
       weapon = weapon,
       name = Models.weapon_locale(weapon),
       mk = Models.MK_LEVEL[record.mk] or 1,
       damage = A.gun_damage(weapon, record.mk),
       range = B.guns[weapon].range,
+      ammo = ammo,
+      count = (inventory and inventory.get_item_count(ammo)) or 0,
     }
   end
+
   return rows
 end
 
 local function weapon_caption(row)
   return { "crot.drone-weapon-line", { row.name }, row.mk, row.damage, row.range }
+end
+
+local function ammo_caption(row)
+  return { "crot.drone-ammo-line", row.count }
 end
 
 -- ============================================================
@@ -96,8 +106,9 @@ function M.render(frame, player, record, entity)
   UI.separator(frame)
   UI.label(frame, PREFIX .. "weapons-heading", { "crot.drone-weapons-heading" }, UI.COLOR.muted)
 
-  for _, row in ipairs(weapon_rows(record)) do
+  for _, row in ipairs(weapon_rows(record, entity)) do
     UI.label(frame, PREFIX .. "weapon-" .. row.weapon, weapon_caption(row), UI.COLOR.normal)
+    UI.label(frame, PREFIX .. "ammo-" .. row.weapon, ammo_caption(row), UI.COLOR.muted)
   end
 
   UI.separator(frame)
@@ -122,6 +133,11 @@ end
 -- ============================================================
 
 local function close(player)
+  local frame = player.gui.left[FRAME]
+  if frame and player.opened == frame then
+    player.opened = nil
+  end
+
   UI.close(player, FRAME)
 
   local open_state = storage.crot.ui[player.index]
@@ -161,6 +177,9 @@ local function open(player, record, entity)
 
   storage.crot.ui[player.index] = { kind = "drone", unit_number = record.unit_number }
   M.render(frame, player, record, entity)
+
+  -- 让 Esc/E、以及打开其它 GUI 时能正常关闭（on_gui_closed / on_gui_opened）
+  player.opened = frame
 end
 
 -- ============================================================
@@ -171,6 +190,11 @@ end
 function M.on_gui_opened(event)
   local player = game.get_player(event.player_index)
   if not (player and player.valid) then return false end
+
+  -- 把自己设为 opened 时会再触发一次 on_gui_opened（element = 面板本身）
+  if event.element and event.element.valid and event.element.name == FRAME then
+    return true
+  end
 
   local entity = event.entity
   if entity and entity.valid then
@@ -185,6 +209,15 @@ function M.on_gui_opened(event)
 
   close(player)
   return false
+end
+
+--- 按 Esc/E 或打开其它 GUI 时，引擎会要求关闭 opened；这里销毁面板
+function M.on_gui_closed(event)
+  local element = event.element
+  if not (element and element.valid and element.name == FRAME) then return end
+
+  local player = game.get_player(event.player_index)
+  if player and player.valid then close(player) end
 end
 
 function M.on_gui_click(event)
@@ -249,10 +282,12 @@ local function update_dynamic(player, open_state)
   if bar then bar.value = ratio end
 
   -- 武器伤害会随 mk / 难度档变化（换装后 unit_number 会变，通常面板已重开）；
-  -- 这里只在轻微刷新时更新武器行，成本可忽略。
-  for _, row in ipairs(weapon_rows(record)) do
+  -- 这里只在轻微刷新时更新武器行与弹药计数，成本可忽略。
+  for _, row in ipairs(weapon_rows(record, entity)) do
     local label = frame[PREFIX .. "weapon-" .. row.weapon]
     if label then label.caption = weapon_caption(row) end
+    local ammo_label = frame[PREFIX .. "ammo-" .. row.weapon]
+    if ammo_label then ammo_label.caption = ammo_caption(row) end
   end
 end
 

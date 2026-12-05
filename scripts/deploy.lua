@@ -10,19 +10,62 @@
   为什么不再用 on_player_used_capsule 直接 create_entity：
     那样没有投掷飞行过程，而且胶囊若带 place_result 会被引擎当成建筑直接放下。
 
-  武器：没有 gun / 弹药原型；scripts/weapons.lua 按 balance.guns 直接结算伤害与特效。
+  武器：原版 gun + 隐藏弹药（不消耗）；引擎负责索敌/开火/弹道，
+  脚本只负责在生成/换装/维护时把对应 mk 的弹药放进 spider_ammo。
 
   GUI：无人机 operable = true，但 on_gui_opened 会立刻把原版蜘蛛 GUI 关掉
   （player.opened = nil），换成 scripts/drone_panel.lua 的只读面板。
 ]]
 
 local Models = require("prototypes/config/models")
+local B = require("prototypes/config/balance")
 local Runtime = require("scripts/config")
 local Capacity = require("scripts/capacity")
 
 local M = {}
 
 local ENTITY_INDEX = Models.entity_index()
+
+-- 本机型在当前 mk 下应该带哪些隐藏弹药（按机型武器表）
+local function ammo_for(model, mk)
+  local list = {}
+  for _, weapon in ipairs(B.model_guns[model]) do
+    list[#list + 1] = Models.ammo_name(weapon, mk)
+  end
+  return list
+end
+
+--- 把 spider_ammo 同步成"当前 mk 的隐藏弹药"，不消耗、不需要玩家操作。
+--- 只清掉本模组的旧弹药，保留玩家/其它模组塞进来的物品。
+local function sync_ammo(entity, model, mk)
+  if not (entity and entity.valid) then return end
+  local inventory = entity.get_inventory(defines.inventory.spider_ammo)
+  if not inventory then return end
+
+  local expected = {}
+  for _, ammo in ipairs(ammo_for(model, mk)) do expected[ammo] = true end
+
+  for i = #inventory, 1, -1 do
+    local stack = inventory[i]
+    if stack and stack.valid_for_read and stack.name:find("^drone%-ammo%-")
+      and not expected[stack.name] then
+      inventory.remove({ name = stack.name, count = stack.count })
+    end
+  end
+  for ammo in pairs(expected) do
+    if inventory.get_item_count(ammo) <= 0 then
+      inventory.insert({ name = ammo, count = 1 })
+    end
+  end
+end
+
+--- 无人机颜色跟随玩家；无主无人机（港口）用势力色，最后兜底灰色。
+local function owner_color(player_index, force)
+  local player = (player_index and player_index > 0) and game.get_player(player_index) or nil
+  if player and player.valid then return player.color end
+  if force and force.valid and force.color then return force.color end
+  return Models.FALLBACK_COLOR
+end
 
 --- 投掷物落地时由 on_trigger_created_entity 调用：
 --- 归属判定 -> 数量池检查 -> 注册 -> 返回目标 mk（由 control.lua 决定是否换装）
@@ -159,17 +202,16 @@ function M.register(entity, player, model, mk)
     attack_gather = nil,   -- 攻击模式：集结数量覆盖值（港口部署时写入；nil = 用全局设置）
     attack_ready = false,  -- 攻击模式：已到过集结点（参与"集结了几架"的计数）
     attack_committed = false, -- 攻击模式：已获准出击（之后不再受集结数量限制）
-    next_shot = 0,         -- 武器效果层：下一轮齐射的 tick（scripts/weapons.lua）
   }
 
   Capacity.add(player.force.name, surface.index, 1)
   script.register_on_object_destroyed(entity)
 
   -- 无人机可以点击打开 GUI：on_gui_opened 里会立刻把原版蜘蛛 GUI 关掉
-  -- （player.opened = nil），换成 scripts/drone_panel.lua 的只读面板，
-  -- 所以玩家仍然碰不到弹药/自动武器切换。
+  -- （player.opened = nil），换成 scripts/drone_panel.lua 的只读面板。
   entity.operable = true
-  entity.color = Models.COLOR[model]
+  entity.color = player.color or owner_color(player.index, player.force)
+  sync_ammo(entity, model, mk)
 
   M.apply_mode(storage.crot.drone[unit_number], entity, player)
   return group
@@ -233,7 +275,7 @@ function M.apply_mode(record, entity, player)
   end
 end
 
---- 定期自检：可点击状态 / 涂装（按 unit_number 分桶，每 tick 只处理一个桶）
+--- 定期自检：可点击状态 / 玩家颜色 / 弹药（按 unit_number 分桶，每 tick 只处理一个桶）
 function M.tick()
   local buckets = Runtime.maintenance_buckets
   local bucket = game.tick % buckets
@@ -243,9 +285,10 @@ function M.tick()
       local group = storage.crot.group[record.group_key]
       local entity = group and group.member[unit_number]
       if entity and entity.valid then
-        -- 旧存档里的无人机：恢复可点击（GUI 由面板接管）并补默认涂装
+        -- 旧存档里的无人机：恢复可点击（GUI 由面板接管）并同步颜色/弹药
         if not entity.operable then entity.operable = true end
-        if entity.color == nil then entity.color = Models.COLOR[record.model] end
+        entity.color = owner_color(record.player_index, game.forces[record.force_name])
+        sync_ammo(entity, record.model, record.mk)
       end
     end
   end
@@ -276,14 +319,14 @@ function M.register_no_side_effects(entity, old_record, mk)
     attack_gather = old_record.attack_gather,
     attack_ready = old_record.attack_ready,
     attack_committed = old_record.attack_committed,
-    next_shot = old_record.next_shot or 0,
   }
 
   script.register_on_object_destroyed(entity)
 
-  -- 换装出来的新机体同样可点击（面板会接管原版 GUI），并继承机型涂装
+  -- 换装出来的新机体：可点击、继承玩家颜色、换成新 mk 的弹药
   entity.operable = true
-  entity.color = Models.COLOR[old_record.model]
+  entity.color = owner_color(old_record.player_index, game.forces[old_record.force_name])
+  sync_ammo(entity, old_record.model, mk)
 
   return storage.crot.drone[unit_number]
 end

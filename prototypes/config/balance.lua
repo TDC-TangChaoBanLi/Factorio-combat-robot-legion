@@ -33,15 +33,16 @@ B.resistances = {
 B.unlisted_damage_resistance = 0
 
 --[[ ===== 武器基准（mk1 数值）=====
-     三种武器都是"纯效果"：没有 gun / ammo 原型，由 scripts/weapons.lua 按
-     cooldown 直接结算伤害并生成特效（mg = 枪口/命中爆点，laser/arc = 光束）。
-     kind = "projectile"：命中特效 + 直接伤害（物理，原版子弹也是 hitscan）
-     kind = "beam"      ：生成对应 beam 原型（纯视觉）
-     cooldown 单位 tick；range 单位格；damage_type 交给原版抗性结算 ]]
+     原版 gun + 隐藏弹药：引擎负责索敌/开火/弹道，弹药不消耗。
+     每把武器一种隐藏弹药（mg/laser/arc），每个 mk 一份（9 个隐藏 ammo），
+     伤害写在弹药/光束里；gun 只负责 ammo_category / 射程 / 冷却。
+     kind = "projectile"：弹药 action 为 instant 伤害 + 枪口/命中特效
+     kind = "beam"      ：弹药 action 为 beam 交付（伤害在 beam 原型里）
+     cooldown 单位 tick；range 单位格 ]]
 B.guns = {
-  mg    = { kind = "projectile", damage =  8, damage_type = "physical", cooldown = 20, range = 15 },
-  laser = { kind = "beam",       damage = 12, damage_type = "laser",    cooldown = 20, range = 15 },
-  arc   = { kind = "beam",       damage = 30, damage_type = "electric", cooldown = 20, range = 20 },
+  mg    = { kind = "projectile", damage =  8, damage_type = "physical", cooldown = 20, range = 15, ammo_category = "bullet" },
+  laser = { kind = "beam",       damage = 12, damage_type = "laser",    cooldown = 20, range = 15, ammo_category = "laser"  },
+  arc   = { kind = "beam",       damage = 30, damage_type = "electric", cooldown = 20, range = 20, ammo_category = "electric" },
 }
 
 -- mk 伤害倍率（乘在基准伤害上，四舍五入，最小 1）
@@ -89,7 +90,7 @@ B.patrol_max_waypoints  = 16     -- 单机最大航点数
      原版蜘蛛的躯干靠"弹簧腿"模拟晃动。torso_bob_speed 越大，移动时晃得越明显；
      torso_rotation_speed 是躯干转向速度（0.05 会显得很僵）。
      这两个值不影响伤害/射程，只影响观感。机型越轻越灵活。 ]]
-B.torso_bob_speed = { defender = 1.8, sentry = 1.5, destroyer = 1.2 }
+B.torso_bob_speed = { defender = 0.5, sentry = 0.45, destroyer = 0.4 }
 B.torso_rotation_speed = { defender = 0.6, sentry = 0.5, destroyer = 0.4 }
 
 return B
