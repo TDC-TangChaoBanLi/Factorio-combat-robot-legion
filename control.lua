@@ -237,6 +237,7 @@ local function setup_storage()
 
   s.swap_queue = s.swap_queue or {}   -- [force_name] = { target_mk, list, index }
   s.sp_dock = s.sp_dock or {}         -- [unit_number] = SpidertronPatrols dock（禁止我方无人机停靠）
+  s.port_deploy = s.port_deploy or {} -- 港口投掷中的胶囊（数组，按落点匹配）
 end
 
 local function on_init()
@@ -275,10 +276,23 @@ script.on_configuration_changed(on_configuration_changed)
 -- 指令器是 selection-tool：左键/框选无人机，右键/框选地面选点
 script.on_event(defines.events.on_player_selected_area, Commander.on_player_selected_area)
 script.on_event(defines.events.on_player_alt_selected_area, Commander.on_player_alt_selected_area)
+script.on_event(defines.events.on_player_used_spidertron_remote, Commander.on_vanilla_remote)
 
 -- 胶囊投掷物落地时由 projectile 的 create-entity 触发：注册 + 按科技升级到最高 mk
 script.on_event(defines.events.on_trigger_created_entity, function(event)
+  local source = event.source
+  local pending = DronePort.take_pending_deploy(source and source.position or event.entity.position)
+
   local unit_number, wanted_mk = Deploy.on_trigger_created(event)
+
+  if unit_number and pending then
+    local port = storage.crot.port[pending.port]
+    local record = storage.crot.drone[unit_number]
+    local group = record and storage.crot.group[record.group_key]
+    local drone = group and group.member[unit_number]
+    if port and drone then DronePort.apply_deployment(port, drone) end
+  end
+
   if unit_number and wanted_mk then
     local record = storage.crot.drone[unit_number]
     if record and Models.MK_LEVEL[wanted_mk] > Models.MK_LEVEL[record.mk] then
@@ -327,9 +341,23 @@ script.on_event(defines.events.on_object_destroyed, function(event)
   Deploy.unregister(event.useful_id)
 end)
 
+-- 回收/挖掘/死亡前清空隐藏弹药，不让专属弹药掉落
+local function clear_drone_ammo(entity)
+  if entity and entity.valid and storage.crot.drone[entity.unit_number] then
+    Deploy.clear_ammo(entity)
+  end
+end
+
+script.on_event(defines.events.on_pre_player_mined_item, function(event)
+  clear_drone_ammo(event.entity)
+end)
+script.on_event(defines.events.on_robot_pre_mined, function(event)
+  clear_drone_ammo(event.entity)
+end)
 script.on_event(defines.events.on_entity_died, function(event)
   local entity = event.entity
   if not (entity and entity.valid) then return end
+  clear_drone_ammo(entity)
 
   if entity.force.name == "enemy" then
     local list = storage.crot.target[entity.surface.index]
@@ -406,6 +434,7 @@ end)
 
 script.on_event(defines.events.on_gui_closed, function(event)
   DronePanel.on_gui_closed(event)
+  Commander.on_gui_closed(event)
   DronePort.on_gui_closed(event)
 end)
 

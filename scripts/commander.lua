@@ -54,7 +54,10 @@ end
 
 local function close_gui(player)
   local frame = player.gui.screen[FRAME]
-  if frame then frame.destroy() end
+  if frame then
+    if player.opened == frame then player.opened = nil end
+    if frame.valid then frame.destroy() end
+  end
 end
 
 local function clear(player_index)
@@ -91,6 +94,7 @@ local function open_gui(player)
   })
 
   UI.label(frame, "crot-commander-hint", hint_caption(state), UI.COLOR.muted)
+  UI.label(frame, "crot-commander-help", { "crot.commander-help" }, UI.COLOR.muted)
 
   UI.mode_buttons(frame, PREFIX, state and state.pending or nil, true)
 
@@ -104,11 +108,26 @@ local function open_gui(player)
     { "crot.commander-stats", count, AI.attack_gather(nil) }, UI.COLOR.accent)
 
   frame.force_auto_center()
+
+  -- 面板放屏幕下方、工具栏上方；并按 E/Esc 关闭
+  local resolution = player.display_resolution
+  local scale = player.gui_scale or 1
+  local x = math.max(8, resolution.width / scale / 2 - 170)
+  local y = math.max(120, resolution.height / scale - 250)
+  frame.location = { x = x, y = y }
+  player.opened = frame
 end
 
 -- ============================================================
 -- 选择 / 应用
 -- ============================================================
+
+--- 兼容 selection-tool 的 item 字段/光标物品两种判定
+local function is_commander_item(event, player)
+  if event.item == Models.COMMANDER then return true end
+  local stack = player.cursor_stack
+  return stack and stack.valid_for_read and stack.name == Models.COMMANDER
+end
 
 local function selected_units(player, entities)
   local units = {}
@@ -121,14 +140,25 @@ local function selected_units(player, entities)
   return units
 end
 
+--- 选区里没选中实体时，直接在选区里找蜘蛛载具（兼容不同 selection mode）
+local function units_in_area(player, event)
+  local entities = event.entities
+  if not entities or #entities == 0 then
+    entities = event.surface.find_entities_filtered({
+      area = event.area,
+      type = "spider-vehicle",
+    })
+  end
+  return selected_units(player, entities)
+end
+
 --- 左键/框选：选无人机，打开面板
 function M.on_player_selected_area(event)
-  if event.item ~= Models.COMMANDER then return end
-
   local player = game.get_player(event.player_index)
   if not (player and player.valid) then return end
+  if not is_commander_item(event, player) then return end
 
-  local units = selected_units(player, event.entities)
+  local units = units_in_area(player, event)
   if #units == 0 then
     clear(player.index)
     close_gui(player)
@@ -144,6 +174,7 @@ function M.on_player_selected_area(event)
     confirm = nil,
   }
 
+  player.print({ "crot.commander-selected", #units })
   open_gui(player)
 end
 
@@ -154,6 +185,7 @@ local function recall(player, units)
     local entity = record and entity_of(unit_number, record)
     if record and entity then
       player.insert({ name = Models.capsule[record.model], count = 1 })
+      Deploy.clear_ammo(entity)
       Deploy.unregister(unit_number)
       entity.destroy()
       touched = touched + 1
@@ -189,10 +221,9 @@ end
 
 --- 右键/框选地面：给"待定点"的模式选点；巡逻可连续添加航点
 function M.on_player_alt_selected_area(event)
-  if event.item ~= Models.COMMANDER then return end
-
   local player = game.get_player(event.player_index)
   if not (player and player.valid) then return end
+  if not is_commander_item(event, player) then return end
 
   local state = state_of(player.index)
   if not (state and state.pending) then return end
@@ -294,6 +325,44 @@ function M.on_gui_click(event)
   state.waypoints = nil
   open_gui(player)
   return true
+end
+
+--- 原版蜘蛛遥控器：把被遥控移动的无人机切成防御，并记住目标点
+function M.on_vanilla_remote(event)
+  local player = game.get_player(event.player_index)
+  if not (player and player.valid) then return end
+
+  local position = event.position
+  for unit_number, record in pairs(storage.crot.drone) do
+    if can_command(player, record) then
+      local entity = entity_of(unit_number, record)
+      local destination = entity and entity.valid and entity.autopilot_destination
+      if destination then
+        local dx = destination.x - position.x
+        local dy = destination.y - position.y
+        if dx * dx + dy * dy <= 9 then
+          record.mode = "defend"
+          record.anchor = { x = position.x, y = position.y }
+          record.arrived_tick = nil
+          record.last_destination = nil
+          Deploy.rearm_attack(record)
+          Deploy.apply_mode(record, entity, player)
+        end
+      end
+    end
+  end
+end
+
+--- 按 E/Esc 关闭指令器面板
+function M.on_gui_closed(event)
+  local element = event.element
+  if not (element and element.valid and element.name == FRAME) then return end
+
+  local player = game.get_player(event.player_index)
+  if player and player.valid then
+    clear(player.index)
+    close_gui(player)
+  end
 end
 
 return M

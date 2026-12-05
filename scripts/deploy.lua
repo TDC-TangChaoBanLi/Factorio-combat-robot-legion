@@ -42,6 +42,7 @@ local function sync_ammo(entity, model, mk)
   local inventory = entity.get_inventory(defines.inventory.spider_ammo)
   if not inventory then return end
 
+  local quality = (entity.quality and entity.quality.name) or "normal"
   local expected = {}
   for _, ammo in ipairs(ammo_for(model, mk)) do expected[ammo] = true end
 
@@ -53,8 +54,22 @@ local function sync_ammo(entity, model, mk)
     end
   end
   for ammo in pairs(expected) do
-    if inventory.get_item_count(ammo) <= 0 then
-      inventory.insert({ name = ammo, count = 1 })
+    if inventory.get_item_count({ name = ammo, quality = quality }) <= 0 then
+      inventory.insert({ name = ammo, count = 1, quality = quality })
+    end
+  end
+end
+
+--- 回收/换装/死亡前清空隐藏弹药，避免它们作为掉落物进入玩家背包
+function M.clear_ammo(entity)
+  if not (entity and entity.valid) then return end
+  local inventory = entity.get_inventory(defines.inventory.spider_ammo)
+  if not inventory then return end
+
+  for i = #inventory, 1, -1 do
+    local stack = inventory[i]
+    if stack and stack.valid_for_read and stack.name:find("^drone%-ammo%-") then
+      inventory.remove({ name = stack.name, count = stack.count })
     end
   end
 end

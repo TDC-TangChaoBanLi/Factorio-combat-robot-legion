@@ -2,6 +2,9 @@ graphics/icons/crot-badge-drone.png
 graphics/icons/crot-badge-mk2.png
 graphics/icons/crot-badge-mk3.png
 graphics/icons/crot-badge-big.png
+graphics/icons/ammo-mg.png
+graphics/icons/ammo-laser.png
+graphics/icons/ammo-arc.png
 graphics/icons/crot-mode-follow.png
 graphics/icons/crot-mode-defend.png
 graphics/icons/crot-mode-attack.png

@@ -177,7 +177,7 @@ for _, model in ipairs(Models.MODELS) do
       guns = guns,
 
       allow_passengers = false,
-      allow_remote_driving = false,
+      allow_remote_driving = true,  -- 允许原版蜘蛛遥控器移动；移动后由脚本切防御
       allow_copy_paste = false,
       create_ghost_on_death = false,
       alert_when_damaged = false,

@@ -98,7 +98,7 @@ for _, weapon in ipairs(Models.WEAPONS) do
       type = "ammo",
       name = Models.ammo_name(weapon, mk),
       icons = {
-        { icon = AMMO_ICON[weapon], icon_size = 64, tint = { 0.12, 0.12, 0.12, 1 } },
+        { icon = AMMO_ICON[weapon], icon_size = 64 },
         Models.item_badge(Models.BADGE.drone),
       },
       hidden = true,
@@ -124,12 +124,13 @@ prototypes[#prototypes + 1] = {
   subgroup = "crot-drone",
   order = "b-commander",
   stack_size = 1,
+  hidden = true,
   -- 和原版蜘蛛遥控器一样：不占背包，只从快捷栏生成到光标
   flags = { "not-stackable", "only-in-cursor", "spawnable", "always-show",
     "excluded-from-character-lift-weight" },
   select = {
     border_color = { 0.35, 0.65, 1.0 },
-    mode = { "any-entity", "same-force" },
+    mode = { "any-entity" },
     cursor_box_type = "entity",
   },
   alt_select = {

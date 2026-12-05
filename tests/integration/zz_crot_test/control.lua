@@ -173,6 +173,23 @@ script.on_init(function()
     storage.weapon_test = { target = target, drone = unit_number }
   end
 
+  -- 防御者随机机动场景：目标在 10 格内，攻击等待 10 秒后应开始 5~15 格随机移动
+  do
+    local origin = land_position("defender-unit", { 400, 0 }, 40)
+    check(origin ~= nil, "defender test spawn missing")
+    local target = surface.create_entity({
+      name = "gun-turret",
+      position = { x = origin.x, y = origin.y + 10 },
+      force = "enemy",
+    })
+    check(target and target.valid, "defender test target missing")
+    local unit_number = remote.call("crot", "spawn", "defender", "mk1", origin, 0)
+    check(unit_number ~= nil, "defender test drone missing")
+    check(remote.call("crot", "set_mode", unit_number, "attack", origin.x, origin.y) == true,
+      "defender test attack mode failed")
+    storage.defender_test = { origin = origin, drone = unit_number, target = target }
+  end
+
   log("[CROT-TEST] on_init ok: drones=4 ports=1, swap+modes ok, attack scenario ready")
 end)
 
@@ -190,6 +207,12 @@ script.on_nth_tick(10, function()
     local missing = weapon_test.target.max_health - weapon_test.target.health
     if missing > (weapon_test.max_damage or 0) then weapon_test.max_damage = missing end
     weapon_test.target.health = weapon_test.target.max_health
+  end
+
+  -- 防御者随机机动靶子：保持存活，观察移动
+  local defender_test = storage.defender_test
+  if defender_test and defender_test.target and defender_test.target.valid then
+    defender_test.target.health = defender_test.target.max_health
   end
 
   if attack.stage == "gather" then
@@ -294,6 +317,19 @@ script.on_nth_tick(300, function()
     else
       check(patrol_state.arrived_tick ~= nil, "patrol did not arrive at waypoint 1")
     end
+  end
+
+  -- 防御者随机机动：900 tick 时应已进入攻击并离开起始点 ≥5 格
+  local defender_test = storage.defender_test
+  local defender_state = defender_test and remote.call("crot", "drone_state", defender_test.drone)
+  if defender_state and game.tick >= 600 then
+    local dx = defender_state.position.x - defender_test.origin.x
+    local dy = defender_state.position.y - defender_test.origin.y
+    local moved = math.sqrt(dx * dx + dy * dy)
+    check(defender_state.combat_target ~= nil, "defender did not acquire a target")
+    check(moved >= 5,
+      string.format("defender random movement too small (%.1f tiles)", moved))
+    log(string.format("[CROT-TEST] defender random movement: %.1f tiles", moved))
   end
 
   -- 武器效果伤害：mk3 机枪每次 18 点（旧的 gun + 原版弹夹方案只有 8 点）

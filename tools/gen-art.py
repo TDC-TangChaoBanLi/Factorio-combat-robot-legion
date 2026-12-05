@@ -420,6 +420,47 @@ def port_shadow(width=160, height=80):
 
 
 # ---------------------------------------------------------------- main
+
+# ---------------------------------------------------------------- ammo icons (grayscale)
+def ammo_icon(kind):
+    """64px grayscale ammo glyphs (bullet / laser / arc). No vanilla art copied."""
+    s = 64
+    k = SS
+    img = Image.new("RGBA", (s * k, s * k), (0, 0, 0, 0))
+    d = ImageDraw.Draw(img)
+
+    light = (205, 205, 205, 255)
+    mid = (152, 152, 152, 255)
+    dark = (92, 92, 92, 255)
+    outline = (42, 42, 42, 255)
+    width = 3 * k
+
+    def p(v):
+        return int(v * k)
+
+    if kind == "mg":
+        d.rounded_rectangle([p(25), p(22), p(39), p(48)], radius=p(3),
+                            fill=mid, outline=outline, width=width)
+        d.polygon([(p(25), p(22)), (p(32), p(10)), (p(39), p(22))],
+                  fill=light, outline=outline)
+        d.rectangle([p(25), p(35), p(39), p(39)], fill=dark)
+        d.rectangle([p(27), p(46), p(37), p(53)], fill=dark, outline=outline)
+    elif kind == "laser":
+        d.ellipse([p(12), p(12), p(52), p(52)], outline=outline, width=width,
+                  fill=(128, 128, 128, 255))
+        d.ellipse([p(21), p(21), p(43), p(43)], outline=light, width=2 * k)
+        d.ellipse([p(28), p(28), p(36), p(36)], fill=light)
+        d.line([p(34), p(32), p(60), p(32)], fill=light, width=3 * k)
+    else:
+        bolt = [
+            (p(37), p(6)), (p(16), p(35)), (p(30), p(35)),
+            (p(25), p(58)), (p(49), p(27)), (p(34), p(27)),
+        ]
+        d.polygon(bolt, fill=light, outline=outline)
+        d.line([p(30), p(35), p(44), p(35)], fill=dark, width=2 * k)
+
+    return img
+
 def build_all():
     preview = []
 
@@ -433,6 +474,12 @@ def build_all():
         img = badge(size, pips=pips, big=big)
         save_icon(name, img, size)
         preview.append((name.replace(".png", ""), img, size))
+
+    # grayscale ammo glyphs
+    for kind in ("mg", "laser", "arc"):
+        img = ammo_icon(kind)
+        save_icon(f"ammo-{kind}.png", img, 64)
+        preview.append((f"ammo-{kind}", img, 64))
 
     # GUI mode icons
     for mode in ("follow", "defend", "attack", "patrol", "recall"):

@@ -23,7 +23,7 @@ data:extend({
                 activation_type = "throw",
                 ammo_category = "capsule",
                 projectile_creation_distance = 0.6,
-                cooldown = 5,
+                cooldown = 10,
                 range = 25,
                 ammo_type = 
                 {
@@ -79,7 +79,7 @@ data:extend({
                 activation_type = "throw",
                 ammo_category = "capsule",
                 projectile_creation_distance = 0.6,
-                cooldown = 5,
+                cooldown = 10,
                 range = 25,
                 ammo_type = 
                 {
@@ -157,7 +157,7 @@ data:extend({
                 type = "projectile",
                 activation_type = "throw",
                 ammo_category = "capsule",
-                cooldown = 5,
+                cooldown = 10,
                 projectile_creation_distance = 0.6,
                 range = 20,
                 ammo_type = 

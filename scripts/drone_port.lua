@@ -55,6 +55,7 @@ function M.register(entity)
     attack_gather = nil,   -- nil = 跟随全局设置 crot-attack-gather
     auto_deploy = true,    -- 是否自动部署；召回后自动关闭
     deployed = {},
+    pending = 0,           -- 已投出、尚未落地的胶囊
     next_tick = game.tick,
   }
   storage.crot.port_list[#storage.crot.port_list + 1] = unit_number
@@ -169,6 +170,17 @@ local function try_deploy(port)
   local interval = math.max(5, global_int("crot-port-deploy-interval", 30))
   port.next_tick = game.tick + interval
 
+  -- 清理长时间未落地的投掷物（异常情况）
+  local pending_list = storage.crot.port_deploy
+  for i = #pending_list, 1, -1 do
+    local pending = pending_list[i]
+    if game.tick - pending.tick > 600 then
+      table.remove(pending_list, i)
+      local owner = storage.crot.port[pending.port]
+      if owner then owner.pending = math.max(0, (owner.pending or 0) - 1) end
+    end
+  end
+
   if port.auto_deploy == false then return end
 
   local entity = port.entity
@@ -178,7 +190,7 @@ local function try_deploy(port)
   local surface = entity.surface
 
   if not Capacity.has_room(force, surface) then return end
-  if count_deployed(port) >= per_port_cap(port) then return end
+  if count_deployed(port) + (port.pending or 0) >= per_port_cap(port) then return end
 
   local inventory = entity.get_inventory(defines.inventory.chest)
   if not inventory then return end
@@ -192,30 +204,58 @@ local function try_deploy(port)
   local position = find_deploy_position(surface, entity, name, port.radius)
   if not position then return end
 
-  local drone = surface.create_entity({
-    name = name,
-    position = position,
+  -- 走真正的胶囊投掷物：飞行 + 落地特效 + trigger_created_entity 注册
+  local projectile = surface.create_entity({
+    name = Models.capsule[model],
+    position = entity.position,
+    target = position,
     force = force,
-    create_build_effect_smoke = true,
   })
-  if not drone then return end
+  if not projectile then return end
 
   inventory.remove({ name = Models.capsule[model], count = 1 })
+  storage.crot.port_deploy[#storage.crot.port_deploy + 1] = {
+    port = port.unit_number,
+    position = { x = position.x, y = position.y },
+    tick = game.tick,
+  }
+  port.pending = (port.pending or 0) + 1
+end
 
-  -- 港口部署的无人机归属一个"无主编组"，但模式 / 守卫点来自港口
-  local owner = { index = 0, force = force, valid = false, character = nil }
-  Deploy.register(drone, owner, model, mk)
+--- 投掷物落地：按落点找最近的 pending 港口任务
+function M.take_pending_deploy(position)
+  if not position then return nil end
+  local list = storage.crot.port_deploy
+  local best, best_index, best_d2
+  for i, pending in ipairs(list) do
+    local dx = pending.position.x - position.x
+    local dy = pending.position.y - position.y
+    local d2 = dx * dx + dy * dy
+    if d2 <= 64 and (not best_d2 or d2 < best_d2) then
+      best, best_index, best_d2 = pending, i, d2
+    end
+  end
+  if not best then return nil end
+  table.remove(list, best_index)
+  return best
+end
+
+--- 胶囊落地后由 control.lua 调用：套用港口的模式 / 守卫点
+function M.apply_deployment(port, drone)
+  if not (port and drone and drone.valid) then return end
 
   local record = storage.crot.drone[drone.unit_number]
   if record then
+    local anchor = (port.entity and port.entity.valid) and port.entity.position or drone.position
     record.mode = port.mode
-    record.anchor = { x = entity.position.x, y = entity.position.y }
-    record.attack_gather = port.attack_gather   -- nil = 全局
+    record.anchor = { x = anchor.x, y = anchor.y }
+    record.attack_gather = port.attack_gather
     if record.mode == "attack" then Deploy.rearm_attack(record) end
-    Deploy.apply_mode(record, drone, owner)
+    Deploy.apply_mode(record, drone, nil)
   end
 
   port.deployed[drone.unit_number] = drone
+  port.pending = math.max(0, (port.pending or 0) - 1)
 end
 
 -- ============================================================
@@ -246,6 +286,7 @@ function M.recall(port)
         drone.surface.spawn_item({ name = capsule, position = drone.position, force = force })
       end
 
+      if drone and drone.valid then Deploy.clear_ammo(drone) end
       Deploy.unregister(unit_number)
       if drone and drone.valid then drone.destroy() end
     end
