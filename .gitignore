@@ -1,0 +1,11 @@
+# 本地测试夹具：Factorio 便携工具链、一次性存档、日志、同步出来的 mod 副本
+.harness/
+
+# 构建/归档产物
+*.zip
+*.log
+
+# 编辑器
+.vscode/
+.idea/
+__pycache__/

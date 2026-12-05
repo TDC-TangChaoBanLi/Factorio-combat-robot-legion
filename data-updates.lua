@@ -1,0 +1,2 @@
+table.insert(data.raw.technology["defender"].effects, {type = "unlock-recipe", recipe = "sentry-unit" })
+table.insert(data.raw.technology["defender"].effects, {type = "unlock-recipe", recipe = "destroyer-unit" })
