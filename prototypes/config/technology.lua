@@ -54,4 +54,50 @@ T["crot-drone-upgrade-3"] = {
   prerequisites = { "crot-drone-upgrade-2", "production-science-pack" },
 }
 
+--[[ ===== 数量池科技 =====
+     第 i 档对应 balance.capacity[i]；无限档每级 +balance.capacity_infinite_step。
+     效果全部由脚本读取 researched / level 计算，不使用科技 effects。 ]]
+local capacity_icon = "__base__/graphics/technology/worker-robot-speed.png"
+local capacity_packs = {
+  { "automation-science-pack", 1 },
+  { "logistic-science-pack",   1 },
+}
+local capacity_packs_mid = {
+  { "automation-science-pack", 1 },
+  { "logistic-science-pack",   1 },
+  { "chemical-science-pack",   1 },
+  { "military-science-pack",   1 },
+}
+local capacity_packs_high = {
+  { "automation-science-pack", 1 },
+  { "logistic-science-pack",   1 },
+  { "chemical-science-pack",   1 },
+  { "military-science-pack",   1 },
+  { "utility-science-pack",    1 },
+  { "production-science-pack", 1 },
+}
+
+local capacity_costs = { 100, 200, 300, 500, 750, 1000 }
+for i = 1, 6 do
+  local packs = capacity_packs
+  if i >= 3 and i <= 4 then packs = capacity_packs_mid end
+  if i >= 5 then packs = capacity_packs_high end
+  T["crot-capacity-" .. i] = {
+    icon = capacity_icon,
+    count = capacity_costs[i],
+    time = 30,
+    ingredients = packs,
+    prerequisites = (i == 1) and { "defender" } or { "crot-capacity-" .. (i - 1) },
+  }
+end
+
+T["crot-capacity-inf"] = {
+  icon = capacity_icon,
+  infinite = true,
+  count_formula = "1000*L",
+  time = 60,
+  ingredients = capacity_packs_high,
+  prerequisites = { "crot-capacity-6" },
+}
+
 return T

@@ -29,20 +29,33 @@ for _, name in ipairs(names) do
     effects[#effects + 1] = { type = "unlock-recipe", recipe = UNLOCK[name] }
   end
 
-  prototypes[#prototypes + 1] = {
+  local prototype = {
     type = "technology",
     name = name,
     icon = spec.icon,
     icon_size = 256,
     effects = effects,
     prerequisites = spec.prerequisites,
-    unit = {
+    order = "crot-" .. name,
+  }
+
+  if spec.infinite then
+    prototype.max_level = "infinite"
+    prototype.upgrade = true
+    prototype.unit = {
+      count_formula = spec.count_formula,
+      time = spec.time,
+      ingredients = spec.ingredients,
+    }
+  else
+    prototype.unit = {
       count = spec.count,
       time = spec.time,
       ingredients = spec.ingredients,
-    },
-    order = "crot-" .. name,
-  }
+    }
+  end
+
+  prototypes[#prototypes + 1] = prototype
 end
 
 data:extend(prototypes)

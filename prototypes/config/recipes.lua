@@ -1,4 +1,4 @@
---[[
+﻿--[[
   作用：配方表（材料 / 工时）
   生效阶段：data（修改后必须重启）
   关联设置：crot-recipe-cost-multiplier（材料数量倍率，向上取整，最小 1）
@@ -54,7 +54,7 @@ R["crot-drone-port"] = {
 }
 
 R["crot-drone-commander"] = {
-  stage = 2,
+  stage = 0,
   energy_required = 5,
   ingredients = {
     { type = "item", name = "iron-plate",         amount = 5 },

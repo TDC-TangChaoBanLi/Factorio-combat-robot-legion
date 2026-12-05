@@ -8,6 +8,9 @@ local C = {}
 -- 组级 AI 间隔（tick）；对应 crot-ai-update-interval
 C.ai_update_interval = 20
 
+-- 数量池里"原版最大跟随数"的系数默认值；对应 crot-follower-coefficient
+C.follower_coefficient = 1.0
+
 -- 防御模式接敌 / 追击半径（格）；对应 crot-aggro-radius / crot-leash-radius
 C.aggro_radius = 32
 C.leash_radius = 48

@@ -16,4 +16,13 @@ Date: 2026-12-05
       - 与 SpidertronEnhancements / SpidertronPatrols 的隔离：allow_passengers=false、
         allow_remote_driving=false，并从 SP 全局白名单摘除本 mod 的原型名
       - 调试：crot-debug-print-balance 输出最终数值表与原型自检；/crot-dump-config 运行时转储
-    - 阶段 2-5（行为逻辑、换装、港口、本地化补全）待实现。
+    - 阶段 2（行为层）完成：
+      - scripts/ai.lua：组级 AI（每 crot-ai-update-interval tick 一次，敌人扫描每组一次）
+        与四种模式：follow（引擎原生 follow_target）、defend（守卫点 + aggro/leash）、
+        attack（集结点 + 已探明巢穴）、patrol（固定航点循环，on_spider_command_completed 触发）
+      - scripts/deploy.lua：胶囊投掷 -> 按已研究最高 mk 生成 -> 注册 / 注入弹药 / 数量池计数
+      - scripts/capacity.lua：池上限 = 科技值 × 倍率 + 系数 × force.maximum_following_robot_count
+      - scripts/commander.lua：指令器投掷点弹窗，批量设置模式 / 追加巡逻航点 / 召回成胶囊
+      - 新增 6 档数量池科技 + 无限档；mk2/mk3 与数量池均不依赖科技 effects，由脚本读 researched
+      - 投掷物不再创建实体（否则无法按 mk 选择原型），改为纯视觉
+    - 已修复：编组成员表最初存 true 而不是实体，导致 AI 读取 .valid 崩溃（运行时冒烟测试发现）    - 阶段 3-5（换装、回血、港口、本地化补全）待实现。

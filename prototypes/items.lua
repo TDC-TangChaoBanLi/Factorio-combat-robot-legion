@@ -86,4 +86,40 @@ for _, spec in ipairs(ammo) do
   }
 end
 
+-- 指令器（对地投掷 -> 弹窗选模式）
+prototypes[#prototypes + 1] = {
+  type = "capsule",
+  name = Models.COMMANDER,
+  icon = "__combat-robot-overhaul-tdc__/graphics/icons/defend-player-x32.png",
+  icon_size = 32,
+  subgroup = "crot-drone",
+  order = "b-commander",
+  stack_size = 10,
+  capsule_action = {
+    type = "throw",
+    attack_parameters = {
+      type = "projectile",
+      activation_type = "throw",
+      ammo_category = "capsule",
+      projectile_creation_distance = 0.6,
+      cooldown = 30,
+      range = 50,
+      ammo_type = {
+        category = "capsule",
+        target_type = "position",
+        action = {
+          {
+            type = "direct",
+            action_delivery = {
+              type = "projectile",
+              projectile = "crot-commander-projectile",
+              starting_speed = 0.3,
+            },
+          },
+        },
+      },
+    },
+  },
+}
+
 data:extend(prototypes)
