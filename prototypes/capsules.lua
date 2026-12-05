@@ -1,11 +1,12 @@
 local sounds = require("__base__/prototypes/entity/sounds")
 local item_sounds = require("__base__/prototypes/item_sounds")
+local Models = require("config/models")
 
 data:extend({
     {
         type = "capsule",
         name = "defender-unit-capsule",
-        icon = "__base__/graphics/icons/defender-capsule.png",
+        icon = Models.capsule_icon("defender"),
         icon_size = 64,
         place_result = "defender-unit",
         capsule_action =
@@ -62,7 +63,7 @@ data:extend({
     {
         type = "capsule",
         name = "sentry-unit-capsule",
-        icon = "__base__/graphics/icons/distractor-capsule.png",
+        icon = Models.capsule_icon("sentry"),
         icon_size = 64,
         -- hidden_in_factoriopedia = true,
         place_result = "sentry-unit",
@@ -143,7 +144,7 @@ data:extend({
     {
         type = "capsule",
         name = "destroyer-unit-capsule",
-        icon = "__base__/graphics/icons/destroyer-capsule.png",
+        icon = Models.capsule_icon("destroyer"),
         icon_size = 64,
         -- hidden_in_factoriopedia = true,
         place_result = "destroyer-unit",

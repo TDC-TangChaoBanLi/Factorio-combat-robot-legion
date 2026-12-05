@@ -16,22 +16,10 @@ local hit_effects = require("__base__/prototypes/entity/hit-effects")
 
 local chest = data.raw["container"]["steel-chest"]
 
--- 借用钢箱贴图并按 2×2 放大
-local picture = util.table.deepcopy(chest.picture)
-do
-  local layers = picture.layers or { picture }
-  for _, layer in ipairs(layers) do
-    layer.scale = (layer.scale or 1) * 2
-    if layer.shift then
-      layer.shift = { layer.shift[1] * 2, layer.shift[2] * 2 }
-    end
-  end
-end
-
 local port = {
   type = "container",
   name = Models.DRONE_PORT,
-  icon = "__combat-robot-overhaul-tdc__/graphics/icons/crot-drone-port.png",
+  icon = Models.icon("crot-drone-port.png"),
   icon_size = 64,
   flags = { "placeable-neutral", "player-creation" },
   minable = { mining_time = 0.5, result = Models.DRONE_PORT },
@@ -45,7 +33,7 @@ local port = {
   close_sound = chest.close_sound,
   impact_category = "metal",
   inventory_size = 12,
-  picture = picture,
+  picture = { layers = { Models.PORT_PICTURE, Models.PORT_PICTURE_SHADOW } },
   circuit_wire_max_distance = 9,
 }
 

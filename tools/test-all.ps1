@@ -3,6 +3,7 @@ $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot -Parent
 $layers = @(
   @{ name = 'syntax';      file = 'tools\check.ps1' },
+  @{ name = 'assets';      file = 'tools\check-assets.ps1' },
   @{ name = 'unit';        file = 'tools\unittest.ps1' },
   @{ name = 'smoke';       file = 'tools\test.ps1' },
   @{ name = 'integration'; file = 'tools\test-integration.ps1' }

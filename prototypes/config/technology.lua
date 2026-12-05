@@ -11,7 +11,7 @@ local T = {}
 
 -- 无人机港
 T["crot-drone-port"] = {
-  icon = "__combat-robot-overhaul-tdc__/graphics/icons/crot-drone-port.png",
+  icon = "__combat-robot-overhaul-tdc__/graphics/icons/crot-tech-drone-port.png",
   count = 250,
   time = 30,
   ingredients = {
@@ -56,8 +56,11 @@ T["crot-drone-upgrade-3"] = {
 
 --[[ ===== 数量池科技 =====
      第 i 档对应 balance.capacity[i]；无限档每级 +balance.capacity_infinite_step。
-     效果全部由脚本读取 researched / level 计算，不使用科技 effects。 ]]
-local capacity_icon = "__combat-robot-overhaul-tdc__/graphics/icons/crot-capacity.png"
+     效果全部由脚本读取 researched / level 计算，不使用科技 effects。
+     每档有独立图标（tools/gen-art.py 生成：外圈亮几段 = 第几档）。 ]]
+local capacity_icon = function(tier)
+  return "__combat-robot-overhaul-tdc__/graphics/icons/crot-capacity-" .. tier .. ".png"
+end
 local capacity_packs = {
   { "automation-science-pack", 1 },
   { "logistic-science-pack",   1 },
@@ -83,7 +86,7 @@ for i = 1, 6 do
   if i >= 3 and i <= 4 then packs = capacity_packs_mid end
   if i >= 5 then packs = capacity_packs_high end
   T["crot-capacity-" .. i] = {
-    icon = capacity_icon,
+    icon = capacity_icon(i),
     count = capacity_costs[i],
     time = 30,
     ingredients = packs,

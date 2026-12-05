@@ -61,6 +61,52 @@ M.ammo = {
 M.DRONE_PORT = "crot-drone-port"
 M.COMMANDER  = "crot-drone-commander"
 
+-- ============================================================
+-- 美术资源路径（全部由 tools/gen-art.py 生成）
+-- 原型与 GUI 都从这里取，禁止在其它文件手写 PNG 路径。
+-- ============================================================
+M.ICON_ROOT = "__combat-robot-overhaul-tdc__/graphics/icons/"
+
+function M.icon(name)
+  return M.ICON_ROOT .. name
+end
+
+-- GUI 模式图标（32×32 sprite-button）
+function M.mode_icon(mode)
+  return M.icon("crot-mode-" .. mode .. ".png")
+end
+
+-- 机型图标（64×64）：实体 / 隐藏物品共用
+function M.drone_icon(model)
+  return M.icon("crot-drone-" .. model .. ".png")
+end
+
+-- 胶囊物品图标（64×64）
+function M.capsule_icon(model)
+  return M.icon("crot-capsule-" .. model .. ".png")
+end
+
+-- 小地图表示（64×64）
+function M.minimap_icon(model)
+  return M.icon(model .. "-icon.png")
+end
+
+M.PORT_PICTURE = {
+  filename = "__combat-robot-overhaul-tdc__/graphics/entity/drone-port/drone-port.png",
+  width = 128,
+  height = 128,
+  scale = 0.5,
+  shift = { 0, 0 },
+}
+M.PORT_PICTURE_SHADOW = {
+  filename = "__combat-robot-overhaul-tdc__/graphics/entity/drone-port/drone-port-shadow.png",
+  width = 160,
+  height = 80,
+  scale = 0.5,
+  shift = { 0.25, 0.35 },
+  draw_as_shadow = true,
+}
+
 -- 新增科技
 M.TECH = {
   port     = "crot-drone-port",

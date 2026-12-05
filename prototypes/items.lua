@@ -8,11 +8,10 @@
 
 local Models = require("config/models")
 
-local ICON = {
-  defender  = "__base__/graphics/icons/defender.png",
-  sentry    = "__base__/graphics/icons/distractor.png",
-  destroyer = "__base__/graphics/icons/destroyer.png",
-}
+local ICON = {}
+for _, model in ipairs(Models.MODELS) do
+  ICON[model] = Models.drone_icon(model)
+end
 
 local subgroup = {
   type = "item-subgroup",
@@ -42,16 +41,16 @@ for _, model in ipairs(Models.MODELS) do
 end
 
 -- 弹药占位：不消耗，只需要"在对应 ammo_category 插槽里存在"
-local LASER_ICON = data.raw["item"]["laser-turret"].icon
+-- 电弧弹药按上次决定继续用原版图标（electric 类别是原版类别，图标保持原版观感）；
+-- 激光弹药是我们自己的隐藏物品，用自产图标。
 local ELECTRIC_ICON = (data.raw["item"]["tesla-turret"] or data.raw["item"]["discharge-defense-equipment"]).icon
 
 local ammo = {
   {
     name = Models.ammo.laser,
     ammo_category = "laser",
-    icon = LASER_ICON,
+    icon = Models.icon("crot-ammo-laser.png"),
     beam = Models.beam_name("laser", "mk1"),
-    icon = "__combat-robot-overhaul-tdc__/graphics/icons/crot-ammo-laser.png",
     order = "z[crot]-a[laser]",
   },
   {
@@ -94,8 +93,8 @@ end
 prototypes[#prototypes + 1] = {
   type = "capsule",
   name = Models.COMMANDER,
-  icon = "__combat-robot-overhaul-tdc__/graphics/icons/defend-player-x32.png",
-  icon_size = 32,
+  icon = Models.icon("crot-commander.png"),
+  icon_size = 64,
   subgroup = "crot-drone",
   order = "b-commander",
   stack_size = 10,

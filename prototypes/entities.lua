@@ -31,26 +31,18 @@ local GRAPHICS_KEY = {
   destroyer = "destroyer_unit",
 }
 
-local ICON = {
-  defender  = "__base__/graphics/icons/defender.png",
-  sentry    = "__base__/graphics/icons/distractor.png",
-  destroyer = "__base__/graphics/icons/destroyer.png",
-}
-
-local MINIMAP = {
-  defender = {
-    filename = "__combat-robot-overhaul-tdc__/graphics/icons/defender-icon.png",
+-- 图标 / 小地图表示全部来自 tools/gen-art.py（见 prototypes/config/models.lua）
+local ICON = {}
+local MINIMAP = {}
+for _, model in ipairs(Models.MODELS) do
+  ICON[model] = Models.drone_icon(model)
+  MINIMAP[model] = {
+    filename = Models.minimap_icon(model),
     flags = { "icon" },
-    size = { 60, 79 },
+    size = { 64, 64 },
     scale = 0.15,
-  },
-  destroyer = {
-    filename = "__combat-robot-overhaul-tdc__/graphics/icons/destroyer-icon.png",
-    flags = { "icon" },
-    size = { 70, 76 },
-    scale = 0.15,
-  },
-}
+  }
+end
 
 local EXPLOSION = {
   defender  = "defender-robot-explosion",
