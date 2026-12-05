@@ -25,4 +25,16 @@ Date: 2026-12-05
       - scripts/commander.lua：指令器投掷点弹窗，批量设置模式 / 追加巡逻航点 / 召回成胶囊
       - 新增 6 档数量池科技 + 无限档；mk2/mk3 与数量池均不依赖科技 effects，由脚本读 researched
       - 投掷物不再创建实体（否则无法按 mk 选择原型），改为纯视觉
-    - 已修复：编组成员表最初存 true 而不是实体，导致 AI 读取 .valid 崩溃（运行时冒烟测试发现）    - 阶段 3-5（换装、回血、港口、本地化补全）待实现。
+    - 已修复：编组成员表最初存 true 而不是实体，导致 AI 读取 .valid 崩溃（运行时冒烟测试发现）    - 阶段 3（升级与生存）完成：
+      - scripts/upgrade.lua：mk2/mk3 研究后全场分批换装（crot-swap-batch-size，默认 20 架/tick），
+        继承血量比例 / 品质 / 弹药 / 模式 / 航点；先 raise "on_spidertron_replaced" 再销毁旧机，
+        保证 SpidertronPatrols 的航点、渲染线、dock 关联不断链
+      - scripts/regen.lua：被动回血，按 unit_number % 60 分桶，每 tick 只处理 1 桶
+    - 阶段 4（无人机港）完成：
+      - prototypes/drone-port.lua：2×2 容器，inventory_size=12，带 circuit_connector
+      - scripts/drone_port.lua：round-robin 部署（每港 crot-port-deploy-interval，默认 30 tick 一架）、
+        按库存比例混投、半径内找空位、按最高 mk 生成、召回成胶囊、港口被拆时已部署无人机转守卫
+      - GUI：模式四选一 + 召回 + 已部署计数
+    - 阶段 5（本地化）完成：中/英全部新增键（实体/物品/配方/科技/设置/指令器/港口/换装提示）
+    - 已知限制：CRO 旧存档无法无损迁移 —— Factorio 的 storage 按 mod 隔离，且原 sentry-unit 是
+      spider-unit 类型；旧存档建议新开，或在旧档中先回收全部无人机

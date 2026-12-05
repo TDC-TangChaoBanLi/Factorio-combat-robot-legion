@@ -1,4 +1,4 @@
-﻿--[[
+--[[
   作用：配方表（材料 / 工时）
   生效阶段：data（修改后必须重启）
   关联设置：crot-recipe-cost-multiplier（材料数量倍率，向上取整，最小 1）
@@ -42,7 +42,7 @@ R["destroyer-unit"] = {
 --[[ 以下两项的成品原型分别在阶段 2（指令器物品）与阶段 4（港口建筑）实现。
      在它们的原型就绪前，用 stage 字段把配方暂时压下；实现后把 stage 改成 0。 ]]
 R["crot-drone-port"] = {
-  stage = 4,
+  stage = 0,
   energy_required = 20,
   ingredients = {
     { type = "item", name = "steel-plate",        amount = 15 },

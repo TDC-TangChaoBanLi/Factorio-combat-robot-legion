@@ -177,6 +177,31 @@ function M.on_player_used_capsule(event)
   M.apply_mode(record, entity, player)
 end
 
+--- 换装机专用：不改变数量池计数，只重建记录并接续旧的模式 / 锚点 / 航点。
+--- 调用前 swap 已把 group.member 的旧 key 换成新实体。
+function M.register_no_side_effects(entity, old_record, mk)
+  local unit_number = entity.unit_number
+
+  storage.crot.drone[unit_number] = {
+    unit_number = unit_number,
+    model = old_record.model,
+    mk = mk,
+    player_index = old_record.player_index,
+    force_name = old_record.force_name,
+    surface_index = old_record.surface_index,
+    group_key = old_record.group_key,
+    mode = old_record.mode,
+    anchor = old_record.anchor,
+    waypoints = old_record.waypoints,
+    waypoint_index = old_record.waypoint_index,
+    arrived_tick = old_record.arrived_tick,
+    last_destination = nil,
+  }
+
+  script.register_on_object_destroyed(entity)
+  return storage.crot.drone[unit_number]
+end
+
 --- 实体被摧毁 / 被挖走时清理数据
 function M.unregister(unit_number)
   local record = storage.crot.drone[unit_number]

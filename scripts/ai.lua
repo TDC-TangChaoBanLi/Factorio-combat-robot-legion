@@ -77,7 +77,7 @@ local function refresh_enemies(group)
   if not surface then return end
 
   local center = group.focus
-  local player = game.get_player(group.player_index)
+  local player = (group.player_index > 0) and game.get_player(group.player_index) or nil
   if player and player.valid and player.character and player.physical_surface_index == group.surface_index then
     center = player.position
   end
@@ -104,7 +104,7 @@ end
 -- ============================================================
 
 local function update_follow(entity, record)
-  local player = game.get_player(record.player_index)
+  local player = (record.player_index > 0) and game.get_player(record.player_index) or nil
   if not (player and player.valid and player.character) then return end
 
   if entity.follow_target ~= player.character then
@@ -226,7 +226,7 @@ function M.update()
     else
       refresh_enemies(group)
 
-      local player = game.get_player(group.player_index)
+      local player = (group.player_index > 0) and game.get_player(group.player_index) or nil
       for unit_number, entity in pairs(group.member) do
         local record = storage.crot.drone[unit_number]
         if not (entity and entity.valid) or not record then
