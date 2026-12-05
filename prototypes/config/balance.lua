@@ -40,7 +40,7 @@ B.unlisted_damage_resistance = 0
 B.guns = {
   mg    = { kind = "projectile", damage =  8, damage_type = "physical", cooldown = 20, range = 15, ammo_category = "bullet" },
   laser = { kind = "beam",       damage = 12, damage_type = "laser",    cooldown = 20, range = 15, ammo_category = "laser"  },
-  arc   = { kind = "beam",       damage = 30, damage_type = "electric", cooldown = 20, range = 20, ammo_category = "beam"   },
+  arc   = { kind = "beam",       damage = 30, damage_type = "electric", cooldown = 20, range = 20, ammo_category = "electric" },
 }
 
 -- mk 伤害倍率（乘在基准伤害上，四舍五入，最小 1）

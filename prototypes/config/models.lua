@@ -54,7 +54,7 @@ M.LEG = "drone-leg"
 M.ammo = {
   bullet = "piercing-rounds-magazine",  -- 原版物品
   laser  = "drone-ammo-laser",          -- 本 mod 隐藏弹药
-  beam   = "drone-ammo-beam",           -- 本 mod 隐藏弹药
+  electric = "drone-ammo-electric",     -- 本 mod 隐藏弹药（原版 electric 类别）
 }
 
 -- 建筑与物品
