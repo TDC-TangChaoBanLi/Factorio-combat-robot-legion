@@ -41,16 +41,27 @@ Factorio 2.1 模组：把 Combat Robots Overhaul 重做成"可修复的多型号
 
 ## 测试
 
-前置：本机 Factorio 2.1 安装路径写在 `tools/test.ps1` 里（默认 `e:\games\steam\...`）。
+三层，从快到慢：
 
-```powershell
-# 0.2 秒语法预筛（需要 .harness\tools 下有 luajit.exe，没有则自动跳过）
-powershell -ExecutionPolicy Bypass -File tools\check.ps1
+| 层 | 命令 | 耗时 | 覆盖 |
+|---|---|---|---|
+| 1. 语法预筛 | `powershell -ExecutionPolicy Bypass -File tools\check.ps1` | ~0.2s | 全部 .lua 的语法错误（LuaJIT） |
+| 2. 数值单测 | `powershell -ExecutionPolicy Bypass -File tools\unittest.ps1` | ~0.2s | 生命/伤害/抗性夹取/配方取整/数量池倍率（40 条断言） |
+| 3. 真机集成 | `powershell -ExecutionPolicy Bypass -File tools\test.ps1` | ~3s | data 阶段 + on_init；`--benchmark` 跑 tick 抓运行时错误 |
 
-# 用 Factorio 本体做权威验证：data 阶段 + on_init，出错即退出码非 0
-powershell -ExecutionPolicy Bypass -File tools\test.ps1
-powershell -ExecutionPolicy Bypass -File tools\test.ps1 -Save debug.zip
-```
+前置：本机 Factorio 2.1 路径写在 `tools/test.ps1` 里；层 1/2 需要 `.harness\tools` 下的便携 LuaJIT（没有会自动跳过）。
+
+测试全部在 `.harness/` 里进行（独立 config.ini、mods 目录、一次性存档），
+不会写你的 `%APPDATA%\Factorio`，也不会改你真实存档的模组列表。
+
+### 关于第三方测试框架
+
+- [FactorioTest](https://github.com/GlassBricks/FactorioTest)（GlassBricks，mod 名 `Factorio Test`）：`describe/it` + 命令行运行 + 调试适配器集成，但面向 TypeScriptToLua，且需要从 mod 门户拉依赖。本项目用纯 Lua，引入收益不大。
+- [FUnit](https://mods.factorio.com/mod/funit)：在游戏内跑测试的 mod，适合手工验证，不适合无人值守。
+- [factorio-coverage](https://github.com/justarandomgeek/factorio-coverage)：覆盖率统计，需要测试框架配合。
+- 无头确定性检查：同一存档跑两次 `--benchmark` 并比对脚本校验和，可发现会引发 desync 的代码（FkLua 的做法）。
+
+当前项目选择零依赖的三层测试；如果后续要给 AI / 港口写断言式集成测试，最省事的方式是给模组加一个 `remote.add_interface`，再配一个独立的测试 mod。
 
 测试全部在 `.harness/` 里进行（独立 config.ini、mods 目录、一次性存档），
 不会写你的 `%APPDATA%\Factorio`，也不会改你真实存档的模组列表。
