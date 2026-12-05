@@ -19,8 +19,7 @@ local chest = data.raw["container"]["steel-chest"]
 local port = {
   type = "container",
   name = Models.DRONE_PORT,
-  icon = Models.icon("crot-drone-port.png"),
-  icon_size = 64,
+  icons = Models.item_icons("__base__/graphics/icons/roboport.png", Models.BADGE.drone),
   flags = { "placeable-neutral", "player-creation" },
   minable = { mining_time = 0.5, result = Models.DRONE_PORT },
   max_health = 500,
@@ -44,8 +43,7 @@ end
 local item = {
   type = "item",
   name = Models.DRONE_PORT,
-  icon = "__combat-robot-overhaul-tdc__/graphics/icons/crot-drone-port.png",
-  icon_size = 64,
+  icons = Models.item_icons("__base__/graphics/icons/roboport.png", Models.BADGE.drone),
   subgroup = "crot-drone",
   order = "c-port",
   place_result = Models.DRONE_PORT,

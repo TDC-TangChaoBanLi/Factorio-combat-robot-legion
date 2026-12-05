@@ -3,15 +3,18 @@
     - 9 个隐藏 item-with-entity-data（让蓝图能记住具体机型 + mk）
     - 2 个隐藏弹药物品（激光 / 电弧枪需要对应 ammo_category 的弹药占位）
     - 一个物品子分组
+  图标策略：原版基础图标 + 无人机角标（mk2/mk3 用数字角标）。
   胶囊本体在 prototypes/capsules.lua，配方在 prototypes/recipes.lua。
 ]]
 
 local Models = require("config/models")
 
-local ICON = {}
-for _, model in ipairs(Models.MODELS) do
-  ICON[model] = Models.drone_icon(model)
-end
+-- 原版战斗机器人图标（120×64 mip 图集，icon_size = 64）
+local BASE_ICON = {
+  defender  = "__base__/graphics/icons/defender.png",
+  sentry    = "__base__/graphics/icons/distractor.png",
+  destroyer = "__base__/graphics/icons/destroyer.png",
+}
 
 local subgroup = {
   type = "item-subgroup",
@@ -29,8 +32,8 @@ for _, model in ipairs(Models.MODELS) do
     prototypes[#prototypes + 1] = {
       type = "item-with-entity-data",
       name = Models.hidden_item_name(model, mk),
-      icon = ICON[model],
-      icon_size = 64,
+      icons = Models.item_icons(BASE_ICON[model],
+        (mk ~= "mk1") and Models.BADGE[mk] or nil),
       hidden = true,
       subgroup = "crot-drone",
       order = "a-" .. model .. "-" .. mk,
@@ -40,16 +43,16 @@ for _, model in ipairs(Models.MODELS) do
   end
 end
 
--- 弹药占位：不消耗，只需要"在对应 ammo_category 插槽里存在"
--- 电弧弹药按上次决定继续用原版图标（electric 类别是原版类别，图标保持原版观感）；
--- 激光弹药是我们自己的隐藏物品，用自产图标。
+-- 弹药占位：不消耗，只需要"在对应 ammo_category 插槽里存在"。
+-- 图标按用户要求：原版弹夹 / 激光 / 电击类图标 + 无人机角标。
 local ELECTRIC_ICON = (data.raw["item"]["tesla-turret"] or data.raw["item"]["discharge-defense-equipment"]).icon
+local LASER_ICON = data.raw["item"]["laser-turret"].icon
 
 local ammo = {
   {
     name = Models.ammo.laser,
     ammo_category = "laser",
-    icon = Models.icon("crot-ammo-laser.png"),
+    icon = LASER_ICON,
     beam = Models.beam_name("laser", "mk1"),
     order = "z[crot]-a[laser]",
   },
@@ -66,8 +69,7 @@ for _, spec in ipairs(ammo) do
   prototypes[#prototypes + 1] = {
     type = "ammo",
     name = spec.name,
-    icon = spec.icon or ELECTRIC_ICON,
-    icon_size = 64,
+    icons = Models.item_icons(spec.icon or ELECTRIC_ICON, Models.BADGE.drone),
     hidden = true,
     subgroup = "ammo",
     order = spec.order,
@@ -93,8 +95,8 @@ end
 prototypes[#prototypes + 1] = {
   type = "capsule",
   name = Models.COMMANDER,
-  icon = Models.icon("crot-commander.png"),
-  icon_size = 64,
+  icons = Models.item_icons("__base__/graphics/icons/spidertron-remote.png",
+    Models.BADGE.drone),
   subgroup = "crot-drone",
   order = "b-commander",
   stack_size = 10,

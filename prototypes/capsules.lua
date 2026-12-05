@@ -2,12 +2,18 @@ local sounds = require("__base__/prototypes/entity/sounds")
 local item_sounds = require("__base__/prototypes/item_sounds")
 local Models = require("config/models")
 
+-- 图标：原版胶囊图标 + 无人机角标（画风与原版一致）
+local CAPSULE_ICON = {
+  defender  = "__base__/graphics/icons/defender-capsule.png",
+  sentry    = "__base__/graphics/icons/distractor-capsule.png",
+  destroyer = "__base__/graphics/icons/destroyer-capsule.png",
+}
+
 data:extend({
     {
         type = "capsule",
         name = "defender-unit-capsule",
-        icon = Models.capsule_icon("defender"),
-        icon_size = 64,
+        icons = Models.item_icons(CAPSULE_ICON.defender, Models.BADGE.drone),
         place_result = "defender-unit",
         capsule_action =
         {
@@ -63,8 +69,7 @@ data:extend({
     {
         type = "capsule",
         name = "sentry-unit-capsule",
-        icon = Models.capsule_icon("sentry"),
-        icon_size = 64,
+        icons = Models.item_icons(CAPSULE_ICON.sentry, Models.BADGE.drone),
         -- hidden_in_factoriopedia = true,
         place_result = "sentry-unit",
         capsule_action = 
@@ -144,8 +149,7 @@ data:extend({
     {
         type = "capsule",
         name = "destroyer-unit-capsule",
-        icon = Models.capsule_icon("destroyer"),
-        icon_size = 64,
+        icons = Models.item_icons(CAPSULE_ICON.destroyer, Models.BADGE.drone),
         -- hidden_in_factoriopedia = true,
         place_result = "destroyer-unit",
         capsule_action = 

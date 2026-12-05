@@ -62,8 +62,11 @@ M.DRONE_PORT = "crot-drone-port"
 M.COMMANDER  = "crot-drone-commander"
 
 -- ============================================================
--- 美术资源路径（全部由 tools/gen-art.py 生成）
--- 原型与 GUI 都从这里取，禁止在其它文件手写 PNG 路径。
+-- 美术资源（原版优先）
+--
+-- 图标 = 原版基础图标 + 我们的小角标（IconData 图层叠加）。
+-- 这样物品/科技图标与原版画风一致，本仓库也不必复制任何原版素材。
+-- 角标/模式图标/港口贴图由 tools/gen-art.py 生成。
 -- ============================================================
 M.ICON_ROOT = "__combat-robot-overhaul-tdc__/graphics/icons/"
 
@@ -71,24 +74,59 @@ function M.icon(name)
   return M.ICON_ROOT .. name
 end
 
+-- 角标文件名（供 item_badge / tech_badge 使用）
+M.BADGE = {
+  drone = "crot-badge-drone.png",  -- 普通物品角标（32px 源）
+  mk2   = "crot-badge-mk2.png",
+  mk3   = "crot-badge-mk3.png",
+  tech  = "crot-badge-big.png",    -- 科技图标角标（64px 源）
+}
+
 -- GUI 模式图标（32×32 sprite-button）
 function M.mode_icon(mode)
   return M.icon("crot-mode-" .. mode .. ".png")
 end
 
--- 机型图标（64×64）：实体 / 隐藏物品共用
-function M.drone_icon(model)
-  return M.icon("crot-drone-" .. model .. ".png")
-end
-
--- 胶囊物品图标（64×64）
-function M.capsule_icon(model)
-  return M.icon("crot-capsule-" .. model .. ".png")
-end
-
 -- 小地图表示（64×64）
 function M.minimap_icon(model)
   return M.icon(model .. "-icon.png")
+end
+
+--- 物品图标上的角标层。
+--- 文档：expected_icon_size / 2 = 32 单位是整体图标的宽高，半宽 16；
+--- scale 0.35 → 角标显示 32*0.35 = 11.2 单位，shift {10,10} 落在右下角。
+function M.item_badge(badge_name)
+  return {
+    icon = M.icon(badge_name),
+    icon_size = 32,
+    scale = 0.35,
+    shift = { 10, 10 },
+  }
+end
+
+--- 科技图标上的角标层（expected_icon_size = 256，坐标空间 ±128）。
+function M.tech_badge()
+  return {
+    icon = M.icon(M.BADGE.tech),
+    icon_size = 64,
+    scale = 0.40,
+    shift = { 42, 42 },
+  }
+end
+
+--- 物品/实体图标：原版基础图标（120×64 mip 图集，icon_size = 64）+ 可选角标
+function M.item_icons(base_icon, badge_name)
+  local icons = { { icon = base_icon, icon_size = 64 } }
+  if badge_name then icons[#icons + 1] = M.item_badge(badge_name) end
+  return icons
+end
+
+--- 科技图标：原版科技图标（480×256 mip 图集，icon_size = 256）+ 角标
+function M.tech_icons(base_icon)
+  return {
+    { icon = base_icon, icon_size = 256 },
+    M.tech_badge(),
+  }
 end
 
 M.PORT_PICTURE = {

@@ -32,8 +32,7 @@ for _, name in ipairs(names) do
   local prototype = {
     type = "technology",
     name = name,
-    icon = spec.icon,
-    icon_size = 256,
+    icons = Models.tech_icons(spec.icon_base),
     effects = effects,
     prerequisites = spec.prerequisites,
     order = "crot-" .. name,

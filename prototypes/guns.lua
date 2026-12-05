@@ -14,10 +14,12 @@ local A = require("config/apply")
 
 local sounds = require("__base__/prototypes/entity/sounds")
 
+-- 图标：原版对应武器/装备图标 + 无人机角标（与原版画风一致）
+local ELECTRIC_ICON = (data.raw["item"]["tesla-turret"] or data.raw["item"]["discharge-defense-equipment"]).icon
 local ICON = {
-  mg    = "__combat-robot-overhaul-tdc__/graphics/icons/crot-gun-mg.png",
-  laser = "__combat-robot-overhaul-tdc__/graphics/icons/crot-gun-laser.png",
-  arc   = "__combat-robot-overhaul-tdc__/graphics/icons/crot-gun-arc.png",
+  mg    = "__base__/graphics/icons/submachine-gun.png",
+  laser = "__base__/graphics/icons/laser-turret.png",
+  arc   = ELECTRIC_ICON,
 }
 
 local prototypes = {}
@@ -90,8 +92,7 @@ for _, weapon in ipairs(Models.WEAPONS) do
     prototypes[#prototypes + 1] = {
       type = "gun",
       name = Models.gun_name(weapon, mk),
-      icon = ICON[weapon],
-      icon_size = 64,
+      icons = Models.item_icons(ICON[weapon], Models.BADGE.drone),
       hidden = true,
       subgroup = "gun",
       order = "z[crot]-" .. weapon .. "-" .. mk,

@@ -31,11 +31,15 @@ local GRAPHICS_KEY = {
   destroyer = "destroyer_unit",
 }
 
--- 图标 / 小地图表示全部来自 tools/gen-art.py（见 prototypes/config/models.lua）
-local ICON = {}
+-- 图标 = 原版战斗机器人图标 + （mk2/mk3 的）角标；小地图表示来自 gen-art.py
+local BASE_ICON = {
+  defender  = "__base__/graphics/icons/defender.png",
+  sentry    = "__base__/graphics/icons/distractor.png",
+  destroyer = "__base__/graphics/icons/destroyer.png",
+}
+
 local MINIMAP = {}
 for _, model in ipairs(Models.MODELS) do
-  ICON[model] = Models.drone_icon(model)
   MINIMAP[model] = {
     filename = Models.minimap_icon(model),
     flags = { "icon" },
@@ -141,8 +145,8 @@ for _, model in ipairs(Models.MODELS) do
       type = "spider-vehicle",
       name = Models.entity_name(model, mk),
 
-      icon = ICON[model],
-      icon_size = 64,
+      icons = Models.item_icons(BASE_ICON[model],
+        (mk ~= "mk1") and Models.BADGE[mk] or nil),
 
       flags = { "placeable-neutral", "player-creation", "placeable-off-grid" },
       minable = { mining_time = 0.5, result = Models.capsule[model] },

@@ -5,13 +5,14 @@
   修改说明：原版 defender / distractor / destroyer 三项科技不在此定义，
             它们由 data-updates.lua 改写 effects 并恢复启用。
             这里的 count = 研究成本，ingredients = 科技包（数字为每轮消耗倍数）。
+            图标统一用"原版科技图标 + 无人机角标"，由 prototypes/technology.lua 合成。
 ]]
 
 local T = {}
 
 -- 无人机港
 T["crot-drone-port"] = {
-  icon = "__combat-robot-overhaul-tdc__/graphics/icons/crot-tech-drone-port.png",
+  icon_base = "__base__/graphics/technology/robotics.png",
   count = 250,
   time = 30,
   ingredients = {
@@ -25,7 +26,7 @@ T["crot-drone-port"] = {
 
 -- mk2
 T["crot-drone-upgrade-2"] = {
-  icon = "__combat-robot-overhaul-tdc__/graphics/icons/crot-upgrade-2.png",
+  icon_base = "__base__/graphics/technology/spidertron.png",
   count = 500,
   time = 45,
   ingredients = {
@@ -40,7 +41,7 @@ T["crot-drone-upgrade-2"] = {
 
 -- mk3
 T["crot-drone-upgrade-3"] = {
-  icon = "__combat-robot-overhaul-tdc__/graphics/icons/crot-upgrade-3.png",
+  icon_base = "__base__/graphics/technology/spidertron.png",
   count = 1500,
   time = 60,
   ingredients = {
@@ -57,10 +58,8 @@ T["crot-drone-upgrade-3"] = {
 --[[ ===== 数量池科技 =====
      第 i 档对应 balance.capacity[i]；无限档每级 +balance.capacity_infinite_step。
      效果全部由脚本读取 researched / level 计算，不使用科技 effects。
-     每档有独立图标（tools/gen-art.py 生成：外圈亮几段 = 第几档）。 ]]
-local capacity_icon = function(tier)
-  return "__combat-robot-overhaul-tdc__/graphics/icons/crot-capacity-" .. tier .. ".png"
-end
+     图标沿用原版 follower-robots 科技图标 + 无人机角标（与原版跟随数科技一致）。 ]]
+local capacity_icon = "__base__/graphics/technology/follower-robots.png"
 local capacity_packs = {
   { "automation-science-pack", 1 },
   { "logistic-science-pack",   1 },
@@ -86,7 +85,7 @@ for i = 1, 6 do
   if i >= 3 and i <= 4 then packs = capacity_packs_mid end
   if i >= 5 then packs = capacity_packs_high end
   T["crot-capacity-" .. i] = {
-    icon = capacity_icon(i),
+    icon_base = capacity_icon,
     count = capacity_costs[i],
     time = 30,
     ingredients = packs,
@@ -95,7 +94,7 @@ for i = 1, 6 do
 end
 
 T["crot-capacity-inf"] = {
-  icon = "__combat-robot-overhaul-tdc__/graphics/icons/crot-capacity-inf.png",
+  icon_base = capacity_icon,
   infinite = true,
   count_formula = "1000*L",
   time = 60,
