@@ -11,7 +11,7 @@ local T = {}
 
 -- 无人机港
 T["crot-drone-port"] = {
-  icon = "__base__/graphics/technology/logistic-robotics.png",
+  icon = "__combat-robot-overhaul-tdc__/graphics/icons/crot-drone-port.png",
   count = 250,
   time = 30,
   ingredients = {
@@ -25,7 +25,7 @@ T["crot-drone-port"] = {
 
 -- mk2
 T["crot-drone-upgrade-2"] = {
-  icon = "__base__/graphics/technology/worker-robot-speed.png",
+  icon = "__combat-robot-overhaul-tdc__/graphics/icons/crot-upgrade-2.png",
   count = 500,
   time = 45,
   ingredients = {
@@ -40,7 +40,7 @@ T["crot-drone-upgrade-2"] = {
 
 -- mk3
 T["crot-drone-upgrade-3"] = {
-  icon = "__base__/graphics/technology/worker-robot-speed.png",
+  icon = "__combat-robot-overhaul-tdc__/graphics/icons/crot-upgrade-3.png",
   count = 1500,
   time = 60,
   ingredients = {
@@ -57,7 +57,7 @@ T["crot-drone-upgrade-3"] = {
 --[[ ===== 数量池科技 =====
      第 i 档对应 balance.capacity[i]；无限档每级 +balance.capacity_infinite_step。
      效果全部由脚本读取 researched / level 计算，不使用科技 effects。 ]]
-local capacity_icon = "__base__/graphics/technology/worker-robot-speed.png"
+local capacity_icon = "__combat-robot-overhaul-tdc__/graphics/icons/crot-capacity.png"
 local capacity_packs = {
   { "automation-science-pack", 1 },
   { "logistic-science-pack",   1 },
@@ -92,7 +92,7 @@ for i = 1, 6 do
 end
 
 T["crot-capacity-inf"] = {
-  icon = capacity_icon,
+  icon = "__combat-robot-overhaul-tdc__/graphics/icons/crot-capacity-inf.png",
   infinite = true,
   count_formula = "1000*L",
   time = 60,

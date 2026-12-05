@@ -31,7 +31,7 @@ end
 local port = {
   type = "container",
   name = Models.DRONE_PORT,
-  icon = "__base__/graphics/icons/steel-chest.png",
+  icon = "__combat-robot-overhaul-tdc__/graphics/icons/crot-drone-port.png",
   icon_size = 64,
   flags = { "placeable-neutral", "player-creation" },
   minable = { mining_time = 0.5, result = Models.DRONE_PORT },
@@ -56,7 +56,7 @@ end
 local item = {
   type = "item",
   name = Models.DRONE_PORT,
-  icon = "__base__/graphics/icons/steel-chest.png",
+  icon = "__combat-robot-overhaul-tdc__/graphics/icons/crot-drone-port.png",
   icon_size = 64,
   subgroup = "crot-drone",
   order = "c-port",

@@ -42,13 +42,14 @@ for _, model in ipairs(Models.MODELS) do
 end
 
 -- 弹药占位：不消耗，只需要"在对应 ammo_category 插槽里存在"
-local AMMO_ICON = "__base__/graphics/icons/ammo-category/beam.png"
+local AMMO_ICON = "__combat-robot-overhaul-tdc__/graphics/icons/crot-ammo-beam.png"
 
 local ammo = {
   {
     name = Models.ammo.laser,
     ammo_category = "laser",
     beam = Models.beam_name("laser", "mk1"),
+    icon = "__combat-robot-overhaul-tdc__/graphics/icons/crot-ammo-laser.png",
     order = "z[crot]-a[laser]",
   },
   {
@@ -63,7 +64,7 @@ for _, spec in ipairs(ammo) do
   prototypes[#prototypes + 1] = {
     type = "ammo",
     name = spec.name,
-    icon = AMMO_ICON,
+    icon = spec.icon or AMMO_ICON,
     icon_size = 64,
     hidden = true,
     subgroup = "ammo",
