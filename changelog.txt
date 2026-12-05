@@ -1,4 +1,19 @@
 ---------------------------------------------------------------------------------------------------
+Version: 0.1.1
+Date: 2026-12-05
+  Info:
+    - 攻击集结：数量可在游戏内设置（crot-attack-gather），等待上限沿用 crot-attack-delay；港口可按港覆盖集结数量
+    - 新版 UI：港口面板挂在原版容器窗口右侧；打开无人机有只读面板（血量/模式/集结数 + 单机换模式）
+    - 美术改为"原版图标 + 无人机角标"，港口换成自产的 2×2 工业风建筑图
+  Changes:
+    - feat(ai): attack drones gather at the rally before advancing; orbit radius 12 so guns can fire
+    - feat(ai): target scan now matches real turret types (ammo-/electric-/fluid-/artillery-turret)
+    - feat(ui): relative-GUI port panel (deployed/mode/gather/radius/recall) and read-only drone panel
+    - feat(ui): commander panel uses icon buttons plus a radius/gather stats line
+    - feat(art): Python/Pillow art pipeline; vanilla icons + drone badge layers; new port picture
+    - feat(test): assets layer, UI render contract tests, 900-tick attack-gather integration scenario
+    - fix(ai): placeholder ammo removed by the player is restored automatically
+---------------------------------------------------------------------------------------------------
 Version: 0.1.0
 Date: 2026-12-05
   Info:
