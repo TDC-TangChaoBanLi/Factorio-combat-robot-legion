@@ -2,7 +2,7 @@
 
 Factorio 2.1 模组：把 **Combat Robots Overhaul**（MIT）重做为可修复、可编组、可升级的**多型号战斗无人机**。
 
-当前版本 **0.1.7** · 不依赖 Space Age / Quality。
+当前版本 **0.1.8** · 不依赖 Space Age / Quality。
 
 ## 特点
 

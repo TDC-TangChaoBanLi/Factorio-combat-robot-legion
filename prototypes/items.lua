@@ -98,7 +98,7 @@ for _, weapon in ipairs(Models.WEAPONS) do
       name = Models.ammo_name(weapon, mk),
       icons = {
         { icon = AMMO_ICON[weapon], icon_size = 64 },
-        Models.item_badge(Models.BADGE.drone),
+        Models.item_badge("crot-badge-drone-gray.png"),
       },
       hidden = true,
       subgroup = "ammo",

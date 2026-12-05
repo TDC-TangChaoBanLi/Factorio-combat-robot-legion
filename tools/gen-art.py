@@ -475,6 +475,13 @@ def build_all():
         save_icon(name, img, size)
         preview.append((name.replace(".png", ""), img, size))
 
+    # grayscale badge variant for ammo (0 saturation)
+    src = Image.open(ICON_DIR / "crot-badge-drone.png").convert("RGBA")
+    gray = src.convert("L").convert("RGBA")
+    gray.putalpha(src.getchannel("A"))
+    save_icon("crot-badge-drone-gray.png", gray, 32)
+    preview.append(("badge-drone-gray", gray, 32))
+
     # grayscale ammo glyphs
     for kind in ("mg", "laser", "arc"):
         img = ammo_icon(kind)

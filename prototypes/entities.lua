@@ -199,7 +199,8 @@ for _, model in ipairs(Models.MODELS) do
 
       damaged_trigger_effect = hit_effects.flying_robot(),
       dying_explosion = EXPLOSION[model],
-      corpse = REMNANTS[model],
+      -- 不再生成蜘蛛机甲残骸（SE 下残骸可被拆除并回收弹药）
+      corpse = nil,
 
       is_military_target = true,
 

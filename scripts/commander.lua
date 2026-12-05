@@ -53,10 +53,16 @@ local function area_center(area)
   }
 end
 
+local rebuilding = false
+
 local function close_gui(player)
   local frame = player.gui.screen[FRAME]
   if frame then
-    if player.opened == frame then player.opened = nil end
+    if player.opened == frame then
+      rebuilding = true
+      player.opened = nil
+      rebuilding = false
+    end
     if frame.valid then frame.destroy() end
   end
 end
@@ -382,6 +388,9 @@ end
 
 --- 按 E/Esc 关闭指令器面板
 function M.on_gui_closed(event)
+  -- open_gui 重建时会主动把 player.opened 置空；这不是玩家关闭，不能清空选择
+  if rebuilding then return end
+
   local element = event.element
   if not (element and element.valid and element.name == FRAME) then return end
 
