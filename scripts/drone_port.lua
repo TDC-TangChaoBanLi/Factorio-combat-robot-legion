@@ -14,6 +14,7 @@
 local Models = require("prototypes/config/models")
 local Capacity = require("scripts/capacity")
 local Deploy = require("scripts/deploy")
+local Runtime = require("scripts/config")
 
 local M = {}
 
@@ -50,7 +51,8 @@ function M.register(entity)
     unit_number = unit_number,
     entity = entity,
     mode = "defend",
-    radius = 20,
+    radius = Runtime.port_radius_default,
+    attack_gather = nil,   -- nil = 跟随全局设置 crot-attack-gather
     deployed = {},
     next_tick = game.tick,
   }
@@ -111,8 +113,13 @@ end
 
 local function count_deployed(port)
   local count = 0
-  for _, entity in pairs(port.deployed) do
-    if entity and entity.valid then count = count + 1 end
+  for unit_number, entity in pairs(port.deployed) do
+    if entity and entity.valid then
+      count = count + 1
+    else
+      -- 被拆/召回的残留在下一次计数时顺手清理
+      port.deployed[unit_number] = nil
+    end
   end
   return count
 end
@@ -162,6 +169,8 @@ local function try_deploy(port)
   if record then
     record.mode = port.mode
     record.anchor = { x = entity.position.x, y = entity.position.y }
+    record.attack_gather = port.attack_gather   -- nil = 全局
+    if record.mode == "attack" then Deploy.rearm_attack(record) end
     Deploy.apply_mode(record, drone, owner)
   end
 

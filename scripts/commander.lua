@@ -1,4 +1,4 @@
-﻿--[[
+--[[
   指令器：对地投掷 -> 弹窗选模式 -> 对半径内"自己的"无人机批量生效。
 
   五种动作：
@@ -127,35 +127,12 @@ local function apply_mode(player, position, mode)
     local entity, record = entry.entity, entry.record
     group = storage.crot.group[record.group_key] or group
 
-    if mode == "follow" then
-      record.mode = "follow"
-      record.anchor = { x = entity.position.x, y = entity.position.y }
-      Deploy.apply_mode(record, entity, player)
-
-    elseif mode == "defend" then
-      record.mode = "defend"
-      record.anchor = { x = position.x, y = position.y }
-      record.arrived_tick = nil
-      Deploy.apply_mode(record, entity, player)
-
-    elseif mode == "attack" then
-      record.mode = "attack"
-      record.anchor = { x = position.x, y = position.y }
-      record.arrived_tick = nil
-      Deploy.apply_mode(record, entity, player)
-
-    elseif mode == "patrol" then
-      record.mode = "patrol"
-      record.arrived_tick = nil
-      record.waypoints[#record.waypoints + 1] = { x = position.x, y = position.y }
-      if #record.waypoints == 1 then record.waypoint_index = 1 end
-      record.last_destination = nil
-      Deploy.apply_mode(record, entity, player)
-
-    elseif mode == "recall" then
+    if mode == "recall" then
       player.insert({ name = Models.capsule[record.model], count = 1 })
       Deploy.unregister(entry.unit_number)
       entity.destroy()
+    else
+      Deploy.set_mode_at(record, entity, position, mode, player)
     end
 
     touched = touched + 1

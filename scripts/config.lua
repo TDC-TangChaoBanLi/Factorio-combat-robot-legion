@@ -19,8 +19,26 @@ C.leash_radius = 48
 C.dormant_timeout_ticks = 3600
 
 C.attack_radius = 120   -- 攻击模式最大交战距离（格）：范围外不再远征
-C.orbit_radius = 20     -- 接敌后绕目标盘旋的半径（格）
-C.attack_gather = 5     -- 集结满几架才出击
+C.orbit_radius = 12     -- 接敌后保持的目标距离（格）：必须小于最短枪射程（mg/laser = 15），否则打不到
+C.attack_gather = 5     -- 集结满几架才出击（兜底；优先读设置 crot-attack-gather）
+C.attack_gather_radius = 10   -- 距集结点多近算"到位"（格）
+C.attack_gather_timeout = 600 -- 集结等待上限（tick）兜底；优先读设置 crot-attack-delay（秒 × 60）
+
+-- 无人机港：半径默认值与 GUI 步进
+C.port_radius_default = 20
+C.port_radius_min = 5
+C.port_radius_max = 100
+C.port_radius_step = 5
+
+-- 港口"攻击集结数量"覆盖值的范围（与 crot-attack-gather 设置一致）
+C.attack_gather_min = 1
+C.attack_gather_max = 50
+
+-- 打开的 UI 面板刷新间隔（tick）
+C.ui_refresh_interval = 30
+
+-- 弹药自检分桶数：每 tick 处理 1/60 的无人机（≈17 架 @1000）
+C.ammo_repair_buckets = 60
 
 -- 回血分桶：60 个桶，每 tick 处理 1 桶（1000 架 ≈ 17 次 health 读写/tick）
 C.regen_buckets = 60

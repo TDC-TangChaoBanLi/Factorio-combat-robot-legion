@@ -22,6 +22,39 @@ local Regen = require("scripts/regen")
 local DronePort = require("scripts/drone_port")
 local Models = require("prototypes/config/models")
 
+-- 攻击模式的"已知目标"来源：已探明的巢穴 / 炮台
+-- 注意：炮台的具体原型类型是 ammo-/electric-/fluid-/artillery-turret，
+-- 没有单独的 "turret" 类型（docs 第 7.4 节里的写法是笼统叫法）。
+local TARGET_TYPES = {
+  "unit-spawner",
+  "ammo-turret",
+  "electric-turret",
+  "fluid-turret",
+  "artillery-turret",
+  "segmented-unit",
+  "spider-unit",
+}
+
+--- 扫描并登记敌方目标；返回本次扫描到的数量（on_chunk_charted 与 remote 复用）
+local function scan_enemy_targets(surface, area)
+  local list = storage.crot.target[surface.index]
+  if not list then
+    list = {}
+    storage.crot.target[surface.index] = list
+  end
+
+  local found = 0
+  for _, entity in ipairs(surface.find_entities_filtered({
+    area = area,
+    force = "enemy",
+    type = TARGET_TYPES,
+  })) do
+    list[entity.unit_number] = entity
+    found = found + 1
+  end
+  return found
+end
+
 -- ============================================================
 -- 集成接口（供其它模组 / 自动化测试调用）
 -- ============================================================
@@ -76,7 +109,44 @@ remote.add_interface("crot", {
     record.mode = mode
     if x and y then record.anchor = { x = x, y = y } end
     record.last_destination = nil
+    record.arrived_tick = nil
+    Deploy.rearm_attack(record)
     return true
+  end,
+
+  --- 单架无人机的运行时状态（测试与调试用）
+  drone_state = function(unit_number)
+    local record = storage.crot.drone[unit_number]
+    if not record then return nil end
+
+    local group = storage.crot.group[record.group_key]
+    local entity = group and group.member[unit_number]
+    if not (entity and entity.valid) then return nil end
+
+    local target = record.combat_target
+    local destination = record.last_destination
+
+    return {
+      mode = record.mode,
+      position = { x = entity.position.x, y = entity.position.y },
+      anchor = { x = record.anchor.x, y = record.anchor.y },
+      combat_target = target and { x = target.x, y = target.y } or nil,
+      destination = destination and { x = destination.x, y = destination.y } or nil,
+      gather_start = record.gather_start,
+      gather = AI.attack_gather(record),
+      ready = record.attack_ready,
+      committed = record.attack_committed,
+    }
+  end,
+
+  --- 重新扫描某位置周围的敌方目标（on_chunk_charted 之外的补扫入口）
+  scan_targets = function(x, y, radius)
+    local surface = game.surfaces[1]
+    if not surface or not radius then return 0 end
+    return scan_enemy_targets(surface, {
+      { x - radius, y - radius },
+      { x + radius, y + radius },
+    })
   end,
 
   --- 走真实投掷落地路径（create_entity + on_trigger_created）的测试入口
@@ -130,7 +200,9 @@ local function setup_storage()
   s.port = s.port or {}               -- [unit_number] = port
   s.port_list = s.port_list or {}     -- array of port unit numbers
   s.port_cursor = s.port_cursor or 0
-  s.port_gui = s.port_gui or {}       -- [player_index] = port unit number
+  s.port_gui = s.port_gui or {}       -- 旧版港口浮窗（保留字段以兼容旧存档）
+
+  s.ui = s.ui or {}                   -- [player_index] = { kind = "port"|"drone", unit_number }
 
   s.swap_queue = s.swap_queue or {}   -- [force_name] = { target_mk, list, index }
 end
@@ -220,25 +292,10 @@ end)
 -- 攻击模式的目标来源：已探明的巢穴 / 炮台
 -- ============================================================
 
-local TARGET_TYPES = { "unit-spawner", "turret", "segmented-unit", "spider-unit" }
-
 script.on_event(defines.events.on_chunk_charted, function(event)
   local surface = game.get_surface(event.surface_index)
   if not surface then return end
-
-  local list = storage.crot.target[event.surface_index]
-  if not list then
-    list = {}
-    storage.crot.target[event.surface_index] = list
-  end
-
-  for _, entity in ipairs(surface.find_entities_filtered({
-    area = event.area,
-    force = "enemy",
-    type = TARGET_TYPES,
-  })) do
-    list[entity.unit_number] = entity
-  end
+  scan_enemy_targets(surface, event.area)
 end)
 
 -- ============================================================
@@ -265,6 +322,7 @@ end)
 script.on_event(defines.events.on_tick, function()
   AI.update()
   Regen.tick()
+  Deploy.tick()
   Upgrade.tick()
   DronePort.tick()
 end)
@@ -303,6 +361,7 @@ commands.add_command("crot-dump-config", "打印 CRO-TDC 当前生效的设置�
     "crot-follower-coefficient", "crot-ai-update-interval", "crot-aggro-radius",
     "crot-leash-radius", "crot-dormant-timeout", "crot-regeneration-multiplier",
     "crot-auto-return-health", "crot-base-defence-perimeter", "crot-attack-delay",
+    "crot-attack-gather",
     "crot-port-deploy-interval", "crot-port-cap-limit-switch", "crot-global-deploy-budget",
     "crot-swap-batch-size", "crot-patrol-wait-seconds",
   }

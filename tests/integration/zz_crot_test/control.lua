@@ -6,6 +6,9 @@
     另一个 mod 无法直接读写本模组内部状态；因此被测模组暴露 remote interface，
     测试 mod 只用公开接口 + 引擎 API 做断言。
 
+  注意：本文件在 --create 时执行 on_init，在 --benchmark 时重新加载存档并继续跑 tick。
+  模块级 local 不跨存档，所以"攻击集结"场景的状态全部放 storage.attack。
+
   断言方式：
     失败 = error()（进程退出码非 0，tools/test-integration.ps1 会捕获）
     成功 = 打印 "CROT-TEST PASS"
@@ -67,20 +70,119 @@ script.on_init(function()
   check(remote.call("crot", "port_insert", port, "defender-unit-capsule", 5), "port insert failed")
   check(remote.call("crot", "port_insert", port, "sentry-unit-capsule", 3), "port insert failed")
 
-  local state = remote.call("crot", "state")
-  check(state.drones == 4, "expected 4 drones (3 capsule + 1 trigger), got " .. tostring(state.drones))
-  check(state.ports == 1, "expected 1 port, got " .. tostring(state.ports))
+  local baseline = remote.call("crot", "state")
+  check(baseline.drones == 4, "expected 4 drones (3 capsule + 1 trigger), got " .. tostring(baseline.drones))
+  check(baseline.ports == 1, "expected 1 port, got " .. tostring(baseline.ports))
 
-  log("[CROT-TEST] on_init ok: drones=3 ports=1, swap+modes ok")
+  -- ============================================================
+  -- 攻击集结场景：
+  --   1 架先就位（不允许出击）-> 再补 4 架 -> 5 架集齐后出击 -> 目标掉血
+  -- ============================================================
+  local turret_position = land_position("gun-turret", { -120, 80 }, 60)
+  check(turret_position ~= nil, "cannot find a position for the test target")
+  local turret = surface.create_entity({
+    name = "gun-turret",
+    position = turret_position,
+    force = "enemy",
+  })
+  check(turret and turret.valid, "cannot create the test target")
+
+  local registered = remote.call("crot", "scan_targets", turret_position.x, turret_position.y, 8)
+  check(registered >= 1, "test target was not registered as a known enemy")
+
+  local rally = { x = turret_position.x + 40, y = turret_position.y }
+  local leader = remote.call("crot", "spawn", "defender", "mk1", rally, 0)
+  check(leader ~= nil, "spawn attack leader failed")
+  check(remote.call("crot", "set_mode", leader, "attack", rally.x, rally.y) == true,
+    "setting the leader to attack failed")
+
+  local followers = {}
+  for i = 1, 4 do
+    local unit_number = remote.call("crot", "spawn", "defender", "mk1",
+      { x = rally.x + i, y = rally.y }, 0)
+    check(unit_number ~= nil, "spawn follower failed")
+    followers[#followers + 1] = unit_number
+  end
+
+  storage.attack = {
+    stage = "gather",
+    rally = rally,
+    turret = turret,
+    leader = leader,
+    followers = followers,
+    all = { leader, followers[1], followers[2], followers[3], followers[4] },
+    probe_tick = nil,
+  }
+
+  local after_spawn = remote.call("crot", "state")
+  check(after_spawn.drones == baseline.drones + 5,
+    "attack scenario drones not registered (" .. tostring(after_spawn.drones) .. ")")
+
+  log("[CROT-TEST] on_init ok: drones=4 ports=1, swap+modes ok, attack scenario ready")
+end)
+
+-- 攻击集结状态机：每 10 tick 巡检一次（跳过 tick 0）
+script.on_nth_tick(10, function()
+  local attack = storage.attack
+  if not attack or game.tick == 0 then return end
+
+  local tick = game.tick
+
+  if attack.stage == "gather" then
+    local state = remote.call("crot", "drone_state", attack.leader)
+    check(state ~= nil, "leader state missing")
+    check(state.mode == "attack", "leader lost attack mode")
+    check(state.combat_target == nil, "leader advanced before the squad assembled")
+    check(state.destination == nil, "leader left the rally before the squad assembled")
+    check(state.gather == 5, "gather count from settings should be 5, got " .. tostring(state.gather))
+
+    if tick >= 100 then
+      for _, unit_number in ipairs(attack.followers) do
+        check(remote.call("crot", "set_mode", unit_number, "attack",
+          attack.rally.x, attack.rally.y) == true, "set_mode attack failed for a follower")
+      end
+      attack.stage = "wait_move"
+      log("[CROT-TEST] attack: 4 more drones ordered in at tick " .. tick)
+    end
+
+  elseif attack.stage == "wait_move" then
+    local moving = 0
+    for _, unit_number in ipairs(attack.all) do
+      local state = remote.call("crot", "drone_state", unit_number)
+      if state and state.combat_target ~= nil then moving = moving + 1 end
+    end
+
+    if moving == #attack.all then
+      attack.stage = "wait_damage"
+      attack.probe_tick = tick
+      log(string.format("[CROT-TEST] attack: %d/%d advancing at tick %d",
+        moving, #attack.all, tick))
+    elseif tick > 300 then
+      error(string.format("[CROT-TEST FAIL] drones never advanced after gathering (%d/%d moving)",
+        moving, #attack.all))
+    end
+
+  elseif attack.stage == "wait_damage" then
+    local turret = attack.turret
+    local damaged = (not turret.valid) or turret.health < turret.max_health
+
+    if damaged then
+      attack.stage = "done"
+      log(string.format("[CROT-TEST] attack: target hit at tick %d (after %d ticks of engaging)",
+        tick, tick - attack.probe_tick))
+      log("[CROT-TEST] CROT-TEST PASS")
+    elseif tick - attack.probe_tick >= 600 then
+      error("[CROT-TEST FAIL] attacking drones never damaged the test target")
+    end
+  end
 end)
 
 -- 跑一段时间后断言港口真的部署了无人机
 script.on_nth_tick(300, function()
-  local state = remote.call("crot", "state")
-  check(state.drones >= 4, "port did not deploy any drone (drones=" .. tostring(state.drones) .. ")")
-  check(state.deployed >= 4, "capacity counter mismatch (deployed=" .. tostring(state.deployed) .. ")")
+  local baseline = remote.call("crot", "state")
+  check(baseline.drones >= 4, "port did not deploy any drone (drones=" .. tostring(baseline.drones) .. ")")
+  check(baseline.deployed >= 4, "capacity counter mismatch (deployed=" .. tostring(baseline.deployed) .. ")")
 
   log(string.format("[CROT-TEST] after %d ticks: drones=%d ports=%d deployed=%d/%d",
-    game.tick, state.drones, state.ports, state.deployed, state.limit))
-  log("[CROT-TEST] CROT-TEST PASS")
+    game.tick, baseline.drones, baseline.ports, baseline.deployed, baseline.limit))
 end)

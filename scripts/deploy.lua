@@ -13,6 +13,7 @@
 
 local Models = require("prototypes/config/models")
 local B = require("prototypes/config/balance")
+local Runtime = require("scripts/config")
 local Capacity = require("scripts/capacity")
 
 local M = {}
@@ -67,6 +68,7 @@ function M.on_trigger_created(event)
   if record and user and user.valid then
     local mode_setting = user.mod_settings["crot-default-drone-mode"]
     if mode_setting and mode_setting.value then record.mode = mode_setting.value end
+    M.rearm_attack(record)
     M.apply_mode(record, entity, user)
   end
 
@@ -129,6 +131,11 @@ function M.register(entity, player, model, mk)
     waypoint_index = 1,
     arrived_tick = nil,
     last_destination = nil,
+    combat_target = nil,   -- 攻击模式：本轮批准打击的目标坐标（由组级 AI 写入）
+    gather_start = nil,    -- 攻击模式：本次集结令的计时起点
+    attack_gather = nil,   -- 攻击模式：集结数量覆盖值（港口部署时写入；nil = 用全局设置）
+    attack_ready = false,  -- 攻击模式：已到过集结点（参与"集结了几架"的计数）
+    attack_committed = false, -- 攻击模式：已获准出击（之后不再受集结数量限制）
   }
 
   Capacity.add(player.force.name, surface.index, 1)
@@ -146,6 +153,48 @@ function M.register(entity, player, model, mk)
   return group
 end
 
+--- 新的攻击集结令：清掉上一轮打击目标与"已到位/已出击"状态，让 AI 重新计时。
+--- 只有"下达攻击指令"的地方才调用；换装（apply_mode）不要调用，否则会打断进行中的攻击。
+function M.rearm_attack(record)
+  if not record then return end
+  record.combat_target = nil
+  record.gather_start = nil
+  record.attack_ready = false
+  record.attack_committed = false
+end
+
+--- 在某个坐标给单架无人机下达模式指令（指令器与无人机面板共用）。
+--- recall 不在此处理（需要玩家库存，留在 commander.lua）。
+function M.set_mode_at(record, entity, position, mode, player)
+  if not (record and entity and entity.valid) then return false end
+
+  if mode == "follow" then
+    record.mode = "follow"
+    record.anchor = { x = entity.position.x, y = entity.position.y }
+    M.apply_mode(record, entity, player)
+
+  elseif mode == "defend" or mode == "attack" then
+    record.mode = mode
+    record.anchor = { x = position.x, y = position.y }
+    record.arrived_tick = nil
+    M.rearm_attack(record)
+    M.apply_mode(record, entity, player)
+
+  elseif mode == "patrol" then
+    record.mode = "patrol"
+    record.arrived_tick = nil
+    record.waypoints[#record.waypoints + 1] = { x = position.x, y = position.y }
+    if #record.waypoints == 1 then record.waypoint_index = 1 end
+    record.last_destination = nil
+    M.apply_mode(record, entity, player)
+
+  else
+    return false
+  end
+
+  return true
+end
+
 --- 把 record.mode 落到实体上（follow 用引擎原生跟随）
 function M.apply_mode(record, entity, player)
   if not (entity and entity.valid) then return end
@@ -159,6 +208,36 @@ function M.apply_mode(record, entity, player)
   if record.mode ~= "patrol" then
     record.waypoint_index = 1
     record.arrived_tick = nil
+  end
+end
+
+--- 弹药是"占位符"：玩家若把 spider_ammo 里的弹药拖走，枪就哑火。
+--- 这里只补缺失的、不删玩家塞进来的其它物品。
+function M.ensure_ammo(entity, model)
+  if not (entity and entity.valid) then return end
+  local inventory = entity.get_inventory(defines.inventory.spider_ammo)
+  if not inventory then return end
+
+  for _, ammo in ipairs(MODEL_AMMO[model] or {}) do
+    if inventory.get_item_count(ammo) <= 0 then
+      inventory.insert({ name = ammo, count = 1 })
+    end
+  end
+end
+
+--- 定期自检弹药（按 unit_number 分桶，每 tick 只处理一个桶）
+function M.tick()
+  local buckets = Runtime.ammo_repair_buckets
+  local bucket = game.tick % buckets
+
+  for unit_number, record in pairs(storage.crot.drone) do
+    if (unit_number % buckets) == bucket then
+      local group = storage.crot.group[record.group_key]
+      local entity = group and group.member[unit_number]
+      if entity and entity.valid then
+        M.ensure_ammo(entity, record.model)
+      end
+    end
   end
 end
 
@@ -213,6 +292,7 @@ function M.on_player_used_capsule(event)
   if mode_setting and mode_setting.value then
     record.mode = mode_setting.value
   end
+  M.rearm_attack(record)
   M.apply_mode(record, entity, player)
 end
 
@@ -235,6 +315,12 @@ function M.register_no_side_effects(entity, old_record, mk)
     waypoint_index = old_record.waypoint_index,
     arrived_tick = old_record.arrived_tick,
     last_destination = nil,
+    -- 换装不打断进行中的攻击：目标、集结计数与出击状态原样继承
+    combat_target = old_record.combat_target,
+    gather_start = old_record.gather_start,
+    attack_gather = old_record.attack_gather,
+    attack_ready = old_record.attack_ready,
+    attack_committed = old_record.attack_committed,
   }
 
   script.register_on_object_destroyed(entity)

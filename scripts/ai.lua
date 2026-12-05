@@ -10,6 +10,13 @@
   各组员的方向性：
     每条 record 自带 mode / anchor / waypoints，因此同一组里可以混模式，
     指令器只改半径内那些无人机的 record。
+
+  攻击模式（见 docs 7.4）：
+    先到 record.anchor 集结：组内"到过集结点"的攻击成员达到 attack_gather
+    （设置 crot-attack-gather，默认 5；港口可覆盖）或单机等待超过 crot-attack-delay 秒后，
+    才把最近目标写进 record.combat_target 并出击；未达标时在集结点 stop()。
+    attack_ready 粘性记录"到过集结点"，出击后不会因队形散开而折返；
+    目标丢失时解除 committed 并返回集结点。目标按坐标缓存，每轮重算。
 ]]
 
 local Models = require("prototypes/config/models")
@@ -167,27 +174,104 @@ local function nearest_target(surface_index, position, max_distance)
 end
 
 local function update_attack(entity, record)
-  -- 只在 attack_radius 内交战；接敌后绕着目标盘旋（保持在 orbit_radius 上），不再站着不动
-  local target = nearest_target(record.surface_index, record.anchor, Runtime.attack_radius)
+  local target = record.combat_target
 
   if target then
-    local dx = entity.position.x - target.position.x
-    local dy = entity.position.y - target.position.y
+    -- 已获准出击：保持在 orbit_radius 环上（该值必须小于最短枪射程，否则打不到）
+    local dx = entity.position.x - target.x
+    local dy = entity.position.y - target.y
     local d = math.sqrt(dx * dx + dy * dy)
     if d < 0.001 then dx, dy, d = 1, 0, 1 end
     local k = Runtime.orbit_radius / d
     set_destination(entity, record, {
-      x = target.position.x + dx * k,
-      y = target.position.y + dy * k,
+      x = target.x + dx * k,
+      y = target.y + dy * k,
     })
     return
   end
 
-  -- 范围内没有已知目标：回集结点待命
-  if distance(entity.position, record.anchor) > 10 then
+  -- 未获准出击 / 范围内没有已知目标：在集结点待命
+  if distance(entity.position, record.anchor) > Runtime.attack_gather_radius then
     set_destination(entity, record, record.anchor)
   else
     stop(entity, record)
+  end
+end
+
+--- 本架无人机生效的集结数量：港口覆盖 > 全局设置 > 兜底常量
+function M.attack_gather(record)
+  if record and record.attack_gather then return record.attack_gather end
+
+  local setting = settings.global["crot-attack-gather"]
+  if setting and type(setting.value) == "number" then return setting.value end
+  return Runtime.attack_gather
+end
+
+--- 集结等待上限（tick）：优先读 crot-attack-delay（秒）
+local function gather_timeout_ticks()
+  local setting = settings.global["crot-attack-delay"]
+  if setting and type(setting.value) == "number" then
+    return math.max(1, math.floor(setting.value * 60))
+  end
+  return Runtime.attack_gather_timeout
+end
+
+--- 组级预扫描：清掉失效成员，统计攻击成员与"已到位"数量。
+--- attack_ready 是粘性的：一旦到过集结点就保持 true，这样出击后不会因为
+--- 队形散开导致 gathered 掉回阈值以下、被误判成"还没集结完"而折返（曾实测到来回振荡）。
+local function prepare_attack(group, now)
+  local members = {}
+  local gathered = 0
+  local radius = Runtime.attack_gather_radius
+  local radius2 = radius * radius
+
+  for unit_number, entity in pairs(group.member) do
+    local record = storage.crot.drone[unit_number]
+    if not (entity and entity.valid) or not record then
+      group.member[unit_number] = nil
+    elseif record.mode == "attack" then
+      if not record.gather_start then record.gather_start = now end
+      if not record.attack_ready and distance2(entity.position, record.anchor) <= radius2 then
+        record.attack_ready = true
+      end
+      if record.attack_ready then
+        gathered = gathered + 1
+      end
+      members[#members + 1] = { entity = entity, record = record }
+    end
+  end
+
+  return members, gathered
+end
+
+--- 对每个攻击成员决定"是否出击"，并写入 combat_target / 集结点待命。
+--- 一旦获准出击就记为 committed：之后即使集结数掉下来也继续打，直到没有目标为止。
+local function plan_attack(members, gathered, now)
+  if #members == 0 then return end
+
+  local timeout = gather_timeout_ticks()
+
+  for _, member in ipairs(members) do
+    local record = member.record
+    local allowed = record.attack_committed
+      or gathered >= M.attack_gather(record)
+      or (now - record.gather_start) >= timeout
+
+    if allowed then
+      local target = nearest_target(record.surface_index, record.anchor, Runtime.attack_radius)
+      if target then
+        record.attack_committed = true
+        record.combat_target = { x = target.position.x, y = target.position.y }
+      else
+        -- 没有目标：解除出击状态，回集结点待命；下一次有目标时再集结
+        record.attack_committed = false
+        record.combat_target = nil
+      end
+    else
+      record.combat_target = nil
+    end
+
+    update_attack(member.entity, record)
   end
 end
 
@@ -235,23 +319,24 @@ function M.update()
     else
       refresh_enemies(group)
 
+      -- 攻击模式先做一次组级集结判定，再逐机下发指令
+      local attack_members, gathered = prepare_attack(group, game.tick)
+      plan_attack(attack_members, gathered, game.tick)
+
       local player = (group.player_index > 0) and game.get_player(group.player_index) or nil
       for unit_number, entity in pairs(group.member) do
         local record = storage.crot.drone[unit_number]
         if not (entity and entity.valid) or not record then
           -- 掉线/被拆的清理交给 on_object_destroyed；这里兜底
           group.member[unit_number] = nil
-        else
-          if record.mode == "follow" then
-            update_follow(entity, record)
-          elseif record.mode == "defend" then
-            update_defend(entity, record, group)
-          elseif record.mode == "attack" then
-            update_attack(entity, record)
-          elseif record.mode == "patrol" then
-            update_patrol(entity, record, player)
-          end
+        elseif record.mode == "follow" then
+          update_follow(entity, record)
+        elseif record.mode == "defend" then
+          update_defend(entity, record, group)
+        elseif record.mode == "patrol" then
+          update_patrol(entity, record, player)
         end
+        -- attack 已在 plan_attack 处理
       end
 
       if not next(group.member) then

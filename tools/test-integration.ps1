@@ -45,8 +45,8 @@ if ($create.code -ne 0) {
   exit 1
 }
 
-# 5) 跑 360 tick（tick 300 触发断言）
-$bench = Invoke-Factorio @('--benchmark', $savePath, '--benchmark-ticks', '360', '--disable-audio', '--no-log-rotation') 'it-bench.out'
+# 5) 跑 900 tick（tick 100/130 附近验证攻击集结，tick 300 验证港口/数量池，随后验证目标掉血）
+$bench = Invoke-Factorio @('--benchmark', $savePath, '--benchmark-ticks', '900', '--disable-audio', '--no-log-rotation') 'it-bench.out'
 Select-String -Path $bench.out -Pattern 'CROT-TEST|Error' | Select-Object -First 12 | ForEach-Object { $_.Line.Trim() }
 if ($bench.code -ne 0) { exit 1 }
 

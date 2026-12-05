@@ -80,8 +80,8 @@ B.capacity_infinite_step = 1000
      这里的只是"默认值"；对玩家可调的项，脚本优先读 runtime setting ]]
 B.retarget_distance     = 8      -- 目标位移超过该值才重发寻路（格）
 B.follow_teleport_distance = 200 -- 跟随模式掉队瞬移阈值（格）
-B.attack_gather_ratio   = 0.8    -- 攻击模式集结判定比例
-B.attack_gather_timeout = 300    -- 集结超时（tick）
+-- 攻击集结：数量走设置 crot-attack-gather、超时走 crot-attack-delay，
+-- 两者都由运行时读取，兜底值见 scripts/config.lua（本文件只管 data 阶段数值）。
 B.patrol_max_waypoints  = 16     -- 单机最大航点数
 
 return B
