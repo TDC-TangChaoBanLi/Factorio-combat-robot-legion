@@ -158,8 +158,18 @@ script.on_configuration_changed(on_configuration_changed)
 -- ============================================================
 
 script.on_event(defines.events.on_player_used_capsule, function(event)
-  if Commander.on_player_used_capsule(event, event.item) then return end
-  Deploy.on_player_used_capsule(event)
+  Commander.on_player_used_capsule(event, event.item)
+end)
+
+-- 胶囊投掷物落地时由 projectile 的 create-entity 触发：注册 + 按科技升级到最高 mk
+script.on_event(defines.events.on_trigger_created_entity, function(event)
+  local unit_number, wanted_mk = Deploy.on_trigger_created(event)
+  if unit_number and wanted_mk then
+    local record = storage.crot.drone[unit_number]
+    if record and Models.MK_LEVEL[wanted_mk] > Models.MK_LEVEL[record.mk] then
+      Upgrade.swap_one(unit_number, wanted_mk)
+    end
+  end
 end)
 
 -- ============================================================
@@ -168,7 +178,7 @@ end)
 
 local function on_built(event)
   local entity = event.entity or event.created_entity
-  if entity and entity.valid and entity.name == require("prototypes/config/models").DRONE_PORT then
+  if entity and entity.valid and entity.name == Models.DRONE_PORT then
     DronePort.register(entity)
   end
 end

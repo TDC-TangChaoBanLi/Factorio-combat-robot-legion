@@ -15,9 +15,9 @@ local A = require("config/apply")
 local sounds = require("__base__/prototypes/entity/sounds")
 
 local ICON = {
-  mg    = "__base__/graphics/icons/submachine-gun.png",
-  laser = "__base__/graphics/icons/ammo-category/beam.png",
-  arc   = "__base__/graphics/icons/ammo-category/beam.png",
+  mg    = "__combat-robot-overhaul-tdc__/graphics/icons/crot-gun-mg.png",
+  laser = "__combat-robot-overhaul-tdc__/graphics/icons/crot-gun-laser.png",
+  arc   = "__combat-robot-overhaul-tdc__/graphics/icons/crot-gun-arc.png",
 }
 
 local prototypes = {}

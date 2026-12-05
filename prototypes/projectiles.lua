@@ -28,18 +28,21 @@ local capsule_smoke = {
 local drone_capsules = {
   {
     name = "defender-unit-capsule",
+    entity = "defender-unit",
     image = "defender-capsule",
     w = 28, h = 20,
     sw = 26, sh = 20,
   },
   {
     name = "sentry-unit-capsule",
+    entity = "sentry-unit",
     image = "distractor-capsule",
     w = 36, h = 30,
     sw = 40, sh = 26,
   },
   {
     name = "destroyer-unit-capsule",
+    entity = "destroyer-unit",
     image = "destroyer-capsule",
     w = 42, h = 34,
     sw = 48, sh = 32,
@@ -59,6 +62,7 @@ for _, spec in ipairs(drone_capsules) do
       action_delivery = {
         type = "instant",
         target_effects = {
+          { type = "create-entity", entity_name = spec.entity, trigger_created_entity = true, show_in_tooltip = false },
           { type = "create-entity", entity_name = "explosion-hit" },
           { type = "play-sound", sound = sounds.throw_projectile },
         },

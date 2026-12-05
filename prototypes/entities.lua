@@ -64,8 +64,21 @@ local REMNANTS = {
   destroyer = "destroyer-remnants",
 }
 
+-- 机型视觉尺寸：哨兵 / 歼灭者依次更大（撞击箱、选框、躯干高度与贴图同步放大）
+local MODEL_SCALE = { defender = 1.0, sentry = 1.3, destroyer = 1.6 }
+
+-- 递归把 graphics_set 里所有层的 scale / shift 按比例放大
+local function scale_graphics(value, k)
+  if type(value) ~= "table" then return end
+  if type(value.scale) == "number" then value.scale = value.scale * k end
+  if type(value.shift) == "table" and type(value.shift[1]) == "number" then
+    value.shift = { value.shift[1] * k, value.shift[2] * k }
+  end
+  for _, child in pairs(value) do scale_graphics(child, k) end
+end
+
 -- 克隆一份图形表并改成"飞行单位"渲染层（与 CRO 一致）
-local function graphics_set_for(model)
+local function graphics_set_for(model, k)
   local set = util.table.deepcopy(animations[GRAPHICS_KEY[model]])
   set.render_layer = "air-entity-info-icon"
   set.base_render_layer = "air-object"
@@ -74,6 +87,7 @@ local function graphics_set_for(model)
   set.autopilot_destination_visualisation = util.empty_sprite()
   set.autopilot_destination_queue_on_map_visualisation = util.empty_sprite()
   set.autopilot_destination_on_map_visualisation = util.empty_sprite()
+  scale_graphics(set, k)
   return set
 end
 
@@ -130,6 +144,7 @@ for _, model in ipairs(Models.MODELS) do
       guns[#guns + 1] = Models.gun_name(weapon, mk)
     end
 
+    local visual_scale = MODEL_SCALE[model]
     local prototype = {
       type = "spider-vehicle",
       name = Models.entity_name(model, mk),
@@ -145,7 +160,7 @@ for _, model in ipairs(Models.MODELS) do
       },
 
       max_health = A.health(model, mk),
-      height = 1,
+      height = 1 * visual_scale,
       weight = 1,
       energy_per_hit_point = 1,
       energy_source = { type = "void" },
@@ -168,11 +183,11 @@ for _, model in ipairs(Models.MODELS) do
       alert_when_damaged = false,
 
       torso_rotation_speed = 0.05,
-      graphics_set = graphics_set_for(model),
+      graphics_set = graphics_set_for(model, visual_scale),
 
-      collision_box = { { -0.5, -0.5 }, { 0.5, 0.5 } },
-      selection_box = { { -0.5, -0.5 }, { 0.5, 0.5 } },
-      drawing_box = { { -0.5, -0.5 }, { 0.5, 0.5 } },
+      collision_box = { { -0.5 * visual_scale, -0.5 * visual_scale }, { 0.5 * visual_scale, 0.5 * visual_scale } },
+      selection_box = { { -0.5 * visual_scale, -0.5 * visual_scale }, { 0.5 * visual_scale, 0.5 * visual_scale } },
+      drawing_box = { { -0.5 * visual_scale, -0.5 * visual_scale }, { 0.5 * visual_scale, 0.5 * visual_scale } },
       hit_visualization_box = { { -0.1, -1.1 }, { 0.1, -1.0 } },
       sticker_box = { { -0.1, -0.1 }, { 0.1, 0.1 } },
 

@@ -34,6 +34,45 @@ for _, model in ipairs(Models.MODELS) do
   MODEL_AMMO[model] = list
 end
 
+local ENTITY_INDEX = Models.entity_index()
+
+--- 投掷物落地时由 on_trigger_created_entity 调用：
+--- 归属判定 -> 数量池检查 -> 注册 -> 返回目标 mk（由 control.lua 决定是否换装）
+function M.on_trigger_created(event)
+  local entity = event.entity
+  if not (entity and entity.valid) then return nil end
+
+  local info = ENTITY_INDEX[entity.name]
+  if not info then return nil end
+  if storage.crot.drone[entity.unit_number] then return nil end
+
+  local user = entity.last_user
+  if not Capacity.has_room(entity.force, entity.surface) then
+    local capsule = Models.capsule[info.model]
+    entity.destroy()
+    if user and user.valid then user.insert({ name = capsule, count = 1 }) end
+    return nil
+  end
+
+  local owner
+  if user and user.valid then
+    owner = { index = user.index, force = user.force, valid = true, character = user.character }
+  else
+    owner = { index = 0, force = entity.force, valid = false, character = nil }
+  end
+
+  Deploy.register(entity, owner, info.model, info.mk)
+
+  local record = storage.crot.drone[entity.unit_number]
+  if record and user and user.valid then
+    local mode_setting = user.mod_settings["crot-default-drone-mode"]
+    if mode_setting and mode_setting.value then record.mode = mode_setting.value end
+    M.apply_mode(record, entity, user)
+  end
+
+  return entity.unit_number, M.highest_mk(entity.force)
+end
+
 --- 该势力已研究的最高 mk
 function M.highest_mk(force)
   local upgrade3 = force.technologies[Models.TECH.upgrade3]
