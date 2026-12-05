@@ -13,7 +13,7 @@ data:extend({
     {
         type = "capsule",
         name = "defender-unit-capsule",
-        icons = Models.item_icons(CAPSULE_ICON.defender, Models.BADGE.drone),
+        icons = Models.item_icons(CAPSULE_ICON.defender),
         capsule_action =
         {
             type = "throw",
@@ -68,7 +68,7 @@ data:extend({
     {
         type = "capsule",
         name = "sentry-unit-capsule",
-        icons = Models.item_icons(CAPSULE_ICON.sentry, Models.BADGE.drone),
+        icons = Models.item_icons(CAPSULE_ICON.sentry),
         -- hidden_in_factoriopedia = true,
         capsule_action = 
         {
@@ -147,7 +147,7 @@ data:extend({
     {
         type = "capsule",
         name = "destroyer-unit-capsule",
-        icons = Models.item_icons(CAPSULE_ICON.destroyer, Models.BADGE.drone),
+        icons = Models.item_icons(CAPSULE_ICON.destroyer),
         -- hidden_in_factoriopedia = true,
         capsule_action = 
         {

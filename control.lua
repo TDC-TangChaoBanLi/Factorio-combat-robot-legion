@@ -426,6 +426,8 @@ script.on_event(defines.events.on_tick, function()
   if game.tick % 20 == 0 then
     CompatSP.guard_docks()
   end
+  -- 手持 SP 巡逻遥控器时，不让它把我们的无人机留在 remote selection 里
+  CompatSP.guard_remote_selection()
 
   if game.tick % Runtime.ui_refresh_interval == 0 then
     DronePort.refresh_ui()

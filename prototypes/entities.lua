@@ -147,8 +147,7 @@ for _, model in ipairs(Models.MODELS) do
       type = "spider-vehicle",
       name = Models.entity_name(model, mk),
 
-      icons = Models.item_icons(BASE_ICON[model],
-        (mk ~= "mk1") and Models.BADGE[mk] or nil),
+      icons = Models.item_icons(BASE_ICON[model]),
 
       flags = { "placeable-neutral", "player-creation", "placeable-off-grid" },
       minable = { mining_time = 0.5, result = Models.capsule[model] },

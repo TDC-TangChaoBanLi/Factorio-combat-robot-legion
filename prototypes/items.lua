@@ -34,8 +34,7 @@ for _, model in ipairs(Models.MODELS) do
     prototypes[#prototypes + 1] = {
       type = "item-with-entity-data",
       name = Models.hidden_item_name(model, mk),
-      icons = Models.item_icons(BASE_ICON[model],
-        (mk ~= "mk1") and Models.BADGE[mk] or nil),
+      icons = Models.item_icons(BASE_ICON[model]),
       hidden = true,
       subgroup = "crot-drone",
       order = "a-" .. model .. "-" .. mk,
@@ -119,8 +118,7 @@ end
 prototypes[#prototypes + 1] = {
   type = "selection-tool",
   name = Models.COMMANDER,
-  icons = Models.item_icons("__base__/graphics/icons/artillery-targeting-remote.png",
-    Models.BADGE.drone),
+  icons = Models.item_icons("__base__/graphics/icons/artillery-targeting-remote.png"),
   subgroup = "crot-drone",
   order = "b-commander",
   stack_size = 1,

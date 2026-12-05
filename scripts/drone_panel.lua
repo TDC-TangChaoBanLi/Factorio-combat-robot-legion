@@ -62,12 +62,16 @@ local function health_ratio(entity)
   return entity.health / entity.max_health
 end
 
---- 本机型的武器（只读）：基础伤害 + 加成伤害 = 最终伤害（伤害类型）· 射程
-local function weapon_rows(record)
+--- 本机型的武器（只读）：基础伤害 + 加成伤害 = 最终伤害（含品质弹药倍率）
+local function weapon_rows(record, entity)
   local rows = {}
+  local quality = (entity and entity.quality and entity.quality.name) or "normal"
+  local quality_mult = Models.quality_damage_multiplier(quality)
+
   for _, weapon in ipairs(B.model_guns[record.model]) do
     local base = B.guns[weapon].damage
-    local total = A.gun_damage(weapon, record.mk)
+    local normal_total = A.gun_damage(weapon, record.mk)
+    local total = math.floor(normal_total * quality_mult + 0.5)
     rows[#rows + 1] = {
       weapon = weapon,
       name = Models.weapon_locale(weapon),
@@ -77,6 +81,7 @@ local function weapon_rows(record)
       damage = total,
       damage_type = { "crot.damage-" .. B.guns[weapon].damage_type },
       range = B.guns[weapon].range,
+      quality = quality,
     }
   end
   return rows
@@ -105,7 +110,7 @@ function M.render(frame, player, record, entity)
   UI.separator(frame)
   UI.label(frame, PREFIX .. "weapons-heading", { "crot.drone-weapons-heading" }, UI.COLOR.muted)
 
-  for _, row in ipairs(weapon_rows(record)) do
+  for _, row in ipairs(weapon_rows(record, entity)) do
     UI.label(frame, PREFIX .. "weapon-" .. row.weapon, weapon_caption(row), UI.COLOR.normal)
   end
 
@@ -305,7 +310,7 @@ local function update_dynamic(player, open_state)
 
   -- 武器伤害会随 mk / 难度档变化（换装后 unit_number 会变，通常面板已重开）；
   -- 这里只在轻微刷新时更新武器行，成本可忽略。
-  for _, row in ipairs(weapon_rows(record)) do
+  for _, row in ipairs(weapon_rows(record, entity)) do
     local label = frame[PREFIX .. "weapon-" .. row.weapon]
     if label then label.caption = weapon_caption(row) end
   end

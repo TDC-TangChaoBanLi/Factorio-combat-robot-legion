@@ -91,7 +91,7 @@ end
 
 --- 扫描已存在的 dock（读档/加模组后用）
 function M.scan_docks()
-  if type(is_allowed_spidertron_name) ~= "table" then return end
+  if not (script.active_mods and script.active_mods["SpidertronPatrols"]) then return end
   local prototype = game.entity_prototypes["sp-spidertron-dock"]
   if not prototype then return end
 
@@ -104,7 +104,7 @@ end
 
 --- 每 20 tick 检查一次：如果停靠的是我方无人机，让它离开
 function M.guard_docks()
-  if type(is_allowed_spidertron_name) ~= "table" then return end
+  if not (script.active_mods and script.active_mods["SpidertronPatrols"]) then return end
 
   for unit_number, dock in pairs(dock_table()) do
     if not (dock and dock.valid) then
@@ -118,6 +118,37 @@ function M.guard_docks()
           y = target.position.y,
         }
         dock.proxy_target_entity = nil
+      end
+    end
+  end
+end
+
+--- 玩家手持 SP 巡逻遥控器时，把它选中的我方无人机从 remote selection 里剔除。
+--- SP 的 on_player_used_spidertron_remote 依赖 player.spidertron_remote_selection，
+--- 这个属性可写；剔除后 SP 不会再给这些无人机创建航点。
+local function is_sp_remote(name)
+  return name == "sp-spidertron-patrol-remote"
+    or name == "sp-spidertron-remote"
+    or (type(name) == "string" and name:find("^sp%-spidertron%-") ~= nil)
+end
+
+function M.guard_remote_selection()
+  if not (script.active_mods and script.active_mods["SpidertronPatrols"]) then return end
+
+  for _, player in pairs(game.players) do
+    local cursor = player.cursor_stack
+    if cursor and cursor.valid_for_read and is_sp_remote(cursor.name) then
+      local selection = player.spidertron_remote_selection
+      if selection and #selection > 0 then
+        local kept = {}
+        for _, vehicle in ipairs(selection) do
+          if not (vehicle and vehicle.valid and storage.crot.drone[vehicle.unit_number]) then
+            kept[#kept + 1] = vehicle
+          end
+        end
+        if #kept ~= #selection then
+          player.spidertron_remote_selection = kept
+        end
       end
     end
   end

@@ -1,4 +1,22 @@
 ---------------------------------------------------------------------------------------------------
+Version: 0.1.6
+Date: 2026-12-06
+  Info:
+    - 隐藏弹药图标改为真正的 0 饱和度灰度图，并补中英文名称
+    - 品质无人机的自动弹药按 entity.quality 注入，面板伤害按品质倍率显示
+    - 回收/换装/死亡/挖掘时按品质清空隐藏弹药，品质无人机不再掉弹药
+    - 胶囊/无人机实体/隐藏物品/港口/指令器/科技图标去掉模组角标；仅武器与弹药保留
+    - 无人机实体与隐藏物品名称补齐（使用已有 entity-name，并在 [item-name] 补键）
+    - SP 巡逻遥控器手持时，把本模组无人机从 spidertron_remote_selection 剔除
+    - 修复指令器面板用不存在的 player.gui_scale 导致的崩溃
+  Changes:
+    - fix(commander): use display_scale for bottom panel
+    - fix(ammo): grayscale icons by construction; quality-aware clear/insert; damage panel quality multiplier
+    - fix(art): badges only on guns/ammo
+    - fix(compat): keep drones out of SP remote selection and docks
+    - locale: entity/item names
+---------------------------------------------------------------------------------------------------
+---------------------------------------------------------------------------------------------------
 Version: 0.1.5
 Date: 2026-12-06
   Info:

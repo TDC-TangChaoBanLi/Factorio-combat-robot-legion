@@ -106,6 +106,19 @@ end
      不再按机型静态染色（图标仍按机型选择原版底图）。 ]]
 M.FALLBACK_COLOR = { r = 0.85, g = 0.85, b = 0.85, a = 1.0 }
 
+-- 品质对弹药伤害的倍率（原版品质：普通 1.0 / 优秀 +30% / 稀有 +60% / 史诗 +90% / 传说 +150%）
+M.QUALITY_DAMAGE_MULTIPLIER = {
+  normal = 1.0,
+  uncommon = 1.3,
+  rare = 1.6,
+  epic = 1.9,
+  legendary = 2.5,
+}
+
+function M.quality_damage_multiplier(quality_name)
+  return M.QUALITY_DAMAGE_MULTIPLIER[quality_name] or 1.0
+end
+
 --- 物品图标上的角标层。
 --- 图标坐标空间为 ±32（icon_size=64）；scale 0.5 → 角标 16 单位，shift {10,10} 不越界。
 function M.item_badge(badge_name)
@@ -138,7 +151,6 @@ end
 function M.tech_icons(base_icon)
   return {
     { icon = base_icon, icon_size = 256 },
-    M.tech_badge(),
   }
 end
 

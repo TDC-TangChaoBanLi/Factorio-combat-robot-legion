@@ -51,7 +51,11 @@ local function sync_ammo(entity, model, mk)
     local stack = inventory[i]
     if stack and stack.valid_for_read and stack.name:find("^drone%-ammo%-")
       and not expected[stack.name] then
-      inventory.remove({ name = stack.name, count = stack.count })
+      inventory.remove({
+        name = stack.name,
+        quality = stack.quality and stack.quality.name or "normal",
+        count = stack.count,
+      })
     end
   end
   for ammo in pairs(expected) do
@@ -70,7 +74,11 @@ function M.clear_ammo(entity)
   for i = #inventory, 1, -1 do
     local stack = inventory[i]
     if stack and stack.valid_for_read and stack.name:find("^drone%-ammo%-") then
-      inventory.remove({ name = stack.name, count = stack.count })
+      inventory.remove({
+        name = stack.name,
+        quality = stack.quality and stack.quality.name or "normal",
+        count = stack.count,
+      })
     end
   end
 end
