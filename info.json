@@ -1,6 +1,6 @@
 {
   "name": "combat-robot-overhaul-tdc",
-  "version": "0.1.9",
+  "version": "0.1.10",
   "title": "Combat Robots Overhaul - TDC",
   "author": "TDC (forked from Combat Robots Overhaul by Wannie)",
   "homepage": "https://github.com/Wannie91/Combat-Robots-Overhaul",
@@ -8,7 +8,6 @@
   "dependencies": [
     "base >= 2.1.7",
     "(?) space-age",
-    "(?) space-exploration",
     "(?) SpidertronEnhancements",
     "(?) SpidertronPatrols",
     "(?) UnminableBots",

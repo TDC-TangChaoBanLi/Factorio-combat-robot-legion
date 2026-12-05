@@ -1,4 +1,17 @@
 ---------------------------------------------------------------------------------------------------
+Version: 0.1.10
+Date: 2026-12-06
+  Info:
+    - 明确 SE = SpidertronEnhancements：它用脚本在 on_entity_died 创建 spidertron-enhancements-corpse
+    - 我方无人机死亡后立即/随后 5 tick 查找并销毁同位置的 SE 残骸，不再保留库存/隐藏弹药
+    - 移除误加的 space-exploration 可选依赖
+    - 指令器选模式不重建面板，保持 units；自绘武器/弹药图标与实心小地图圆
+  Changes:
+    - fix(se): destroy SpidertronEnhancements corpse after drone death
+    - fix(commander): keep selected units across mode clicks
+    - feat(art): custom weapon icons, grayscale ammo, solid map cores
+---------------------------------------------------------------------------------------------------
+---------------------------------------------------------------------------------------------------
 Version: 0.1.9
 Date: 2026-12-06
   Info:

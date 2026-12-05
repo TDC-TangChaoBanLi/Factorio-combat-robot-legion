@@ -257,6 +257,7 @@ local function setup_storage()
   s.swap_queue = s.swap_queue or {}   -- [force_name] = { target_mk, list, index }
   s.sp_dock = s.sp_dock or {}         -- [unit_number] = SpidertronPatrols dock（禁止我方无人机停靠）
   s.port_deploy = s.port_deploy or {} -- 港口投掷中的胶囊（数组，按落点匹配）
+  s.se_cleanup = s.se_cleanup or {}  -- 待清理的 SpidertronEnhancements 残骸
 end
 
 local function on_init()
@@ -360,6 +361,56 @@ script.on_event(defines.events.on_object_destroyed, function(event)
   Deploy.unregister(event.useful_id)
 end)
 
+-- SpidertronEnhancements 的"残骸保留库存"是脚本在 on_entity_died 里创建
+-- spidertron-enhancements-corpse，和 corpse 原型无关；发现我方无人机死亡后
+-- 在当 tick 和随后几 tick 清理同位置的 SE 残骸，避免掉落隐藏弹药。
+local SE_CORPSE = "spidertron-enhancements-corpse"
+
+local function remove_se_corpse(entity)
+  if not (entity and entity.valid) then return end
+  if not (script.active_mods and script.active_mods["SpidertronEnhancements"]) then return end
+
+  local corpses = entity.surface.find_entities_filtered({
+    name = SE_CORPSE,
+    position = entity.position,
+    radius = 2,
+  })
+  for _, corpse in ipairs(corpses) do
+    if corpse.valid then corpse.destroy() end
+  end
+end
+
+local function track_se_corpse(entity)
+  if not (entity and entity.valid) then return end
+  remove_se_corpse(entity)
+  storage.crot.se_cleanup[#storage.crot.se_cleanup + 1] = {
+    surface_index = entity.surface.index,
+    position = { x = entity.position.x, y = entity.position.y },
+    tick = game.tick,
+  }
+end
+
+local function cleanup_se_corpses()
+  local list = storage.crot.se_cleanup
+  for i = #list, 1, -1 do
+    local item = list[i]
+    if game.tick - item.tick > 5 then
+      table.remove(list, i)
+    else
+      local surface = game.surfaces[item.surface_index]
+      if surface then
+        local corpses = surface.find_entities_filtered({
+          name = SE_CORPSE,
+          position = item.position,
+          radius = 2,
+        })
+        for _, corpse in ipairs(corpses) do
+          if corpse.valid then corpse.destroy() end
+        end
+      end
+    end
+  end
+end
 -- 回收/挖掘/死亡前清空隐藏弹药，不让专属弹药掉落
 local function clear_drone_ammo(entity)
   if entity and entity.valid and storage.crot.drone[entity.unit_number] then

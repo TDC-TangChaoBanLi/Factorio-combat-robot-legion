@@ -351,7 +351,24 @@ function M.on_gui_click(event)
     return true
   end
 
-  -- 防御 / 攻击 / 巡逻：等右键选点；不要在这里重建面板
+  -- 防御 / 攻击 / 巡逻：先立即切模式（让玩家看到反馈），再等右键精确定点
+  for _, unit_number in ipairs(state.units) do
+    local record = storage.crot.drone[unit_number]
+    local entity = record and entity_of(unit_number, record)
+    if record and entity then
+      if mode == "patrol" then
+        record.mode = "patrol"
+        record.patrol_active = false
+        record.arrived_tick = nil
+        record.last_destination = nil
+        Deploy.apply_mode(record, entity, player)
+      else
+        Deploy.set_mode_at(record, entity, entity.position, mode, player)
+      end
+      PatrolView.refresh(record, entity)
+    end
+  end
+
   state.pending = mode
   state.confirm = nil
   state.waypoints = nil

@@ -30,7 +30,7 @@ for _, model in ipairs(Models.MODELS) do
     local prototype = data.raw["spider-vehicle"][Models.entity_name(model, mk)]
     if prototype then
       prototype.resistances = A.resistance_array(mk, damage_type_names)
-      -- 最后一道保险：SE 等模组可能在 data-updates/final-fixes 里给蜘蛛载具加回残骸
+      -- 最后一道保险：SpidertronEnhancements 等模组可能在 data-updates/final-fixes 里给蜘蛛载具加回残骸
       prototype.corpse = nil
       prototype.create_ghost_on_death = false
       prototype.loot = nil
