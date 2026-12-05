@@ -5,11 +5,13 @@ Date: 2026-12-06
     - 修复无人机在远处虫群里不攻击：组级敌人缓存扫不到时，武器改用无人机自身范围扫描
     - 攻击模式没有已知巢穴/炮台时，会主动扫描附近敌人并锁定盘旋
     - 无人机面板改为"点击无人机"打开（先关掉原版蜘蛛 GUI），不再跟随鼠标悬停
+    - 机体姿态：提高躯干晃动与转向速度，移动/交战时更灵动（数值在 balance.torso_*）
     - 指令器改为选择工具：左键点选/框选无人机后选模式；攻击/防御/巡逻右键选点，巡逻可连续加航点
     - 指令器面板新增"清除航点"；移除指令器作用半径设置（不再按投掷落点半径批量生效）
   Changes:
     - feat(weapons): local enemy scan fallback + attack-mode nearby target scan
     - feat(ui): click-to-open drone panel via on_gui_opened; player.opened=nil closes vanilla spider GUI
+    - feat(visuals): per-model torso bob/rotation speeds for a livelier drone
     - feat(commander): selection-tool flow with right-click point commands and multi-waypoint patrol
     - fix(test): smoke test removes stale zz_crot_test; restore UTF-8 BOM on tools/test.ps1
     - docs: refresh the four-part documentation set

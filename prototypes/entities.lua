@@ -19,6 +19,7 @@
 ]]
 
 local Models = require("config/models")
+local B = require("config/balance")
 local A = require("config/apply")
 local animations = require("animations")
 
@@ -184,7 +185,8 @@ for _, model in ipairs(Models.MODELS) do
       create_ghost_on_death = false,
       alert_when_damaged = false,
 
-      torso_rotation_speed = 0.05,
+      torso_rotation_speed = B.torso_rotation_speed[model],
+      torso_bob_speed = B.torso_bob_speed[model],
       graphics_set = graphics_set_for(model, visual_scale),
 
       collision_box = { { -0.5 * visual_scale, -0.5 * visual_scale }, { 0.5 * visual_scale, 0.5 * visual_scale } },

@@ -85,4 +85,11 @@ B.follow_teleport_distance = 200 -- 跟随模式掉队瞬移阈值（格）
 -- 两者都由运行时读取，兜底值见 scripts/config.lua（本文件只管 data 阶段数值）。
 B.patrol_max_waypoints  = 16     -- 单机最大航点数
 
+--[[ ===== 机体姿态（纯视觉）=====
+     原版蜘蛛的躯干靠"弹簧腿"模拟晃动。torso_bob_speed 越大，移动时晃得越明显；
+     torso_rotation_speed 是躯干转向速度（0.05 会显得很僵）。
+     这两个值不影响伤害/射程，只影响观感。机型越轻越灵活。 ]]
+B.torso_bob_speed = { defender = 1.8, sentry = 1.5, destroyer = 1.2 }
+B.torso_rotation_speed = { defender = 0.6, sentry = 0.5, destroyer = 0.4 }
+
 return B
