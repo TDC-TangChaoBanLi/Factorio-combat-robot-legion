@@ -17,6 +17,7 @@ local Models = require("prototypes/config/models")
 local Deploy = require("scripts/deploy")
 local AI = require("scripts/ai")
 local UI = require("scripts/ui")
+local PatrolView = require("scripts/patrol_view")
 
 local M = {}
 
@@ -100,6 +101,8 @@ local function open_gui(player)
 
   local actions = UI.flow(frame)
   actions.add({ type = "button", name = PREFIX .. "recall", caption = { "crot.mode-recall" } })
+  actions.add({ type = "button", name = "crot-commander-patrol-start", caption = { "crot.drone-patrol-start" } })
+  actions.add({ type = "button", name = "crot-commander-patrol-stop", caption = { "crot.drone-patrol-stop" } })
   actions.add({ type = "button", name = "crot-commander-clear", caption = { "crot.commander-clear" } })
   actions.add({ type = "button", name = "crot-commander-close", caption = { "crot.commander-close" } })
 
@@ -256,6 +259,7 @@ function M.on_gui_click(event)
 
   local name = element.name
   if name ~= "crot-commander-close" and name ~= "crot-commander-clear"
+    and name ~= "crot-commander-patrol-start" and name ~= "crot-commander-patrol-stop"
     and name:sub(1, #PREFIX) ~= PREFIX then
     return false
   end
@@ -275,6 +279,27 @@ function M.on_gui_click(event)
     return true
   end
 
+  if name == "crot-commander-patrol-start" or name == "crot-commander-patrol-stop" then
+    local active = (name == "crot-commander-patrol-start")
+    local touched = 0
+    for _, unit_number in ipairs(state.units) do
+      local record = storage.crot.drone[unit_number]
+      local entity = record and entity_of(unit_number, record)
+      if record and entity and #record.waypoints > 0 then
+        record.mode = "patrol"
+        record.patrol_active = active
+        record.arrived_tick = nil
+        record.last_destination = nil
+        Deploy.apply_mode(record, entity, player)
+        PatrolView.refresh(record, entity)
+        touched = touched + 1
+      end
+    end
+    player.print({ active and "crot.commander-patrol-started" or "crot.commander-patrol-stopped", touched })
+    open_gui(player)
+    return true
+  end
+
   if name == "crot-commander-clear" then
     local touched = 0
     for _, unit_number in ipairs(state.units) do
@@ -285,7 +310,9 @@ function M.on_gui_click(event)
         record.waypoint_index = 1
         record.arrived_tick = nil
         record.last_destination = nil
+        record.patrol_active = false
         record.mode = "patrol"
+        PatrolView.refresh(record, entity)
         Deploy.apply_mode(record, entity, player)
         touched = touched + 1
       end

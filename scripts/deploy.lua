@@ -21,6 +21,7 @@ local Models = require("prototypes/config/models")
 local B = require("prototypes/config/balance")
 local Runtime = require("scripts/config")
 local Capacity = require("scripts/capacity")
+local PatrolView = require("scripts/patrol_view")
 
 local M = {}
 
@@ -218,6 +219,7 @@ function M.register(entity, player, model, mk)
     attack_gather = nil,   -- 攻击模式：集结数量覆盖值（港口部署时写入；nil = 用全局设置）
     attack_ready = false,  -- 攻击模式：已到过集结点（参与"集结了几架"的计数）
     attack_committed = false, -- 攻击模式：已获准出击（之后不再受集结数量限制）
+    patrol_active = false, -- 巡逻模式：是否已点"开始巡逻"
   }
 
   Capacity.add(player.force.name, surface.index, 1)
@@ -275,6 +277,7 @@ function M.set_mode_at(record, entity, position, mode, player)
     return false
   end
 
+  PatrolView.refresh(record, entity)
   return true
 end
 
@@ -318,6 +321,8 @@ end
 function M.register_no_side_effects(entity, old_record, mk)
   local unit_number = entity.unit_number
 
+  PatrolView.clear(old_record)
+
   storage.crot.drone[unit_number] = {
     unit_number = unit_number,
     model = old_record.model,
@@ -339,6 +344,7 @@ function M.register_no_side_effects(entity, old_record, mk)
     attack_gather = old_record.attack_gather,
     attack_ready = old_record.attack_ready,
     attack_committed = old_record.attack_committed,
+    patrol_active = old_record.patrol_active,
   }
 
   script.register_on_object_destroyed(entity)
@@ -348,7 +354,9 @@ function M.register_no_side_effects(entity, old_record, mk)
   entity.color = owner_color(old_record.player_index, game.forces[old_record.force_name])
   sync_ammo(entity, old_record.model, mk)
 
-  return storage.crot.drone[unit_number]
+  local record = storage.crot.drone[unit_number]
+  PatrolView.refresh(record, entity)
+  return record
 end
 
 --- 实体被摧毁 / 被挖走时清理数据
@@ -356,6 +364,7 @@ function M.unregister(unit_number)
   local record = storage.crot.drone[unit_number]
   if not record then return end
 
+  PatrolView.clear(record)
   storage.crot.drone[unit_number] = nil
   Capacity.add(record.force_name, record.surface_index, -1)
 

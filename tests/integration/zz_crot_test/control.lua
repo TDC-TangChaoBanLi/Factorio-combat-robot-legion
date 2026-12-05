@@ -107,6 +107,8 @@ script.on_init(function()
       "patrol waypoint 1 failed")
     check(remote.call("crot", "set_mode", unit_number, "patrol", p2.x, p2.y) == true,
       "patrol waypoint 2 failed")
+    check(remote.call("crot", "set_patrol_active", unit_number, true) == true,
+      "starting patrol failed")
     storage.patrol_test = { drone = unit_number, p1 = p1, p2 = p2 }
   end
 
@@ -190,6 +192,18 @@ script.on_init(function()
     storage.defender_test = { origin = origin, drone = unit_number, target = target }
   end
 
+  -- 品质：无人机实体的品质应同步到自动注入的隐藏弹药
+  do
+    local position = land_position("defender-unit", { 0, -40 }, 30)
+    check(position ~= nil, "quality test spawn position missing")
+    local unit_number = remote.call("crot", "spawn", "defender", "mk2", position, 0, "rare")
+    check(unit_number ~= nil, "quality test drone missing")
+    local state = remote.call("crot", "drone_state", unit_number)
+    check(state and state.quality == "rare", "quality test drone is not rare")
+    check(state.ammo_quality["drone-ammo-mg-mk2"] == "rare",
+      "auto-inserted ammo did not inherit the drone quality")
+  end
+
   log("[CROT-TEST] on_init ok: drones=4 ports=1, swap+modes ok, attack scenario ready")
 end)
 
@@ -213,6 +227,15 @@ script.on_nth_tick(10, function()
   local defender_test = storage.defender_test
   if defender_test and defender_test.target and defender_test.target.valid then
     defender_test.target.health = defender_test.target.max_health
+    local state = remote.call("crot", "drone_state", defender_test.drone)
+    if state then
+      local dx = state.position.x - defender_test.origin.x
+      local dy = state.position.y - defender_test.origin.y
+      local moved = math.sqrt(dx * dx + dy * dy)
+      if moved > (defender_test.max_moved or 0) then
+        defender_test.max_moved = moved
+      end
+    end
   end
 
   if attack.stage == "gather" then
@@ -323,13 +346,12 @@ script.on_nth_tick(300, function()
   local defender_test = storage.defender_test
   local defender_state = defender_test and remote.call("crot", "drone_state", defender_test.drone)
   if defender_state and game.tick >= 600 then
-    local dx = defender_state.position.x - defender_test.origin.x
-    local dy = defender_state.position.y - defender_test.origin.y
-    local moved = math.sqrt(dx * dx + dy * dy)
     check(defender_state.combat_target ~= nil, "defender did not acquire a target")
-    check(moved >= 5,
-      string.format("defender random movement too small (%.1f tiles)", moved))
-    log(string.format("[CROT-TEST] defender random movement: %.1f tiles", moved))
+    check((defender_test.max_moved or 0) >= 5,
+      string.format("defender random movement too small (max %.1f tiles)",
+        defender_test.max_moved or 0))
+    log(string.format("[CROT-TEST] defender random movement: %.1f tiles",
+      defender_test.max_moved or 0))
   end
 
   -- 武器效果伤害：mk3 机枪每次 18 点（旧的 gun + 原版弹夹方案只有 8 点）

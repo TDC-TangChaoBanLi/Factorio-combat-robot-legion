@@ -131,6 +131,7 @@ prototypes[#prototypes + 1] = {
   select = {
     border_color = { 0.35, 0.65, 1.0 },
     mode = { "any-entity" },
+    entity_filters = Models.all_entity_names(),
     cursor_box_type = "entity",
   },
   alt_select = {

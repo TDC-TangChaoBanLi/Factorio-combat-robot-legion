@@ -94,6 +94,8 @@ function M.run()
     mode = "attack",
     attack_gather = nil,
     attack_committed = false,
+    waypoints = {},
+    patrol_active = false,
     player_index = 0,       -- 港口/无人主编组：同势力即可操作
     force_name = "player",
   }

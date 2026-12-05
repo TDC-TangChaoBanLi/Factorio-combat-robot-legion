@@ -420,6 +420,12 @@ local function update_patrol(entity, record, player)
     return
   end
 
+  if not record.patrol_active then
+    -- 已设航点但未点"开始巡逻"：原地待命
+    stop(entity, record)
+    return
+  end
+
   if record.arrived_tick then
     -- 到达事件可能因为障碍/提前停靠而误报；距离不对就继续走
     local waypoint = record.waypoints[record.waypoint_index]
@@ -521,6 +527,7 @@ function M.on_spider_command_completed(event)
   end
 
   if record.mode ~= "patrol" then return end
+  if not record.patrol_active then return end
   if #record.waypoints == 0 then return end
 
   -- 只有真的到了当前航点才算到达；否则下一轮重新下发

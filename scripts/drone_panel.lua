@@ -23,6 +23,7 @@ local A = require("prototypes/config/apply")
 local Deploy = require("scripts/deploy")
 local AI = require("scripts/ai")
 local UI = require("scripts/ui")
+local PatrolView = require("scripts/patrol_view")
 
 local M = {}
 
@@ -119,6 +120,14 @@ function M.render(frame, player, record, entity)
     local source = record.attack_gather and { "crot.drone-gather-port" } or { "crot.drone-gather-global" }
     UI.label(frame, PREFIX .. "gather",
       { "crot.drone-gather", AI.attack_gather(record), source }, UI.COLOR.accent)
+  end
+
+  if #record.waypoints > 0 then
+    frame.add({
+      type = "button",
+      name = PREFIX .. "patrol",
+      caption = record.patrol_active and { "crot.drone-patrol-stop" } or { "crot.drone-patrol-start" },
+    })
   end
 
   UI.label(frame, PREFIX .. "ammo-note", { "crot.drone-readonly" }, UI.COLOR.muted)
@@ -235,6 +244,22 @@ function M.on_gui_click(event)
 
   if name == PREFIX .. "close" then
     close(player)
+    return true
+  end
+
+  if name == PREFIX .. "patrol" then
+    local record = storage.crot.drone[open_state.unit_number]
+    local entity = record and entity_of(open_state.unit_number, record)
+    if not (record and entity) then
+      close(player)
+      return true
+    end
+    record.patrol_active = not record.patrol_active
+    record.arrived_tick = nil
+    record.last_destination = nil
+    PatrolView.refresh(record, entity)
+    if not record.patrol_active then entity.autopilot_destination = nil end
+    rebuild(player)
     return true
   end
 

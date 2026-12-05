@@ -65,14 +65,19 @@ end
 -- ============================================================
 remote.add_interface("crot", {
   --- 生成一架无人机并登记（测试用；正常游玩请用胶囊）
-  spawn = function(model, mk, position, owner_index)
+  spawn = function(model, mk, position, owner_index, quality)
     local force = game.forces.player
     local player = owner_index and owner_index > 0 and game.get_player(owner_index) or nil
     if player then force = player.force end
 
     local surface = game.surfaces[1]
     local name = Models.entity_name(model, mk)
-    local entity = surface.create_entity({ name = name, position = position, force = force })
+    local entity = surface.create_entity({
+      name = name,
+      position = position,
+      force = force,
+      quality = quality,
+    })
     if not entity then return nil end
 
     local owner = {
@@ -127,6 +132,16 @@ remote.add_interface("crot", {
     return true
   end,
 
+  --- 测试/调试：开关单架无人机的巡逻自动运行
+  set_patrol_active = function(unit_number, active)
+    local record = storage.crot.drone[unit_number]
+    if not record then return false end
+    record.patrol_active = active and true or false
+    record.arrived_tick = nil
+    record.last_destination = nil
+    return true
+  end,
+
   --- 单架无人机的运行时状态（测试与调试用）
   drone_state = function(unit_number)
     local record = storage.crot.drone[unit_number]
@@ -141,12 +156,14 @@ remote.add_interface("crot", {
     local destination = record.last_destination
 
     local ammo = {}
+    local ammo_quality = {}
     local inventory = entity.get_inventory(defines.inventory.spider_ammo)
     if inventory then
       for i = 1, #inventory do
         local stack = inventory[i]
         if stack and stack.valid_for_read then
           ammo[stack.name] = (ammo[stack.name] or 0) + stack.count
+          ammo_quality[stack.name] = stack.quality and stack.quality.name or "normal"
         end
       end
     end
@@ -166,7 +183,9 @@ remote.add_interface("crot", {
       waypoint_count = #record.waypoints,
       arrived_tick = record.arrived_tick,
       operable = entity.operable,
+      quality = entity.quality and entity.quality.name or "normal",
       ammo = ammo,
+      ammo_quality = ammo_quality,
     }
   end,
 
