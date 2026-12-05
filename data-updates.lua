@@ -1,2 +1,8 @@
-table.insert(data.raw.technology["defender"].effects, {type = "unlock-recipe", recipe = "sentry-unit" })
-table.insert(data.raw.technology["defender"].effects, {type = "unlock-recipe", recipe = "destroyer-unit" })
+--[[
+  data-updates 阶段
+  目前不需要做任何事：
+    - 新增科技在 data.lua 已创建
+    - 需求中的"回滚 CRO 对原版科技树的私改"= 我们根本不施加那些私改，
+      因此无需反向修改（见 data-final-fixes.lua 顶部说明）
+  保留本文件是为了后续版本需要"在其它 mod 之后改原版原型"时有个明确落点。
+]]

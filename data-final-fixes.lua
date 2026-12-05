@@ -1,54 +1,173 @@
-if not settings.startup["enable-vanilla-combatrobots"].value then
+﻿--[[
+  data-final-fixes：所有 mod 的原型都已创建，这里做"最后一遍"修补。
 
-    -- disable vanilla capsules
-    data.raw.capsule["defender-capsule"].hidden = true
-    data.raw.capsule["defender-capsule"].hidden_in_factoriopedia = true
-    data.raw.capsule["distractor-capsule"].hidden = true
-    data.raw.capsule["distractor-capsule"].hidden_in_factoriopedia = true
-    data.raw.capsule["destroyer-capsule"].hidden = true
-    data.raw.capsule["destroyer-capsule"].hidden_in_factoriopedia = true
+  本文件做四件事：
+    1. 把"所有伤害类型"（含其它模组新增的）补进 9 个无人机的原生抗性
+    2. 按设置隐藏原版胶囊 / 原版战斗机器人 / 原版配方，并把原版科技的解锁效果换成我们的
+    3. 兼容补丁（UnminableBots）
+    4. 可选：打印最终数值表（startup crot-debug-print-balance）
 
-    -- disable recipes
-    data.raw.recipe["defender-capsule"].enabled = false
-    data.raw.recipe["defender-capsule"].hidden_in_factoriopedia = true
-    data.raw.recipe["distractor-capsule"].enabled = false
-    data.raw.recipe["distractor-capsule"].hidden_in_factoriopedia = true
-    data.raw.recipe["destroyer-capsule"].enabled = false
-    data.raw.recipe["destroyer-capsule"].hidden_in_factoriopedia = true
+  关于"回滚 CRO 的私改"：CRO 曾把 follower-robot-count-4 的前置改成 {defender}、
+  把 electric-weapons-damage-1 的前置改成 {defender}。本 mod 不施加这些修改，
+  所以原版科技树天然就是正确的前置，无需反向修复。
+]]
 
-    -- hide distractor and destroyer technology
-    data.raw.technology.distractor.enabled = false
-    -- data.raw.technology.distractor.hidden = true 
-    data.raw.technology.destroyer.enabled = false
-    -- data.raw.technology.destroyer.hidden = true
 
-    --hide vanilla combat robots from factoriopedia
-    data.raw["combat-robot"]["destroyer"].hidden_in_factoriopedia = true
-    data.raw["combat-robot"]["defender"].hidden_in_factoriopedia = true
-    data.raw["combat-robot"]["distractor"].hidden_in_factoriopedia = true
+local Models = require("prototypes/config/models")
+local A = require("prototypes/config/apply")
 
-    data.raw.technology["follower-robot-count-4"].prerequisites["destroyer"] = nil
-    data.raw.technology["follower-robot-count-4"].prerequisites = {"defender"}
-    data.raw.technology["defender"].effects[1] = { type = "unlock-recipe", recipe = "defender-unit"}
+-- ============================================================
+-- 1. 原生抗性：遍历所有伤害类型，生成完整数组
+-- ============================================================
+local damage_type_names = {}
+for name in pairs(data.raw["damage-type"]) do
+  damage_type_names[#damage_type_names + 1] = name
+end
+table.sort(damage_type_names)
 
-    if mods["space-age"] then
-        data.raw.technology["electric-weapons-damage-1"].prerequisites = { "defender"}
+for _, model in ipairs(Models.MODELS) do
+  for _, mk in ipairs(Models.MKS) do
+    local prototype = data.raw["spider-vehicle"][Models.entity_name(model, mk)]
+    if prototype then
+      prototype.resistances = A.resistance_array(mk, damage_type_names)
+    else
+      log("[crot] WARNING: missing entity prototype " .. Models.entity_name(model, mk))
     end
-
-else
-    table.insert(data.raw.technology["defender"].effects, {type = "unlock-recipe", recipe = "defender-unit"})
+  end
 end
 
-if mods["UnminableBots"] then 
-    data.raw["unit"]["sentry-unit"].minable = nil
-    data.raw["unit"]["destroyer-unit"].minable = nil
-    data.raw["spider-vehicle"]["defender-unit"].minable = nil
+-- ============================================================
+-- 2. 原版战斗机器人的去留
+-- ============================================================
+local keep_vanilla = A.flag("crot-enable-vanilla-combatrobots", false)
+
+local VANILLA_CAPSULES = { "defender-capsule", "distractor-capsule", "destroyer-capsule" }
+local VANILLA_ROBOTS = { "defender", "distractor", "destroyer" }
+
+-- 原版胶囊 -> 我们的成品配方
+local TECH_UNLOCK = {
+  defender   = "defender-unit",
+  distractor = "sentry-unit",
+  destroyer  = "destroyer-unit",
+}
+
+if not keep_vanilla then
+  for _, name in ipairs(VANILLA_CAPSULES) do
+    local capsule = data.raw["capsule"][name]
+    if capsule then
+      capsule.hidden = true
+      capsule.hidden_in_factoriopedia = true
+    end
+    local recipe = data.raw["recipe"][name]
+    if recipe then
+      recipe.enabled = false
+      recipe.hidden = true
+      recipe.hidden_in_factoriopedia = true
+    end
+  end
+
+  for _, name in ipairs(VANILLA_ROBOTS) do
+    local robot = data.raw["combat-robot"][name]
+    if robot then
+      robot.hidden = true
+      robot.hidden_in_factoriopedia = true
+    end
+  end
+
+  -- 把原版科技的"解锁原版胶囊"换成"解锁我们的无人机"
+  for tech_name, our_recipe in pairs(TECH_UNLOCK) do
+    local tech = data.raw["technology"][tech_name]
+    if tech then
+      local kept = {}
+      for _, effect in ipairs(tech.effects or {}) do
+        local is_vanilla_unlock = effect.type == "unlock-recipe"
+          and (effect.recipe == "defender-capsule"
+            or effect.recipe == "distractor-capsule"
+            or effect.recipe == "destroyer-capsule")
+        if not is_vanilla_unlock then kept[#kept + 1] = effect end
+      end
+      kept[#kept + 1] = { type = "unlock-recipe", recipe = our_recipe }
+      tech.effects = kept
+    end
+  end
 end
 
-if mods["IndustrialRevolution"] then
-    
-    table.insert(data.raw.technology["defender"].effects, { type = "unlock-recipe", recipe = "sentry-unit" })
-    table.insert(data.raw.technology["defender"].effects, { type = "unlock-recipe", recipe = "defender-unit" })
-    table.insert(data.raw.technology["defender"].effects, { type = "unlock-recipe", recipe = "destroyer-unit" })
+-- 指令器：随 defender 科技解锁（与"是否启用原版机器人"无关）
+-- 指令器原型在阶段 2 实现；在此之前配方不存在，跳过即可
+local commander_recipe = data.raw["recipe"][Models.COMMANDER]
+local defender_tech = data.raw["technology"]["defender"]
+if commander_recipe and defender_tech then
+  defender_tech.effects = defender_tech.effects or {}
+  local already = false
+  for _, effect in ipairs(defender_tech.effects) do
+    if effect.type == "unlock-recipe" and effect.recipe == Models.COMMANDER then already = true end
+  end
+  if not already then
+    defender_tech.effects[#defender_tech.effects + 1] = { type = "unlock-recipe", recipe = Models.COMMANDER }
+  end
+end
 
+-- 恢复启用 distractor / destroyer 科技（CRO 曾把它们 disabled）
+for _, name in ipairs({ "distractor", "destroyer" }) do
+  local tech = data.raw["technology"][name]
+  if tech then
+    tech.enabled = true
+    tech.visible_when_disabled = true
+  end
+end
+
+-- ============================================================
+-- 3. 兼容补丁
+-- ============================================================
+if mods["UnminableBots"] then
+  -- CRO 原补丁用 data.raw["unit"]["sentry-unit"]，但该原型实际是 spider-unit，
+  -- 会直接 nil 崩溃；这里改为按原型名逐个安全处理。
+  for _, name in ipairs(Models.all_entity_names()) do
+    local entity = data.raw["spider-vehicle"][name]
+    if entity then entity.minable = nil end
+  end
+end
+
+-- ============================================================
+-- 4. 调试输出
+-- ============================================================
+A.print_balance()
+
+if A.flag("crot-debug-print-balance", false) then
+  local missing = {}
+  local function check(proto_type, name)
+    if not (data.raw[proto_type] and data.raw[proto_type][name]) then
+      missing[#missing + 1] = proto_type .. ":" .. name
+    end
+  end
+
+  -- 9 个实体
+  for _, model in ipairs(Models.MODELS) do
+    for _, mk in ipairs(Models.MKS) do
+      check("spider-vehicle", Models.entity_name(model, mk))
+    end
+  end
+  check("spider-leg", Models.LEG)
+
+  -- 9 把枪 + 6 条光束
+  for _, weapon in ipairs(Models.WEAPONS) do
+    for _, mk in ipairs(Models.MKS) do
+      check("gun", Models.gun_name(weapon, mk))
+      if weapon ~= "mg" then check("beam", Models.beam_name(weapon, mk)) end
+    end
+  end
+
+  -- 3 张无人机配方 + 3 项新科技
+  for _, model in ipairs(Models.MODELS) do
+    check("recipe", model .. "-unit")
+  end
+  check("technology", Models.TECH.port)
+  check("technology", Models.TECH.upgrade2)
+  check("technology", Models.TECH.upgrade3)
+
+  if #missing == 0 then
+    log("[crot] prototype self-check: OK (9 drones, 9 guns, 6 beams, 3 recipes, 3 techs)")
+  else
+    log("[crot] prototype self-check: MISSING -> " .. table.concat(missing, ", "))
+  end
 end

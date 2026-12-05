@@ -1,197 +1,89 @@
-local sounds = require("__base__/prototypes/entity/sounds")
-local animations = require("animations")
-local smoke_animations = require("__base__/prototypes/entity/smoke-animations")
-local smoke_fast_animation = smoke_animations.trivial_smoke_fast
+--[[
+  物品层：
+    - 9 个隐藏 item-with-entity-data（让蓝图能记住具体机型 + mk）
+    - 2 个隐藏弹药物品（激光 / 电弧枪需要对应 ammo_category 的弹药占位）
+    - 一个物品子分组
+  胶囊本体在 prototypes/capsules.lua，配方在 prototypes/recipes.lua。
+]]
 
-local collision_layer = {
-    type = "collision-layer", 
-    name = "flying"
+local Models = require("config/models")
+
+local ICON = {
+  defender  = "__base__/graphics/icons/defender.png",
+  sentry    = "__base__/graphics/icons/distractor.png",
+  destroyer = "__base__/graphics/icons/destroyer.png",
 }
 
-local item_category = 
-{
-    type = "item-subgroup",
-    name = "combat-unit-category",
-    group = "combat",
-    order = "f[combatrobot]",
+local subgroup = {
+  type = "item-subgroup",
+  name = "crot-drone",
+  group = "combat",
+  order = "z[combatrobot]",
 }
 
-local beam_ammo = 
-{
-    type = "ammo",
-    name = "beam-ammo",
-    localised_name = "Beam Ammo",
-    icon = "__base__/graphics/icons/ammo-category/beam.png",  
-    icon_size = 64,
-    icon_mipmaps = 4,
-    hidden = true,
-    ammo_category = "beam",
-    ammo_type = 
-    {
-        action =
-        {
-            type = "direct",
-            action_delivery = 
-            {
-                type = "beam",
-                beam = "electric-beam",
-                max_length = 25,
-                duration = 20,
-                source_offset = {0.15, -0.5}
-            }
-        }
-    },
-    magazine_size = 1,
-    subgroup = "ammo",
-    order = "z[beam]-a[beam-ammo]",  
-    stack_size = 1
-}
+local prototypes = { subgroup }
 
-local unit_guns =  
-{
-    {   
-        type = "gun",
-        name = "defender-unit-gun",
-        localised_name = "Defender Unit Gun",
-        icon = "__base__/graphics/icons/submachine-gun.png",
-        icon_size = 64,
-        icon_mipmaps = 4,
-        subgroup = "gun",
-        hidden = true,
-        order = "h[combatrobot]-a[defender-unit-gun]",
-        stack_size = 1,
-        attack_parameters = 
-        {
-            type = "projectile",
-            cooldown = 20,
-            cooldown_deviation = 0.2,
-            projectile_center = {0,1},
-            projectile_creation_distance = 0.6,
-            range = 15,
-            sound = sounds.defender_gunshot,
-            ammo_category = "bullet",
-            ammo_consumption_modifier = 0,
-            ammo_type = 
-            {
-                ammo_consumption_modifier = 0,
-                consumption_modifier  = 0,
-                energy_consumption = "0kW",
-                action = 
-                {
-                    type = "direct",
-                    action_delivery = 
-                    {
-                        type = "instant",
-                        source_effects = 
-                        {
-                            type = "create-explosion",
-                            entity_name = "explosion-gunshot-small",
-                        },
-                        target_effects = 
-                        {
-                            {
-                                type = "create-entity",
-                                entity_name = "explosion-hit",
-                            },
-                            {
-                                type = "damage",
-                                damage = {amount = 8, type = "physical"}
-                            }
-                        }
-                    }
-                }
-            },
-        }
-    },
-    {   
-        type = "gun",
-        name = "destroyer-unit-gun",
-        localised_name = "Destroyer Unit Gun",
-        icon = "__base__/graphics/icons/ammo-category/beam.png",
-        icon_size = 64,
-        icon_mipmaps = 4,
-        subgroup = "gun",
-        hidden = true,
-        order = "h[combatrobot]-a[destroyer-unit-gun]",
-        stack_size = 1,
-        attack_parameters = 
-        {
-            type = "beam",
-            ammo_category = "beam",
-            cooldown = 20,
-            cooldown_deviation = 0.2,
-            range = 20,
-            range_mode = "center-to-bounding-box",
-            damage_modifier = 2,
-            projectile_center = {0,1},
-            projectile_creation_distance = 0.6,
-
-            sound = make_laser_sounds(),
-            ammo_consumption_modifier = 0,
-            ammo_type = 
-            {
-                category = "beam", 
-                action = 
-                {
-                    type = "direct",
-                    action_delivery = 
-                    {
-                        type = "beam",
-                        beam = "electric-beam",
-                        max_length = 25,
-                        duration = 20,
-                        source_offset = {0.15, -0.5}
-                    }
-                }
-            }
-        }
+-- 隐藏占位物品：9 个
+for _, model in ipairs(Models.MODELS) do
+  for _, mk in ipairs(Models.MKS) do
+    local entity_name = Models.entity_name(model, mk)
+    prototypes[#prototypes + 1] = {
+      type = "item-with-entity-data",
+      name = Models.hidden_item_name(model, mk),
+      icon = ICON[model],
+      icon_size = 64,
+      hidden = true,
+      subgroup = "crot-drone",
+      order = "a-" .. model .. "-" .. mk,
+      place_result = entity_name,
+      stack_size = 1,
     }
-}
-      
-local items = 
-{
-    {
-        type = "item-with-entity-data",
-        name = "defender-unit",
-        icon_size = 32,
-        icon = "__base__/graphics/icons/defender.png",
-        hidden = true,
-        order = "i[combatrobot]",
-        subgroup = "capsule",
-        place_result = "defender-unit",
-        stack_size = 25,
-    },
-    {
-        type = "item",
-        name = "sentry-unit",
-        icon_size = 32, 
-        icon = "__base__/graphics/icons/distractor.png",
-        hidden = true,
-        order = "j[combatrobot]",
-        subgroup = "capsule",
-        place_result = "sentry-unit",
-        stack_size = 25,
-    },
-    {
-        type = "item-with-entity-data",
-        name = "destroyer-unit",
-        icon = "__base__/graphics/icons/destroyer.png",
-        icon_size = 32,
-        hidden = true,
-        order = "h[combatrobot]",
-        subgroup = "capsule",
-        place_result = "destroyer-unit",
-        stack_size = 25,
-    },
+  end
+end
+
+-- 弹药占位：不消耗，只需要"在对应 ammo_category 插槽里存在"
+local AMMO_ICON = "__base__/graphics/icons/ammo-category/beam.png"
+
+local ammo = {
+  {
+    name = Models.ammo.laser,
+    ammo_category = "laser",
+    beam = Models.beam_name("laser", "mk1"),
+    order = "z[crot]-a[laser]",
+  },
+  {
+    name = Models.ammo.beam,
+    ammo_category = "beam",
+    beam = Models.beam_name("arc", "mk1"),
+    order = "z[crot]-b[beam]",
+  },
 }
 
+for _, spec in ipairs(ammo) do
+  prototypes[#prototypes + 1] = {
+    type = "ammo",
+    name = spec.name,
+    icon = AMMO_ICON,
+    icon_size = 64,
+    hidden = true,
+    subgroup = "ammo",
+    order = spec.order,
+    ammo_category = spec.ammo_category,
+    magazine_size = 1,
+    stack_size = 1,
+    ammo_type = {
+      category = spec.ammo_category,
+      action = {
+        type = "direct",
+        action_delivery = {
+          type = "beam",
+          beam = spec.beam,
+          max_length = 30,
+          duration = 20,
+        },
+      },
+    },
+  }
+end
 
-data:extend({
-    item_category,
-    beam_ammo,
-    collision_layer,
-})
-
--- data:extend(equipment, items)
-data:extend(items)
-data:extend(unit_guns)
+data:extend(prototypes)

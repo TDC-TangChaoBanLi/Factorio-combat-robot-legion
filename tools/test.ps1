@@ -25,6 +25,9 @@ robocopy $root $modDir /E /XD .git .harness docs tools /XF *.md /NFL /NDL /NJH /
 if ($LASTEXITCODE -ge 8) { throw "robocopy 失败: $LASTEXITCODE" }
 
 # 2) 只启用 base + 本 mod，绝不继承用户真实存档的 mod 列表
+# 删除旧的 mod-settings.dat：否则第一次运行时的默认值会被记住，覆盖后续改过的默认值
+Remove-Item (Join-Path $mods 'mod-settings.dat') -Force -ErrorAction SilentlyContinue
+
 @"
 {"mods":[{"name":"base","enabled":true},{"name":"$modName","enabled":true}]}
 "@ | Set-Content (Join-Path $mods 'mod-list.json') -Encoding ASCII
