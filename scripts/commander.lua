@@ -114,7 +114,7 @@ local function open_gui(player)
 
   -- 面板放屏幕下方、工具栏上方；并按 E/Esc 关闭
   local resolution = player.display_resolution
-  local scale = player.gui_scale or 1
+  local scale = player.display_scale or 1
   local x = math.max(8, resolution.width / scale / 2 - 170)
   local y = math.max(120, resolution.height / scale - 250)
   frame.location = { x = x, y = y }
