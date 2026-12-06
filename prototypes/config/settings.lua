@@ -83,15 +83,6 @@ S[#S + 1] = {
 -- 全局运行设置（游戏内可改，存档内生效，仅影响脚本行为）
 -- ============================================================
 S[#S + 1] = {
-  type = "double-setting",
-  name = "crot-follower-coefficient",
-  setting_type = "runtime-global",
-  default_value = 1.0,
-  minimum_value = 0.0,
-  maximum_value = 10.0,
-  order = "a1",
-}
-S[#S + 1] = {
   type = "int-setting",
   name = "crot-ai-update-interval",
   setting_type = "runtime-global",

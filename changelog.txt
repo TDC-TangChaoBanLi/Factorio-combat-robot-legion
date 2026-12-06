@@ -1,4 +1,19 @@
 ---------------------------------------------------------------------------------------------------
+Version: 0.3.0
+Date: 2026-12-06
+  Info:
+    - 数量池改由原版 follower-robot-count-1..5 科技提供，删除自定义 crot-capacity-* /
+      crot-capacity-inf 科技；不再用 maximum_following_robot_count 作为池容量。
+    - follow 模式数量受原版 maximum_following_robot_count 按玩家分别限制；
+      满额时新 follow 命令就地转防御，多人互不占用名额。
+    - 文档整理：数值统一到 docs/数值对照.md（含科技、虫子/虫巢/虫子炮塔、炮塔/车辆/DPS）；
+      删除待办与调研文档，新增开发文章；重新组织数值对照章节。
+  Changes:
+    - feat(capacity): vanilla follower techs drive drone pool; per-player follow cap
+    - docs: single numeric reference, vanilla enemy/turret stats, development article
+    - test: follow-cap integration coverage
+---------------------------------------------------------------------------------------------------
+
 Version: 0.2.2
 Date: 2026-12-06
   Info:

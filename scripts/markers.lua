@@ -30,7 +30,7 @@ local TARGET_WIDTH = 2
 -- ============================================================
 
 local function players_for(player_index)
-  if player_index and player_index > 0 then
+  if player_index and player_index > 0 and game.get_player(player_index) then
     return { player_index }
   end
   return nil

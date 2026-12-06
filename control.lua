@@ -55,8 +55,8 @@ remote.add_interface("crot", {
     local owner = {
       index = owner_index or 0,
       force = force,
-      valid = false,
-      character = nil,
+      valid = (owner_index or 0) > 0,
+      character = player and player.character or nil,
     }
     Deploy.register(entity, owner, model, mk)
     return entity.unit_number
@@ -711,7 +711,7 @@ commands.add_command("crot-dump-config", "打印 CRO-TDC 当前生效的设置�
   say("=== CRO-TDC active settings ===")
 
   local global_names = {
-    "crot-follower-coefficient", "crot-ai-update-interval", "crot-aggro-radius",
+    "crot-ai-update-interval", "crot-aggro-radius",
     "crot-dormant-timeout", "crot-regeneration-multiplier",
     "crot-attack-delay", "crot-attack-gather", "crot-attack-radius",
     "crot-port-deploy-interval", "crot-port-cap-limit-switch", "crot-global-deploy-budget",

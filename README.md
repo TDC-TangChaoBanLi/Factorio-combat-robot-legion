@@ -2,7 +2,7 @@
 
 Factorio 2.1 模组：把 **Combat Robots Overhaul**（MIT）重做为可修复、可编组、可升级的**多型号战斗无人机**。
 
-当前版本 **0.2.2** · 不依赖 Space Age / Quality。
+当前版本 **0.3.0** · 不依赖 Space Age / Quality。
 
 ## 特点
 
@@ -10,15 +10,15 @@ Factorio 2.1 模组：把 **Combat Robots Overhaul**（MIT）重做为可修复�
 - 原生抗性（不是脚本减伤）、按机型回血、mk 研究后全场自动换装（保留血量/模式/航点/sortie 状态）
 - **三种武器用原版 gun 机制**：机枪 / 激光 / 电弧由引擎自动索敌开火；
   配 9 个隐藏弹药（不消耗），伤害按 mk 写进弹药/光束
-- 四种可切换模式：跟随 / 防御 / 攻击 / 巡逻；另有指令器右键地面触发的**隐藏移动模式**
+- 四种可切换模式：跟随 / 防御 / 攻击 / 巡逻；另有指令器左键/右键地面触发的**隐藏移动模式**
 - 攻击模式：命令时**标记范围内敌方建筑**，集结后全队共享最近目标一起出击，逐栋清除后返回右键点待命
 - 防御模式：画出防御范围圆，范围内出现敌人时主动接近/盘旋，清空后回守卫点
 - 交战走位叠加在所有模式：攻击/移动途中边打边走位，跟随边跟边走位，巡逻在交战点附近走位
-- 跟随不再瞬移：超过 200 格或跨地表时**就地转防御**并提示机主
+- 跟随不再瞬移：超过 `balance.follow_break_distance` 或跨地表时**就地转防御**并提示机主；
+  follow 模式数量受原版 `maximum_following_robot_count` 按玩家限制
 - 机体启用**自碰撞**（启动设置可关），不再重叠；枪口高度修正到机体中心
 - 无人机港：2×2 **bpy 渲染**的工业风建筑（正交 45° 从南向北，不做任何拉伸）+ 舱门开合动画、
-  过滤库存（只接受三种胶囊）、部署 / 召回 / 存量计数 / 电路读库存；实现方式对比见
-  [港口实现调研](docs/港口实现调研.md)
+  过滤库存（只接受三种胶囊）、部署 / 召回 / 存量计数 / 电路读库存
 - 指令器是**快捷栏工具**：左键点选/框选无人机 → 选模式；未点模式时右键/左键地面 = 移动；
   防御就地生效；攻击/巡逻再左键或右键选点，巡逻可连续添加航点；原版/SP 遥控器不能再选中/驱动无人机
 - **点击无人机**打开只读面板（模式、血量、武器伤害/射程、内置弹药、攻击剩余/防御半径、集结数 + 单机模式按钮）；
@@ -31,11 +31,11 @@ Factorio 2.1 模组：把 **Combat Robots Overhaul**（MIT）重做为可修复�
 | 文档 | 内容 |
 |---|---|
 | [docs/README.md](docs/README.md) | 文档索引、快速开始 |
-| [docs/功能说明.md](docs/功能说明.md) | 玩法、数值、模式、港口、指令器、设置、UI |
-| [docs/数值对照.md](docs/数值对照.md) | 本模组默认数值 vs 原版无人机/汽车/坦克/蜘蛛机甲 |
+| [docs/功能说明.md](docs/功能说明.md) | 玩法、模式、港口、指令器、设置、UI |
+| [docs/数值对照.md](docs/数值对照.md) | **唯一数值表**：本模组/科技/虫子/炮塔/车辆/DPS |
 | [docs/程序架构.md](docs/程序架构.md) | 目录、模块、事件、storage、数据流、测试、性能 |
 | [docs/设计约束.md](docs/设计约束.md) | 必须遵守的规则与已确认设计（武器效果、图标、UI、编码…） |
-| [docs/待办与已知限制.md](docs/待办与已知限制.md) | 未实现、未接线设置、已知限制、待实测 |
+| [docs/开发文章.md](docs/开发文章.md) | 开发流程、关键实现、bpy 美术生成、测试 |
 
 ## 安装
 
@@ -49,6 +49,7 @@ UnminableBots 有兼容补丁。旧 CRO 存档不支持迁移。
 Set-Location 'D:\Projects\FactorioMods\combat-robot-overhaul-tdc'
 Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass -Force
 
+$env:FACTORIO_EXE = 'D:\Factorio_2.1.25\bin\x64\factorio.exe'  # 推荐独立版；也可不设走 Steam
 powershell -ExecutionPolicy Bypass -File tools\test-all.ps1   # 五层全绿才算完成
 ```
 
@@ -59,6 +60,8 @@ powershell -ExecutionPolicy Bypass -File tools\test-all.ps1   # 五层全绿才�
 | 单测 | `tools\unittest.ps1` | 数值 + AI 数学 73 条 + 弹药 15 条 + UI 渲染契约 32 条 |
 | 冒烟 | `tools\test.ps1` | data 阶段 + `on_init` |
 | 集成 | `tools\test-integration.ps1` | 攻击标记/集结/返回、防御、移动、弹药、港口过滤 |
+| 指令器/运动 | `tools\test-command.ps1` | 图形客户端：面板按钮/选点、各模式、交战盘旋/返回 |
+| 视觉（可选） | `tools\test-visual.ps1` | 面板构建 + 截图 |
 | 性能（可选） | `tools\test-perf.ps1` | 1000 架 AI 开/关 benchmark 差值 |
 
 美术分两条管线（首次自动建 venv 并安装依赖）：

@@ -45,6 +45,17 @@ local function owner_color(player_index, force)
   return Models.FALLBACK_COLOR
 end
 
+--- 新生无人机应用默认模式；follow 名额满时就地转防御。
+local function apply_spawn_mode(record, entity, user)
+  if not (record and user and user.valid) then return end
+  local setting = user.mod_settings["crot-default-drone-mode"]
+  local mode = setting and setting.value or record.mode
+  if mode == "follow" and not Capacity.can_follow(user, record.unit_number) then
+    mode = "defend"
+  end
+  record.mode = mode
+end
+
 --- 投掷物落地时由 on_trigger_created_entity 调用：
 --- 归属判定 -> 数量池检查 -> 注册 -> 返回目标 mk（由 control.lua 决定是否换装）
 function M.on_trigger_created(event)
@@ -79,8 +90,7 @@ function M.on_trigger_created(event)
 
   local record = storage.crot.drone[entity.unit_number]
   if record and user and user.valid then
-    local mode_setting = user.mod_settings["crot-default-drone-mode"]
-    if mode_setting and mode_setting.value then record.mode = mode_setting.value end
+    apply_spawn_mode(record, entity, user)
     M.rearm_attack(record)
     M.apply_mode(record, entity, user)
   end
@@ -110,8 +120,7 @@ function M.on_built(event)
 
   local record = storage.crot.drone[entity.unit_number]
   if record and user and user.valid then
-    local mode_setting = user.mod_settings["crot-default-drone-mode"]
-    if mode_setting and mode_setting.value then record.mode = mode_setting.value end
+    apply_spawn_mode(record, entity, user)
     M.rearm_attack(record)
     M.apply_mode(record, entity, user)
   end
@@ -209,7 +218,15 @@ function M.register(entity, player, model, mk)
     follow_offset_warned = nil,
   }
 
+  local record = storage.crot.drone[unit_number]
   Capacity.add(player.force.name, surface.index, 1)
+
+  -- 脚本直接 spawn（remote / 港口以外）也走这里；先按玩家 follow 名额决定默认模式。
+  if player.valid and player.index and player.index > 0
+    and not Capacity.can_follow(player, unit_number) then
+    record.mode = "defend"
+  end
+
   script.register_on_object_destroyed(entity)
 
   -- 无人机可以点击打开 GUI：on_gui_opened 里会立刻把原版蜘蛛 GUI 关掉
@@ -261,6 +278,15 @@ function M.prepare_mode(record, entity)
   reset_threat(record)
 end
 
+--- 就地转防御（跟随名额满时的兜底）。
+local function defend_here(record, entity, player)
+  record.mode = "defend"
+  record.anchor = { x = entity.position.x, y = entity.position.y }
+  Markers.assign_zone(record, record.anchor, Targeting.aggro_radius(), "defend")
+  M.apply_mode(record, entity, player)
+  PatrolView.refresh(record, entity)
+end
+
 --- 在某个坐标给单架无人机下达模式指令（指令器 / 无人机面板 / 港口 / remote 共用）。
 --- shared_sortie：同一批攻击命令共享一个 sortie，避免每架都扫描一次。
 function M.set_mode_at(record, entity, position, mode, player, shared_sortie)
@@ -270,6 +296,13 @@ function M.set_mode_at(record, entity, position, mode, player, shared_sortie)
   M.prepare_mode(record, entity)
 
   if mode == "follow" then
+    -- 原版 maximum_following_robot_count 按玩家限制 follow 模式数量。
+    if player and player.valid and record.player_index ~= 0
+      and record.mode ~= "follow"
+      and not Capacity.can_follow(player, record.unit_number) then
+      defend_here(record, entity, player)
+      return false
+    end
     record.mode = "follow"
     record.anchor = { x = entity.position.x, y = entity.position.y }
     M.apply_mode(record, entity, player)

@@ -16,6 +16,7 @@
 
 local Models = require("prototypes/config/models")
 local Deploy = require("scripts/deploy")
+local Capacity = require("scripts/capacity")
 local AI = require("scripts/ai")
 local UI = require("scripts/ui")
 local PatrolView = require("scripts/patrol_view")
@@ -422,6 +423,9 @@ function M.on_gui_click(event)
   if mode == "follow" then
     local touched = apply_mode(player, state, "follow", state.position)
     player.print({ "crot.commander-applied", touched, { "crot.mode-follow" } })
+    if touched < #state.units then
+      player.print({ "crot.commander-follow-limit", Capacity.follow_limit(player.force) })
+    end
     clear(player.index)
     close_gui(player)
     return true

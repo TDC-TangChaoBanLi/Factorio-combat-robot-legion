@@ -1,26 +1,19 @@
 --[[
   数量池：按"势力 + 地表"统计已部署无人机，并计算上限。
 
-  上限公式（docs 第 8 章）：
-      池上限 = (crot-capacity-1..6 的科技值之和 + 无限科技等级 × 每级步长) × crot-capacity-multiplier
-               + crot-follower-coefficient × force.maximum_following_robot_count
+  上限公式（docs/数值对照.md）：
+      池上限 = floor(
+          (base + Σ follower-robot-count-1..4 的加成
+                + follower-robot-count-5 等级 × 每级加成)
+          × crot-capacity-multiplier )
 
-  为什么不用 maximum_following_robot_count 直接封顶：
-  那是给"临时护航机器人"用的，本 mod 的无人机是永久单位，需要独立池；
-  但仍保留该值作为系数项，这样任何修改跟随数的模组都会自动放大本 mod 上限。
+  原版 follower-robot-count 科技既是"跟随数量"来源，也是本 mod 的数量池来源；
+  不再创建 crot-capacity-* 科技，也不再拿 maximum_following_robot_count 当池容量。
 ]]
 
-local Models = require("prototypes/config/models")
 local B = require("prototypes/config/balance")
-local Runtime = require("scripts/config")
 
 local M = {}
-
-local function global_number(name, default)
-  local setting = settings.global[name]
-  if setting and type(setting.value) == "number" then return setting.value end
-  return default
-end
 
 local function startup_number(name, default)
   local setting = settings.startup[name]
@@ -30,18 +23,18 @@ end
 
 --- 科技提供的"基础容量"（未乘倍率）
 function M.tech_value(force)
-  local total = 0
+  local total = B.capacity.base or 0
 
-  for i = 1, #B.capacity do
-    local tech = force.technologies["crot-capacity-" .. i]
+  for level = 1, 4 do
+    local tech = force.technologies["follower-robot-count-" .. level]
     if tech and tech.researched then
-      total = total + B.capacity[i]
+      total = total + (B.capacity.follower[level] or 0)
     end
   end
 
-  local infinite = force.technologies["crot-capacity-inf"]
-  if infinite and infinite.researched then
-    total = total + infinite.level * B.capacity_infinite_step
+  local infinite = force.technologies["follower-robot-count-5"]
+  if infinite then
+    total = total + (infinite.level or 0) * B.capacity.follower_infinite_step
   end
 
   return total
@@ -50,11 +43,7 @@ end
 --- 当前势力的池上限
 function M.limit(force)
   local multiplier = startup_number("crot-capacity-multiplier", 1.0)
-  local coefficient = global_number("crot-follower-coefficient", Runtime.follower_coefficient)
-  local followers = force.maximum_following_robot_count or 0
-
-  local value = M.tech_value(force) * multiplier + coefficient * followers
-  return math.max(0, math.floor(value))
+  return math.max(0, math.floor(M.tech_value(force) * multiplier))
 end
 
 --- 已部署数量（按势力 + 地表）
@@ -76,6 +65,34 @@ end
 --- 是否还能再部署一架
 function M.has_room(force, surface)
   return M.count(force.name, surface.index) < M.limit(force)
+end
+
+-- ============================================================
+-- 跟随模式限制（原版 maximum_following_robot_count，按玩家分别计数）
+-- ============================================================
+
+--- 原版跟随上限；科技/模组修改 force 属性后自动生效。
+function M.follow_limit(force)
+  return math.max(0, force.maximum_following_robot_count or 0)
+end
+
+--- 某玩家当前 follow 模式的无人机数量；exclude 用于"正在切换的这架"。
+function M.follow_count(player_index, exclude_unit_number)
+  local count = 0
+  for unit_number, record in pairs(storage.crot.drone) do
+    if record.player_index == player_index
+      and record.mode == "follow"
+      and unit_number ~= exclude_unit_number then
+      count = count + 1
+    end
+  end
+  return count
+end
+
+--- 该玩家是否还能让一架无人机进入 follow；exclude 是即将切换的那架。
+function M.can_follow(player, exclude_unit_number)
+  if not (player and player.valid) then return false end
+  return M.follow_count(player.index, exclude_unit_number) < M.follow_limit(player.force)
 end
 
 return M

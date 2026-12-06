@@ -73,10 +73,15 @@ B.difficulty = {
 }
 
 --[[ ===== 数量池 =====
-     crot-capacity-1..6 的基础值，最终值 = floor(本表 × crot-capacity-multiplier)
-     1000 架目标在 capacity-5 达成 ]]
-B.capacity = { 20, 75, 200, 500, 1000, 2000 }
-B.capacity_infinite_step = 1000
+     不再单独开 crot-capacity-* 科技：直接读取原版 follower-robot-count 科技。
+     最终值 = floor((base + 已研究档位加成 + 无限档等级 × 每级加成) × crot-capacity-multiplier)
+     原版 1..4 档各给一次加成；第 5 档（无限）每级给 follower_infinite_step。
+     1000 架目标在 follower-robot-count-4 达成，2000 架在无限 1 级达成。 ]]
+B.capacity = {
+  base = 20,
+  follower = { 55, 125, 300, 500 }, -- follower-robot-count-1..4 的额外数量
+  follower_infinite_step = 1000,    -- follower-robot-count-5 每级
+}
 
 --[[ ===== AI / 行为阈值 =====
      这里的只是"默认值"；对玩家可调的项，脚本优先读 runtime setting ]]

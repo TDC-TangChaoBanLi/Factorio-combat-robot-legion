@@ -51,7 +51,6 @@ local hp_mult = A.number("crot-hp-multiplier", 1.0)
 local dmg_mult = A.number("crot-damage-multiplier", 1.0)
 local res_offset = A.number("crot-resistance-offset", 0)
 local res_cap = A.number("crot-resistance-cap", 95)
-local capacity_mult = A.number("crot-capacity-multiplier", 1.0)
 
 A.tier_index = tier_index
 A.tier = tier
@@ -89,14 +88,7 @@ function A.recipe_amount(base_amount)
   return math.max(1, math.ceil(base_amount))
 end
 
--- 数量池第 i 档
-function A.capacity(i)
-  return math.max(1, math.floor(B.capacity[i] * capacity_mult))
-end
-
-function A.capacity_infinite_step()
-  return math.max(1, math.floor(B.capacity_infinite_step * capacity_mult))
-end
+-- 数量池由 scripts/capacity.lua 在运行时读取原版 follower 科技；data 阶段不生成数值。
 
 -- ---------- 调试：把所有合成结果打到日志 ----------
 

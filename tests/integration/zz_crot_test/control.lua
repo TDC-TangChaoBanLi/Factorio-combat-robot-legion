@@ -73,6 +73,24 @@ end
 script.on_init(function()
   surface = game.surfaces[1]
   local force = game.forces.player
+
+  -- 跟随上限：默认 follow 的新机超过 maximum_following_robot_count 时就地防御。
+  force.maximum_following_robot_count = 2
+  local cap_units = {}
+  for i = 1, 3 do
+    local pos = land_position("defender-unit", { x = 1500 + i, y = 1500 })
+    local unit = remote.call("crot", "spawn", "defender", "mk1", pos, 1)
+    check(unit ~= nil, "follow-cap spawn failed")
+    cap_units[#cap_units + 1] = unit
+  end
+  local follow_count, defend_count = 0, 0
+  for _, unit in ipairs(cap_units) do
+    local state = ammo_state(unit)
+    if state.mode == "follow" then follow_count = follow_count + 1 end
+    if state.mode == "defend" then defend_count = defend_count + 1 end
+  end
+  check(follow_count == 2 and defend_count == 1,
+    "follow cap failed: follow=" .. follow_count .. " defend=" .. defend_count)
   force.maximum_following_robot_count = 2000
 
   -- ============================================================

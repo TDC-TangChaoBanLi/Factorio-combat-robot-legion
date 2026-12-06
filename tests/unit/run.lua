@@ -78,7 +78,6 @@ with_settings({}, function()
   T:eq(A.resistance_percent("electric", "mk3"), 70, "resist electric mk3")
 
   T:eq(A.recipe_amount(3), 3, "recipe amount default")
-  T:eq(A.capacity(5), 1000, "capacity tier 5")
 
   total_failed = total_failed + T:report()
 end)
@@ -136,16 +135,36 @@ end)
 -- 4. 配方加价（向上取整，最小 1）
 -- ============================================================
 -- ============================================================
--- 5. 数量池倍率
+-- 5. 数量池映射（原版 follower 科技）
 -- ============================================================
-with_settings({ ["crot-capacity-multiplier"] = 2.5 }, function()
-  local A = require("apply")
-  local T = Spec.new("balance/capacity-multiplier")
-  T:eq(A.capacity(1), 50, "20 × 2.5")
-  T:eq(A.capacity(5), 2500, "1000 × 2.5")
-  T:eq(A.capacity_infinite_step(), 2500, "1000 × 2.5")
-  total_failed = total_failed + T:report()
-end)
+local B = require("balance")
+local T = Spec.new("balance/capacity")
+T:eq(B.capacity.base, 20, "capacity base")
+T:eq(B.capacity.follower[1], 55, "follower tech 1 bonus")
+T:eq(B.capacity.follower[4], 500, "follower tech 4 bonus")
+T:eq(B.capacity.follower_infinite_step, 1000, "follower infinite step")
+
+local Capacity = require("capacity")
+local force = { technologies = {
+  ["follower-robot-count-1"] = { researched = true },
+  ["follower-robot-count-4"] = { researched = true },
+  ["follower-robot-count-5"] = { level = 2 },
+} }
+T:eq(Capacity.tech_value(force), 2575, "20 + 55 + 500 + 2×1000")
+
+local old_storage = storage
+storage = { crot = { drone = {
+  [1] = { player_index = 1, mode = "follow" },
+  [2] = { player_index = 1, mode = "follow" },
+  [3] = { player_index = 1, mode = "defend" },
+  [4] = { player_index = 2, mode = "follow" },
+} } }
+T:eq(Capacity.follow_count(1), 2, "follow count per player")
+T:eq(Capacity.follow_count(1, 1), 1, "follow count excludes switching unit")
+T:eq(Capacity.follow_count(2), 1, "follow count other player")
+storage = old_storage
+
+total_failed = total_failed + T:report()
 
 -- ============================================================
 -- 6. AI 纯数学 + 弹药命名
