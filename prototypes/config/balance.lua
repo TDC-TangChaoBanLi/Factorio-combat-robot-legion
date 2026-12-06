@@ -1,5 +1,5 @@
 --[[
-  作用：本 mod 的全部数值（生命 / 抗性 / 武器 / 回血 / 数量池 / 难度 / AI 阈值）
+  作用：本 mod 的全部数值（生命 / 抗性 / 武器 / 回血 / 最大部署数量 / 难度 / AI 阈值）
   生效阶段：data（修改后必须重启游戏）
   关联设置：crot-difficulty-tier / crot-hp-multiplier / crot-damage-multiplier /
             crot-resistance-offset / crot-resistance-cap / crot-capacity-multiplier
@@ -72,14 +72,14 @@ B.difficulty = {
   [3] = { hp = 2.5, dmg = 3.5 },
 }
 
---[[ ===== 数量池 =====
-     不再单独开 crot-capacity-* 科技：直接读取原版 follower-robot-count 科技。
+--[[ ===== 最大无人机部署数量 =====
+     这是独立于 follow 名额的"可部署上限"。
      最终值 = floor((base + 已研究档位加成 + 无限档等级 × 每级加成) × crot-capacity-multiplier)
-     原版 1..4 档各给一次加成；第 5 档（无限）每级给 follower_infinite_step。
+     原版 follower-robot-count-1..4 各给一次加成；第 5 档（无限）每级给 follower_infinite_step。
      1000 架目标在 follower-robot-count-4 达成，2000 架在无限 1 级达成。 ]]
-B.capacity = {
+B.deploy = {
   base = 20,
-  follower = { 55, 125, 300, 500 }, -- follower-robot-count-1..4 的额外数量
+  follower = { 55, 125, 300, 500 }, -- follower-robot-count-1..4 的额外部署数
   follower_infinite_step = 1000,    -- follower-robot-count-5 每级
 }
 

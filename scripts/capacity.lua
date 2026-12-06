@@ -1,13 +1,13 @@
 --[[
-  数量池：按"势力 + 地表"统计已部署无人机，并计算上限。
+  最大无人机部署数量 + follow 名额。
 
-  上限公式（docs/数值对照.md）：
-      池上限 = floor(
+  部署上限（独立于 follow 名额）按"势力 + 地表"计数：
+      部署上限 = floor(
           (base + Σ follower-robot-count-1..4 的加成
                 + follower-robot-count-5 等级 × 每级加成)
           × crot-capacity-multiplier )
 
-  原版 follower-robot-count 科技既是"跟随数量"来源，也是本 mod 的数量池来源；
+  原版 follower-robot-count 科技既是"跟随数量"来源，也是本 mod 的最大部署数量来源；
   不再创建 crot-capacity-* 科技，也不再拿 maximum_following_robot_count 当池容量。
 ]]
 
@@ -23,28 +23,31 @@ end
 
 --- 科技提供的"基础容量"（未乘倍率）
 function M.tech_value(force)
-  local total = B.capacity.base or 0
+  local total = B.deploy.base or 0
 
   for level = 1, 4 do
     local tech = force.technologies["follower-robot-count-" .. level]
     if tech and tech.researched then
-      total = total + (B.capacity.follower[level] or 0)
+      total = total + (B.deploy.follower[level] or 0)
     end
   end
 
   local infinite = force.technologies["follower-robot-count-5"]
   if infinite then
-    total = total + (infinite.level or 0) * B.capacity.follower_infinite_step
+    total = total + (infinite.level or 0) * B.deploy.follower_infinite_step
   end
 
   return total
 end
 
---- 当前势力的池上限
-function M.limit(force)
+--- 当前势力的最大无人机部署数量（与 follow 名额独立）
+function M.deploy_limit(force)
   local multiplier = startup_number("crot-capacity-multiplier", 1.0)
   return math.max(0, math.floor(M.tech_value(force) * multiplier))
 end
+
+-- 兼容旧调用；新代码用 deploy_limit。
+M.limit = M.deploy_limit
 
 --- 已部署数量（按势力 + 地表）
 function M.count(force_name, surface_index)
@@ -64,7 +67,7 @@ end
 
 --- 是否还能再部署一架
 function M.has_room(force, surface)
-  return M.count(force.name, surface.index) < M.limit(force)
+  return M.count(force.name, surface.index) < M.deploy_limit(force)
 end
 
 -- ============================================================

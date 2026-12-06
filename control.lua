@@ -2,7 +2,7 @@
   control.lua —— 事件接线。
 
   模块分工：
-    scripts/capacity.lua    数量池
+    scripts/capacity.lua    最大部署数量 + follow 名额
     scripts/deploy.lua      胶囊投掷 -> 生成 / 注册 / 弹药 / 清理
     scripts/ai.lua          组级 AI 与四种模式
     scripts/commander.lua   指令器 GUI 与批量改模式
@@ -382,7 +382,7 @@ remote.add_interface("crot", {
       drones = drones,
       ports = #storage.crot.port_list,
       deployed = Capacity.count(force.name, game.surfaces[1].index),
-      limit = Capacity.limit(force),
+      limit = Capacity.deploy_limit(force),
     }
   end,
 })
@@ -738,7 +738,7 @@ commands.add_command("crot-dump-config", "打印 CRO-TDC 当前生效的设置�
       drones,
       #storage.crot.port_list,
       Capacity.count(player.force.name, player.physical_surface_index),
-      Capacity.limit(player.force)
+      Capacity.deploy_limit(player.force)
     ))
   end
 

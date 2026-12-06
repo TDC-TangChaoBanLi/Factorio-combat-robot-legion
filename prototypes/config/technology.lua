@@ -55,7 +55,7 @@ T["crot-drone-upgrade-3"] = {
   prerequisites = { "crot-drone-upgrade-2", "production-science-pack" },
 }
 
--- 数量池不再单开科技：直接读取原版 follower-robot-count-1..5 的
--- researched / level。数量映射在 balance.lua 的 B.capacity。
+-- 最大部署数量不再单开科技：直接读取原版 follower-robot-count-1..5 的
+-- researched / level。数量映射在 balance.lua 的 B.deploy。
 
 return T

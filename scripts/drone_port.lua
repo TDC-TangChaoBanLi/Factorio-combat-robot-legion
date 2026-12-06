@@ -249,7 +249,7 @@ end
 local function per_port_cap(port)
   if not global_flag("crot-port-cap-limit-switch", false) then return math.huge end
   local ports = math.max(1, #storage.crot.port_list)
-  return math.max(1, math.ceil(Capacity.limit(port.entity.force) / ports))
+  return math.max(1, math.ceil(Capacity.deploy_limit(port.entity.force) / ports))
 end
 
 local function count_deployed(port)
@@ -591,7 +591,7 @@ local function port_limit(port)
 
   local cap = per_port_cap(port)
   if cap ~= math.huge then return cap end
-  return Capacity.limit(entity.force)
+  return Capacity.deploy_limit(entity.force)
 end
 
 local function clamp(value, low, high)

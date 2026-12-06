@@ -1,5 +1,5 @@
 --[[
-  部署：胶囊投掷 / 建造 -> 按"已研究最高 mk"生成实体 -> 注册进数量池 / 编组。
+  部署：胶囊投掷 / 建造 -> 按"已研究最高 mk"生成实体 -> 注册进最大部署数量 / 编组。
 
   两条入口：
     1. 投掷胶囊：projectile 的 target_effects 里 create-entity + trigger_created_entity
@@ -57,7 +57,7 @@ local function apply_spawn_mode(record, entity, user)
 end
 
 --- 投掷物落地时由 on_trigger_created_entity 调用：
---- 归属判定 -> 数量池检查 -> 注册 -> 返回目标 mk（由 control.lua 决定是否换装）
+--- 归属判定 -> 最大部署数量检查 -> 注册 -> 返回目标 mk（由 control.lua 决定是否换装）
 function M.on_trigger_created(event)
   local entity = event.entity
   if not (entity and entity.valid) then return nil end
@@ -144,7 +144,7 @@ local function group_key(player_index, surface_index)
   return player_index .. "|" .. surface_index
 end
 
---- 把一架无人机登记进 storage（编组 / 数量池 / 反查表）
+--- 把一架无人机登记进 storage（编组 / 最大部署数量 / 反查表）
 function M.register(entity, player, model, mk)
   if not entity or not entity.valid then return nil end
 
@@ -391,7 +391,7 @@ function M.tick()
   end
 end
 
---- 换装机专用：不改变数量池计数，只重建记录并接续旧的模式 / 锚点 / 航点。
+--- 换装机专用：不改变已部署数量，只重建记录并接续旧的模式 / 锚点 / 航点。
 --- 调用前 swap 已把 group.member 的旧 key 换成新实体。
 function M.register_no_side_effects(entity, old_record, mk)
   local unit_number = entity.unit_number

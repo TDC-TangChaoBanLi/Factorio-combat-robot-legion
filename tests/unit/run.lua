@@ -135,14 +135,14 @@ end)
 -- 4. 配方加价（向上取整，最小 1）
 -- ============================================================
 -- ============================================================
--- 5. 数量池映射（原版 follower 科技）
+-- 5. 最大部署数量映射（原版 follower 科技）
 -- ============================================================
 local B = require("balance")
 local T = Spec.new("balance/capacity")
-T:eq(B.capacity.base, 20, "capacity base")
-T:eq(B.capacity.follower[1], 55, "follower tech 1 bonus")
-T:eq(B.capacity.follower[4], 500, "follower tech 4 bonus")
-T:eq(B.capacity.follower_infinite_step, 1000, "follower infinite step")
+T:eq(B.deploy.base, 20, "deploy limit base")
+T:eq(B.deploy.follower[1], 55, "follower tech 1 bonus")
+T:eq(B.deploy.follower[4], 500, "follower tech 4 bonus")
+T:eq(B.deploy.follower_infinite_step, 1000, "follower infinite step")
 
 local Capacity = require("capacity")
 local force = { technologies = {

@@ -88,7 +88,7 @@ function A.recipe_amount(base_amount)
   return math.max(1, math.ceil(base_amount))
 end
 
--- 数量池由 scripts/capacity.lua 在运行时读取原版 follower 科技；data 阶段不生成数值。
+-- 最大部署数量由 scripts/capacity.lua 在运行时读取原版 follower 科技；data 阶段不生成数值。
 
 -- ---------- 调试：把所有合成结果打到日志 ----------
 

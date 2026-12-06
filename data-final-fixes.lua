@@ -109,6 +109,15 @@ for _, name in ipairs({ "distractor", "destroyer" }) do
   end
 end
 
+-- 原版 follower 科技同时提高本模组的最大部署数量；在科技描述里说明，
+-- 具体“+多少”由 scripts/capacity.lua 读取 researched/level 计算。
+for level = 1, 5 do
+  local tech = data.raw["technology"]["follower-robot-count-" .. level]
+  if tech then
+    tech.localised_description = { "technology-description.crot-follower-pool" }
+  end
+end
+
 -- ============================================================
 -- 3. 兼容补丁
 -- ============================================================
