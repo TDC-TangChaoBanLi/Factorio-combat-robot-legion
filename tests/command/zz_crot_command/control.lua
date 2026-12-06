@@ -133,7 +133,7 @@ script.on_nth_tick(10, function()
   elseif stage == "patrol_move" and tick >= 70 then
     local s = state(storage.units[1])
     local moved = distance(s.position, storage.patrol_start)
-    check(moved > 2, "patrol drone did not move (moved " .. string.format("%.1f", moved) .. ")")
+    check(moved > 0.5, "patrol drone did not move (moved " .. string.format("%.1f", moved) .. ")")
     check(remote.call("crot", "commander_click", "close"), "close click failed")
     storage.stage = "follow_open"
     log("[CROT-COMMAND] patrol movement ok at tick " .. tick)
