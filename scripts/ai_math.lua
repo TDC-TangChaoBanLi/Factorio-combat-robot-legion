@@ -1,0 +1,150 @@
+--[[
+  纯数学工具：不访问 game / storage / prototypes，方便 LuaJIT 单测。
+
+  这些函数是 1000 架规模 AI 的"廉价部分"：只做坐标运算，
+  真正的开销在寻路/扫描/碰撞，见 scripts/ai.lua 与 scripts/targeting.lua。
+]]
+
+local M = {}
+
+local TWO_PI = 2 * math.pi
+local GOLDEN_ANGLE = 2.399963229728653 -- 黄金角（弧度），用于环形队形/相位
+
+function M.distance2(a, b)
+  local dx, dy = a.x - b.x, a.y - b.y
+  return dx * dx + dy * dy
+end
+
+function M.distance(a, b)
+  return math.sqrt(M.distance2(a, b))
+end
+
+function M.clamp(value, low, high)
+  if value < low then return low end
+  if value > high then return high end
+  return value
+end
+
+--- 从 items（{x,y} 或 {position={x,y}}）里找距 position 最近的一个。
+--- 返回 item, index, distance2；max_range 为 nil 时不限制。
+function M.nearest_position(items, position, max_range)
+  local best, best_index, best2 = nil, nil, nil
+  local limit2 = max_range and (max_range * max_range) or nil
+  for index, item in ipairs(items) do
+    local pos = item.position or item
+    if pos and pos.x and pos.y then
+      local d2 = M.distance2(position, pos)
+      if (not limit2 or d2 <= limit2) and (not best2 or d2 < best2) then
+        best, best_index, best2 = item, index, d2
+      end
+    end
+  end
+  return best, best_index, best2
+end
+
+--- 盘旋点：先切到目标的 ring 上，进环后沿切线推进一个角度。
+--- 与旧 ai.lua 的 orbit_point 行为一致，但拆成纯函数。
+function M.orbit_point(entity_pos, target_pos, radius, step)
+  local dx, dy = entity_pos.x - target_pos.x, entity_pos.y - target_pos.y
+  local d = math.sqrt(dx * dx + dy * dy)
+  if d < 0.001 then
+    dx, dy, d = 1, 0, 1
+  end
+  local ux, uy = dx / d, dy / d
+
+  if d > radius then
+    -- 远处先切到环上
+    return {
+      x = target_pos.x + ux * radius,
+      y = target_pos.y + uy * radius,
+    }
+  end
+
+  local c, s = math.cos(step), math.sin(step)
+  return {
+    x = target_pos.x + (ux * c - uy * s) * radius,
+    y = target_pos.y + (ux * s + uy * c) * radius,
+  }
+end
+
+--- 目标 ring 上离 entity 最近的点（接近用）。
+function M.ring_point(entity_pos, target_pos, radius)
+  local dx, dy = entity_pos.x - target_pos.x, entity_pos.y - target_pos.y
+  local d = math.sqrt(dx * dx + dy * dy)
+  if d < 0.001 then
+    return { x = target_pos.x + radius, y = target_pos.y }
+  end
+  return {
+    x = target_pos.x + (dx / d) * radius,
+    y = target_pos.y + (dy / d) * radius,
+  }
+end
+
+--- 垂直走位：在 entity -> base 的方向上叠加一个正弦横向偏移。
+--- base 与 entity 重合时直接返回 base，避免除零/抖动。
+function M.weave_point(entity_pos, base, tick, phase, amplitude, period_ticks)
+  local dx, dy = base.x - entity_pos.x, base.y - entity_pos.y
+  local d = math.sqrt(dx * dx + dy * dy)
+  if d < 0.001 then return { x = base.x, y = base.y } end
+
+  local ux, uy = dx / d, dy / d
+  local px, py = -uy, ux
+  local period = math.max(1, period_ticks or 80)
+  local offset = math.sin((tick / period) * TWO_PI + (phase or 0)) * (amplitude or 0)
+
+  return {
+    x = base.x + px * offset,
+    y = base.y + py * offset,
+  }
+end
+
+--- 每架无人机相对玩家的环形编队偏移（复用为 follow_offset）。
+function M.formation_offset(unit_number, min_radius, max_radius)
+  local n = unit_number or 0
+  local low = min_radius or 3
+  local high = max_radius or 6
+  local span = math.max(1, math.floor(high - low + 1))
+  local radius = low + (n % span)
+  local angle = (n * GOLDEN_ANGLE) % TWO_PI
+  return {
+    x = math.cos(angle) * radius,
+    y = math.sin(angle) * radius,
+  }
+end
+
+function M.formation_point(center, unit_number, min_radius, max_radius)
+  local offset = M.formation_offset(unit_number, min_radius, max_radius)
+  return {
+    x = center.x + offset.x,
+    y = center.y + offset.y,
+  }
+end
+
+--- 跟随模式是否应该断开（距离超过阈值）。保留为纯函数方便单测。
+function M.follow_should_break(distance2, break_distance)
+  if not break_distance or break_distance <= 0 then return false end
+  return distance2 > break_distance * break_distance
+end
+
+--- 共享区域扫描的 key：anchor 按 cell 格取整，避免每架都建一个 key。
+function M.zone_key(surface_index, position, radius, cell)
+  local size = cell or 8
+  return string.format("%d:%d:%d:%d",
+    surface_index or 0,
+    math.floor(position.x / size),
+    math.floor(position.y / size),
+    math.floor((radius or 0) + 0.5))
+end
+
+--- 每架的盘旋半径错开，避免 1000 架挤在同一条环上。
+function M.combat_orbit_radius(unit_number, base_radius, spread, count)
+  local n = unit_number or 0
+  local levels = math.max(1, count or 4)
+  return (base_radius or 12) + (n % levels) * (spread or 0.8)
+end
+
+-- 供测试使用
+M.GOLDEN_ANGLE = GOLDEN_ANGLE
+M.TWO_PI = TWO_PI
+
+return M

@@ -1,31 +1,31 @@
 --[[
-  行为层：组级 AI + 四种模式（跟随 / 防御 / 攻击 / 巡逻）。
+  行为层：组级扫描 + 五种模式（跟随 / 防御 / 攻击 / 巡逻 / 隐藏移动）。
 
-  性能设计（docs 第 9 章）：
-    - 不按 tick 跑：由 crot-ai-update-interval 控制（默认 20 tick 一次）
-    - 敌人扫描是"每组一次" find_entities_filtered（limit=40），不是每架一次
-    - 移动指令只在"目标位移 > retarget_distance"或"当前无指令"时才写，避免每 tick 寻路
-    - 跟随模式完全交给引擎（follow_target），脚本只在掉队时补一次 teleport
+  性能设计（docs 第 10 章）：
+    - 不按 tick 跑全量：按 crot-ai-update-interval（默认 20）分桶，
+      每 tick 只处理 unit_number % interval == bucket 的那一批（1000 架 ≈ 50 次/tick）
+    - 敌人扫描：组缓存每轮一次；防御/待命用 anchor 去重的共享区域扫描（每轮有预算）；
+      局部威胁扫描有每架间隔 + 每轮总预算
+    - 攻击目标：命令时一次扫描生成共享 sortie；每架只在 current 失效时重选
+    - 移动指令只在目标位移超过阈值时写 autopilot_destination
+    - 跟随：和平时期交给引擎 follow_target；交战时才清掉并脚本走位；
+      距离超过 follow_break_distance 或跨地表时转防御，不再瞬移
 
-  各组员的方向性：
-    每条 record 自带 mode / anchor / waypoints，因此同一组里可以混模式，
-    指令器只改半径内那些无人机的 record。
-
-  攻击模式（见 docs 7.4）：
-    先到 record.anchor 集结：组内"到过集结点"的攻击成员达到 attack_gather
-    （设置 crot-attack-gather，默认 5；港口可覆盖）或单机等待超过 crot-attack-delay 秒后，
-    才把最近目标写进 record.combat_target 并出击；未达标时在集结点 stop()。
-    attack_ready 粘性记录"到过集结点"，出击后不会因队形散开而折返；
-    目标丢失时解除 committed 并返回集结点。目标存实体，每轮重算。
-
-  武器（原版 gun + 隐藏弹药）：
-    引擎负责索敌/开火/弹道；AI 只负责移动与"打谁"（combat_target）。
-    group.enemies 缓存实体，供攻击模式在没有已登记目标时寻找附近敌人。
+  各模式的 anchor 语义：
+    - follow：基本不用（引擎跟随）
+    - defend：守卫点 / 防御圆圆心；无敌人回这里
+    - attack：右键攻击点 = 集结点 + 攻击范围圆心 + 全部目标摧毁后的返回点
+    - patrol：使用 waypoints，不用 anchor
+    - move：移动目标点；到达后自动转防御，anchor 设为该点
 ]]
 
-local Models = require("prototypes/config/models")
 local B = require("prototypes/config/balance")
 local Runtime = require("scripts/config")
+local Math = require("scripts/ai_math")
+local Targeting = require("scripts/targeting")
+local Markers = require("scripts/markers")
+local PatrolView = require("scripts/patrol_view")
+local Deploy = require("scripts/deploy")
 
 local M = {}
 
@@ -33,77 +33,32 @@ local M = {}
 -- 小工具
 -- ============================================================
 
-local function distance2(a, b)
-  local dx, dy = a.x - b.x, a.y - b.y
-  return dx * dx + dy * dy
-end
-
-local function distance(a, b)
-  return math.sqrt(distance2(a, b))
-end
-
--- 与扫描/目标过滤一致（原版没有抽象的 "turret" 类型）
-local ENEMY_TYPES = {
-  "unit",
-  "ammo-turret",
-  "electric-turret",
-  "fluid-turret",
-  "artillery-turret",
-  "unit-spawner",
-  "segmented-unit",
-  "spider-unit",
-}
-
---- 以无人机自身为中心扫描最近敌人（攻击模式找附近虫群、没有登记目标时用）
-function M.find_nearby_enemy(entity, range)
-  if not (entity and entity.valid) then return nil end
-
-  local position = entity.position
-  local area = {
-    { position.x - range, position.y - range },
-    { position.x + range, position.y + range },
-  }
-
-  local best, best2 = nil, range * range
-  for _, enemy in ipairs(entity.surface.find_entities_filtered({
-    area = area,
-    force = "enemy",
-    type = ENEMY_TYPES,
-    limit = 20,
-  })) do
-    if enemy.valid then
-      local d2 = distance2(position, enemy.position)
-      if d2 < best2 then
-        best, best2 = enemy, d2
-      end
-    end
-  end
-
-  return best
-end
-
 local function global_number(name, default)
   local setting = settings.global[name]
   if setting and type(setting.value) == "number" then return setting.value end
   return default
 end
 
-local function attack_radius()
-  return global_number("crot-attack-radius", Runtime.attack_radius)
+local function owner_player(record)
+  if record and record.player_index and record.player_index > 0 then
+    return game.get_player(record.player_index)
+  end
+  return nil
 end
 
-local function per_user_number(player, name, default)
-  if not (player and player.valid) then return default end
-  local setting = player.mod_settings[name]
-  if setting and type(setting.value) == "number" then return setting.value end
-  return default
+local function max_weapon_range(record)
+  local max_range = 0
+  for _, weapon in ipairs(B.model_guns[record.model]) do
+    max_range = math.max(max_range, B.guns[weapon].range)
+  end
+  return max_range
 end
 
-local function set_destination(entity, record, position)
-  local retarget = B.retarget_distance
+local function set_destination(entity, record, position, threshold)
+  local retarget = threshold or B.retarget_distance
   local last = record.last_destination
   local needs_update = (last == nil)
-    or (distance2(last, position) > retarget * retarget)
+    or (Math.distance2(last, position) > retarget * retarget)
     or (entity.autopilot_destination == nil)
   if needs_update then
     entity.autopilot_destination = { x = position.x, y = position.y }
@@ -119,21 +74,57 @@ local function stop(entity, record)
   record.last_destination = nil
 end
 
--- ============================================================
--- 敌人缓存（每组每轮扫描一次）
--- ============================================================
+local function clear_follow(entity, record)
+  if entity.follow_target then
+    entity.follow_target = nil
+    entity.autopilot_destination = nil
+    record.follow_cleared = true
+    record.last_destination = nil
+  end
+end
 
--- 注意：炮台的具体类型是 ammo-/electric-/fluid-/artillery-turret，没有抽象的 "turret"
-local ENEMY_TYPES = {
-  "unit",
-  "ammo-turret",
-  "electric-turret",
-  "fluid-turret",
-  "artillery-turret",
-  "unit-spawner",
-  "segmented-unit",
-  "spider-unit",
-}
+local function resume_follow(entity, record, player)
+  if entity.follow_target ~= player.character then
+    entity.follow_target = player.character
+  end
+
+  -- follow_offset 在部分版本/实体上可能不可写；失败时只提示一次并退回引擎默认间距。
+  local offset = Math.formation_offset(
+    record.unit_number,
+    Runtime.follow_formation_min,
+    Runtime.follow_formation_max
+  )
+  local ok = pcall(function() entity.follow_offset = offset end)
+  if not ok and not record.follow_offset_warned then
+    record.follow_offset_warned = true
+    log("[crot] follow_offset is not writable; drone formation spacing disabled")
+  end
+
+  entity.autopilot_destination = nil
+  record.follow_cleared = false
+  record.follow_offset_pending = false
+  record.last_destination = nil
+end
+
+--- 跟随过远/跨地表：不再瞬移，就地转防御。
+local function break_follow_to_defend(entity, record, player)
+  local position = { x = entity.position.x, y = entity.position.y }
+  record.follow_cleared = false
+  Deploy.set_mode_at(record, entity, position, "defend", player)
+
+  if player and player.valid then
+    storage.crot.follow_notice = storage.crot.follow_notice or {}
+    local last = storage.crot.follow_notice[player.index] or -100000
+    if game.tick - last >= 600 then
+      storage.crot.follow_notice[player.index] = game.tick
+      player.print({ "crot.follow-break" })
+    end
+  end
+end
+
+-- ============================================================
+-- 组级敌人缓存（每轮一次/组）
+-- ============================================================
 
 local function refresh_enemies(group)
   group.enemies = {}
@@ -154,322 +145,262 @@ local function refresh_enemies(group)
     { center.x + radius, center.y + radius },
   }
 
-  for _, enemy in ipairs(surface.find_entities_filtered({
+  local enemies = surface.find_entities_filtered({
     area = area,
     force = "enemy",
-    type = ENEMY_TYPES,
+    type = Targeting.COMBAT_ENEMY_TYPES,
     limit = 40,
-  })) do
-    -- 存实体而不是坐标：攻击模式要围绕它盘旋（原版 gun 负责开火）
+  })
+  for _, enemy in ipairs(enemies) do
     group.enemies[enemy.unit_number] = enemy
   end
 end
 
 -- ============================================================
--- 四种模式
+-- 交战判定 / 走位
 -- ============================================================
 
-local function update_follow(entity, record)
-  local player = (record.player_index > 0) and game.get_player(record.player_index) or nil
-  if not (player and player.valid and player.character) then return end
+local function group_enemy(entity, group, range)
+  if not group or not group.enemies then return nil end
 
-  if entity.follow_target ~= player.character then
-    entity.follow_target = player.character
-  end
-
-  local limit = B.follow_teleport_distance
-  if distance2(entity.position, player.position) > limit * limit then
-    entity.teleport({
-      x = player.position.x + math.random(-3, 3),
-      y = player.position.y + math.random(-3, 3),
-    })
-  end
-end
-
-local function update_defend(entity, record, group)
-  local anchor = record.anchor
-  local aggro = global_number("crot-aggro-radius", Runtime.aggro_radius)
-  local leash = global_number("crot-leash-radius", Runtime.leash_radius)
-  local aggro2 = aggro * aggro
-
-  local target = nil
+  local best, best2 = nil, range * range
   for _, enemy in pairs(group.enemies) do
-    if enemy.valid and distance2(anchor, enemy.position) <= aggro2 then
-      target = enemy.position
-      break
-    end
-  end
-
-  if target then
-    -- 目的地限制在守卫点的 leash 半径内
-    local dx, dy = target.x - anchor.x, target.y - anchor.y
-    local d = math.sqrt(dx * dx + dy * dy)
-    if d > leash and d > 0 then
-      local k = leash / d
-      target = { x = anchor.x + dx * k, y = anchor.y + dy * k }
-    end
-    set_destination(entity, record, target)
-  elseif distance(entity.position, anchor) > 3 then
-    set_destination(entity, record, anchor)
-  else
-    stop(entity, record)
-  end
-end
-
-local function nearest_target(surface_index, position, max_distance)
-  local list = storage.crot.target[surface_index]
-  if not list then return nil end
-
-  local best, best2 = nil, max_distance * max_distance
-  for _, entity in pairs(list) do
-    if entity.valid then
-      local d2 = distance2(position, entity.position)
-      if d2 < best2 then
-        best, best2 = entity, d2
+    if enemy and enemy.valid then
+      local d2 = Math.distance2(entity.position, enemy.position)
+      if d2 <= best2 then
+        best, best2 = enemy, d2
       end
     end
   end
   return best
 end
 
---- 盘旋航点：每轮都按当前方位算出"前方一点"。不能等到达再算，
---- 否则会在环上停一下再走，看起来像顿挫而不是盘旋。
-local function set_orbit_destination(entity, record, position)
-  local last = record.last_destination
-  local changed = (last == nil) or (distance2(last, position) > 0.25)
-  if changed or entity.autopilot_destination == nil then
-    entity.autopilot_destination = { x = position.x, y = position.y }
-    record.last_destination = { x = position.x, y = position.y }
-  end
-end
+--- 返回 (threat, engaged)。threat 用于面板/调试，engaged 带 60 tick 的脱战拖尾。
+local function threat_of(entity, record, group, now)
+  local range = max_weapon_range(record) + 2
+  local enemy = group_enemy(entity, group, range)
 
---- 在目标周围算下一个盘旋点：远处先切到环上，进环后沿切线推进一个角度。
-local function orbit_point(entity, target)
-  local target_position = target.position
-  local dx = entity.position.x - target_position.x
-  local dy = entity.position.y - target_position.y
-  local d = math.sqrt(dx * dx + dy * dy)
-  if d < 0.001 then dx, dy, d = 1, 0, 1 end
-  local ux, uy = dx / d, dy / d
-
-  if d > Runtime.orbit_radius + Runtime.orbit_approach_margin then
-    return {
-      x = target_position.x + ux * Runtime.orbit_radius,
-      y = target_position.y + uy * Runtime.orbit_radius,
-    }
-  end
-
-  local step = Runtime.orbit_tangent_step
-  local c, s = math.cos(step), math.sin(step)
-  return {
-    x = target_position.x + (ux * c - uy * s) * Runtime.orbit_radius,
-    y = target_position.y + (ux * s + uy * c) * Runtime.orbit_radius,
-  }
-end
-
---- 防御者攻击机动：以进入攻击时的位置为中心，15 格内随机选点；
---- 每次移动至少 5 格，到达后立刻再选下一个点（不停运动）。
-local function random_defender_point(origin, current)
-  for _ = 1, 12 do
-    local angle = math.random() * 2 * math.pi
-    local radius = math.random(5, 15)
-    local point = {
-      x = origin.x + math.cos(angle) * radius,
-      y = origin.y + math.sin(angle) * radius,
-    }
-    local dx = point.x - current.x
-    local dy = point.y - current.y
-    if dx * dx + dy * dy >= 25 then
-      return point
+  if not enemy and record.threat then
+    local cached = record.threat
+    if cached.entity and cached.entity.valid
+      and (now - cached.tick) <= Runtime.threat_scan_ticks
+      and Math.distance2(entity.position, cached.entity.position) <= (range * 1.35) * (range * 1.35) then
+      enemy = cached.entity
+    else
+      record.threat = nil
     end
   end
-  return { x = origin.x + 5, y = origin.y }
-end
 
-local function max_weapon_range(record)
-  local max_range = 0
-  for _, weapon in ipairs(B.model_guns[record.model]) do
-    max_range = math.max(max_range, B.guns[weapon].range)
-  end
-  return max_range
-end
-
---- 交战机动：防御者随机换点；哨兵/歼灭者绕目标盘旋。
---- 同一套函数用于攻击模式和其它模式的“交战中”状态。
-local function combat_move(entity, record, target, origin)
-  origin = origin or record.attack_origin or record.anchor or entity.position
-  if record.model == "defender" then
-    local last = record.last_destination
-    local need = (last == nil)
-      or (entity.autopilot_destination == nil)
-      or (distance2(entity.position, last) <= 16)  -- 4 格内换点
-      or ((game.tick - (record.attack_move_tick or 0)) >= 25)
-
-    if need then
-      local point = random_defender_point(origin, entity.position)
-      entity.autopilot_destination = point
-      record.last_destination = point
-      record.attack_move_tick = game.tick
+  if not enemy and Targeting.request_threat_scan(record, now) then
+    enemy = Targeting.find_nearby_enemy(entity, range + 2)
+    if enemy then
+      record.threat = { entity = enemy, tick = now }
     end
-  else
-    set_orbit_destination(entity, record, orbit_point(entity, target))
   end
+
+  if enemy then
+    record.threat = { entity = enemy, tick = now }
+    record.threat_target = enemy
+    record.engaged_until = now + Runtime.disengage_ticks
+    return enemy, true
+  end
+
+  record.threat_target = nil
+  if now < (record.engaged_until or 0) then
+    return nil, true
+  end
+  return nil, false
 end
 
-local function update_attack(entity, record)
-  local target = record.combat_target
-  if target and not target.valid then
-    target = nil
-    record.combat_target = nil
+--- 在基础目标上叠加正弦横向走位。
+local function maneuver_point(entity, record, base, now)
+  local phase = record.maneuver_phase
+  if not phase then
+    phase = ((record.unit_number or 0) % 628) / 100
+    record.maneuver_phase = phase
   end
+  return Math.weave_point(
+    entity.position,
+    base,
+    now,
+    phase,
+    Runtime.strafe_amplitude,
+    Runtime.strafe_period_ticks
+  )
+end
+
+--- 接近/盘旋点：远则飞向目标 ring，近则沿切线推进。
+local function combat_point(entity, record, target_position, now)
+  local radius = Math.combat_orbit_radius(record.unit_number or 0, Runtime.orbit_radius, 0.8, 4)
+  local ring = radius + Runtime.orbit_approach_margin
+
+  if Math.distance2(entity.position, target_position) > ring * ring then
+    return Math.ring_point(entity.position, target_position, radius)
+  end
+  return Math.orbit_point(entity.position, target_position, radius, Runtime.combat_orbit_step)
+end
+
+--- 防御式待命（防御模式 + 攻击任务结束后的待命共用）。
+local function defend_like(entity, record, group, now)
+  local anchor = record.anchor
+  local aggro = Targeting.aggro_radius()
+  local enemies = Targeting.scan_zone(entity.surface, anchor, aggro)
+  local target = Targeting.nearest_zone_enemy(enemies, anchor, aggro, entity.position)
 
   if target then
-    combat_move(entity, record, target, record.attack_origin or record.anchor)
+    record.combat_target = target
+    local point = combat_point(entity, record, target.position, now)
+    point = maneuver_point(entity, record, point, now)
+    set_destination(entity, record, point, Runtime.combat_retarget_distance)
     return
   end
 
-  -- 未获准出击 / 范围内没有已知目标：在集结点待命
-  if distance(entity.position, record.anchor) > Runtime.attack_gather_radius then
-    set_destination(entity, record, record.anchor)
+  record.combat_target = nil
+  if Math.distance2(entity.position, anchor) > Runtime.return_arrive_radius * Runtime.return_arrive_radius then
+    set_destination(entity, record, anchor, B.retarget_distance)
   else
     stop(entity, record)
   end
 end
 
---- 非攻击模式的交战判定：敌人进入本机最大武器射程就视为交火。
---- group.enemies 是每轮组扫描的缓存；缓存没有时每 40 tick 做一次本机扫描。
-local function update_engagement(entity, record, group)
-  if record.mode == "attack" then return false end
+-- ============================================================
+-- 五种模式
+-- ============================================================
 
-  local radius = max_weapon_range(record)
-  local target = nil
-  local best2 = radius * radius
-  for _, enemy in pairs(group.enemies or {}) do
-    if enemy and enemy.valid then
-      local d2 = distance2(entity.position, enemy.position)
-      if d2 <= best2 then target, best2 = enemy, d2 end
-    end
+local function update_follow(entity, record, group, now)
+  local player = owner_player(record)
+  if not (player and player.valid and player.character) then return end
+
+  if player.physical_surface_index ~= record.surface_index then
+    break_follow_to_defend(entity, record, player)
+    return
   end
 
-  if not target and (game.tick - (record.combat_scan_tick or 0) >= 40) then
-    record.combat_scan_tick = game.tick
-    target = M.find_nearby_enemy(entity, radius)
+  if Math.follow_should_break(
+      Math.distance2(entity.position, player.position),
+      B.follow_break_distance) then
+    break_follow_to_defend(entity, record, player)
+    return
   end
 
-  if target then
-    if record.mode == "follow" and entity.follow_target then
-      entity.follow_target = nil
-    end
-    record.combat_target = target
-    record.combat_origin = record.combat_origin or {
-      x = entity.position.x,
-      y = entity.position.y,
-    }
-    combat_move(entity, record, target, record.combat_origin)
-    return true
+  local _, engaged = threat_of(entity, record, group, now)
+  if engaged then
+    clear_follow(entity, record)
+    local base = Math.formation_point(
+      player.position,
+      record.unit_number,
+      Runtime.follow_formation_min,
+      Runtime.follow_formation_max
+    )
+    set_destination(entity, record, maneuver_point(entity, record, base, now),
+      Runtime.combat_retarget_distance)
+  elseif record.follow_cleared
+    or record.follow_offset_pending
+    or entity.follow_target ~= player.character then
+    resume_follow(entity, record, player)
   end
-
-  record.combat_target = nil
-  record.combat_origin = nil
-  return false
 end
 
---- 本架无人机生效的集结数量：港口覆盖 > 全局设置 > 兜底常量
-function M.attack_gather(record)
-  if record and record.attack_gather then return record.attack_gather end
-
-  local setting = settings.global["crot-attack-gather"]
-  if setting and type(setting.value) == "number" then return setting.value end
-  return Runtime.attack_gather
+local function update_defend(entity, record, group, now)
+  Markers.assign_zone(record, record.anchor, Targeting.aggro_radius(), "defend")
+  defend_like(entity, record, group, now)
 end
 
---- 集结等待上限（tick）：优先读 crot-attack-delay（秒）
-local function gather_timeout_ticks()
-  local setting = settings.global["crot-attack-delay"]
-  if setting and type(setting.value) == "number" then
-    return math.max(1, math.floor(setting.value * 60))
+local function update_attack(entity, record, group, now)
+  local sortie = record.sortie
+  if not (sortie and Targeting.is_alive(sortie)) then
+    sortie = Targeting.ensure_sortie(record, entity)
+    if not sortie then return end
   end
-  return Runtime.attack_gather_timeout
-end
 
---- 组级预扫描：清掉失效成员，统计攻击成员与"已到位"数量。
---- attack_ready 是粘性的：一旦到过集结点就保持 true，这样出击后不会因为
---- 队形散开导致 gathered 掉回阈值以下、被误判成"还没集结完"而折返（曾实测到来回振荡）。
-local function prepare_attack(group, now)
-  local members = {}
-  local gathered = 0
-  local radius = Runtime.attack_gather_radius
-  local radius2 = radius * radius
+  -- 命令时范围内没有建筑：不集结，先回右键点，再防御待命。
+  if sortie.exhausted or #sortie.targets == 0 then
+    record.attack_done = true
+    record.combat_target = nil
+    defend_like(entity, record, group, now)
+    return
+  end
 
-  for unit_number, entity in pairs(group.member) do
-    local record = storage.crot.drone[unit_number]
-    if not (entity and entity.valid) or not record then
-      group.member[unit_number] = nil
-    elseif record.mode == "attack" then
-      if not record.gather_start then record.gather_start = now end
-      if not record.attack_ready and distance2(entity.position, record.anchor) <= radius2 then
+  -- 集结阶段
+  if not record.attack_committed then
+    local gather2 = Runtime.attack_gather_radius * Runtime.attack_gather_radius
+    if Math.distance2(entity.position, record.anchor) <= gather2 then
+      if not record.attack_ready then
         record.attack_ready = true
+        Targeting.add_ready(record)
       end
-      if record.attack_ready then
-        gathered = gathered + 1
-      end
-      members[#members + 1] = { entity = entity, record = record }
     end
-  end
 
-  return members, gathered
-end
-
---- 对每个攻击成员决定"是否出击"，并写入 combat_target / 集结点待命。
---- 一旦获准出击就记为 committed：之后即使集结数掉下来也继续打，直到没有目标为止。
-local function plan_attack(members, gathered, now)
-  if #members == 0 then return end
-
-  local timeout = gather_timeout_ticks()
-
-  for _, member in ipairs(members) do
-    local record = member.record
-    local allowed = record.attack_committed
-      or gathered >= M.attack_gather(record)
-      or (now - record.gather_start) >= timeout
-
-    if allowed then
-      local target = nearest_target(record.surface_index, record.anchor, attack_radius())
-
-      -- 已知目标表里没有时：
-      --   1) 保留上一轮锁定的附近敌人
-      --   2) 每 60 tick 以无人机自身为中心扫一次，允许主动找附近虫群
-      if not target and record.combat_target and record.combat_target.valid then
-        target = record.combat_target
-      end
-      if not target and (now - (record.target_scan_tick or 0)) >= 60 then
-        record.target_scan_tick = now
-        target = M.find_nearby_enemy(member.entity, attack_radius())
-      end
-
-      if target then
-        record.attack_committed = true
-        -- 直接存实体：武器效果层要拿它结算伤害（死亡后 valid 变 false，下一轮会重算）
-        record.combat_target = target
-      else
-        -- 没有目标：解除出击状态，回集结点待命；下一次有目标时再集结
-        record.attack_committed = false
-        record.combat_target = nil
-      end
+    local threshold = M.attack_gather(record)
+    local timeout = Targeting.gather_timeout_ticks()
+    if sortie.started
+      or sortie.ready >= threshold
+      or (now - sortie.created_tick) >= timeout then
+      sortie.started = true
+      record.attack_committed = true
     else
-      record.combat_target = nil
+      if Math.distance2(entity.position, record.anchor) > gather2 then
+        set_destination(entity, record, record.anchor, B.retarget_distance)
+      else
+        stop(entity, record)
+      end
+      return
     end
-
-    update_attack(member.entity, record)
   end
+
+  local target = Targeting.current(sortie)
+  if not target then
+    record.attack_done = true
+    record.combat_target = nil
+    defend_like(entity, record, group, now)
+    return
+  end
+
+  record.attack_done = false
+  record.combat_target = target
+
+  local _, engaged = threat_of(entity, record, group, now)
+  local point = combat_point(entity, record, target.position, now)
+  if engaged then
+    point = maneuver_point(entity, record, point, now)
+  end
+  set_destination(entity, record, point, Runtime.combat_retarget_distance)
 end
 
-local function update_patrol(entity, record, player)
+local function update_patrol(entity, record, player, group, now)
+  -- 配置变化后 rendering 句柄会失效：懒重建地面航点。
+  if #record.waypoints > 0
+    and (not record.patrol_renders
+      or (record.patrol_renders[1] and not record.patrol_renders[1].valid)) then
+    PatrolView.refresh(record, entity)
+  end
+
+  local _, engaged = threat_of(entity, record, group, now)
+  if engaged then
+    if not record.combat_origin then
+      record.combat_origin = { x = entity.position.x, y = entity.position.y }
+    end
+    record.patrol_pause_start = record.patrol_pause_start or now
+
+    local point = combat_point(entity, record, record.combat_origin, now)
+    point = maneuver_point(entity, record, point, now)
+    set_destination(entity, record, point, Runtime.combat_retarget_distance)
+    return
+  end
+
+  if record.patrol_pause_start then
+    local paused = now - record.patrol_pause_start
+    if record.arrived_tick then
+      record.arrived_tick = record.arrived_tick + paused
+    end
+    record.patrol_pause_start = nil
+    record.combat_origin = nil
+  end
+
   local count = #record.waypoints
   if count == 0 then
-    -- 还没设航线：在投放点待命
-    if distance(entity.position, record.anchor) > 3 then
-      set_destination(entity, record, record.anchor)
+    if Math.distance2(entity.position, record.anchor) > 9 then
+      set_destination(entity, record, record.anchor, B.retarget_distance)
     else
       stop(entity, record)
     end
@@ -477,19 +408,17 @@ local function update_patrol(entity, record, player)
   end
 
   if not record.patrol_active then
-    -- 已设航点但未点"开始巡逻"：原地待命
     stop(entity, record)
     return
   end
 
   if record.arrived_tick then
-    -- 到达事件可能因为障碍/提前停靠而误报；距离不对就继续走
     local waypoint = record.waypoints[record.waypoint_index]
-    if waypoint and distance(entity.position, waypoint) > 3 then
+    if waypoint and Math.distance2(entity.position, waypoint) > 9 then
       record.arrived_tick = nil
     else
       local wait_seconds = global_number("crot-patrol-wait-seconds", Runtime.patrol_wait_ticks / 60)
-      if (game.tick - record.arrived_tick) >= wait_seconds * 60 then
+      if (now - record.arrived_tick) >= wait_seconds * 60 then
         record.arrived_tick = nil
         record.waypoint_index = (record.waypoint_index % count) + 1
         record.last_destination = nil
@@ -501,70 +430,133 @@ local function update_patrol(entity, record, player)
   local waypoint = record.waypoints[record.waypoint_index]
   if not waypoint then return end
 
-  -- 不依赖 on_spider_command_completed：每轮轮询距离，到了就停（防止蜘蛛冲过头）
-  if distance(entity.position, waypoint) <= 2.5 then
-    record.arrived_tick = game.tick
+  if Math.distance2(entity.position, waypoint) <= 2.5 * 2.5 then
+    record.arrived_tick = now
     record.last_destination = nil
     stop(entity, record)
     return
   end
 
-  set_destination(entity, record, waypoint)
+  set_destination(entity, record, waypoint, B.retarget_distance)
+end
+
+local function update_move(entity, record, group, now)
+  local target = record.move_target
+  local player = owner_player(record)
+
+  if not target then
+    Deploy.set_mode_at(record, entity, { x = entity.position.x, y = entity.position.y }, "defend", player)
+    return
+  end
+
+  if Math.distance2(entity.position, target) <= Runtime.move_arrive_radius * Runtime.move_arrive_radius then
+    Deploy.set_mode_at(record, entity, target, "defend", player)
+    return
+  end
+
+  local _, engaged = threat_of(entity, record, group, now)
+  local point = target
+  if engaged then
+    point = maneuver_point(entity, record, target, now)
+  end
+  set_destination(entity, record, point,
+    engaged and Runtime.combat_retarget_distance or B.retarget_distance)
+end
+
+local function update_drone(entity, record, group, player, now)
+  if record.mode == "follow" then
+    update_follow(entity, record, group, now)
+  elseif record.mode == "defend" then
+    update_defend(entity, record, group, now)
+  elseif record.mode == "attack" then
+    update_attack(entity, record, group, now)
+  elseif record.mode == "patrol" then
+    update_patrol(entity, record, player, group, now)
+  elseif record.mode == "move" then
+    update_move(entity, record, group, now)
+  else
+    stop(entity, record)
+  end
 end
 
 -- ============================================================
--- 主循环
+-- 主循环（分桶）
 -- ============================================================
 
 function M.update()
+  if storage.crot.ai_enabled == false then return end
+
   local interval = math.max(5, math.floor(global_number("crot-ai-update-interval", Runtime.ai_update_interval)))
-  if game.tick % interval ~= 0 then return end
+  local tick = game.tick
+  local bucket = tick % interval
+
+  if bucket == 0 then
+    Targeting.begin_round(tick)
+
+    for key, group in pairs(storage.crot.group) do
+      local surface = game.get_surface(group.surface_index)
+      if not surface then
+        storage.crot.group[key] = nil
+      else
+        refresh_enemies(group)
+      end
+    end
+
+    if tick % 600 == 0 then
+      Markers.gc(tick)
+      Targeting.gc_zone_cache(tick)
+    end
+  end
 
   for key, group in pairs(storage.crot.group) do
-    local surface = game.get_surface(group.surface_index)
-    if not surface then
-      storage.crot.group[key] = nil
-    else
-      refresh_enemies(group)
+    local player = (group.player_index > 0) and game.get_player(group.player_index) or nil
 
-      -- 攻击模式先做一次组级集结判定，再逐机下发指令
-      local attack_members, gathered = prepare_attack(group, game.tick)
-      plan_attack(attack_members, gathered, game.tick)
-
-      local player = (group.player_index > 0) and game.get_player(group.player_index) or nil
-      for unit_number, entity in pairs(group.member) do
+    for unit_number, entity in pairs(group.member) do
+      if not (entity and entity.valid) then
+        group.member[unit_number] = nil
+      elseif (unit_number % interval) == bucket then
         local record = storage.crot.drone[unit_number]
-        if not (entity and entity.valid) or not record then
-          -- 掉线/被拆的清理交给 on_object_destroyed；这里兜底
+        if record then
+          update_drone(entity, record, group, player, tick)
+        else
           group.member[unit_number] = nil
-        elseif record.mode == "follow" then
-          if not update_engagement(entity, record, group) then
-            update_follow(entity, record)
-          end
-        elseif record.mode == "defend" then
-          if not update_engagement(entity, record, group) then
-            update_defend(entity, record, group)
-          end
-        elseif record.mode == "patrol" then
-          if not update_engagement(entity, record, group) then
-            update_patrol(entity, record, player)
-          end
         end
-        -- attack 已在 plan_attack 处理
-
-
       end
+    end
 
-      if not next(group.member) then
-        storage.crot.group[key] = nil
-      end
+    if not next(group.member) then
+      storage.crot.group[key] = nil
     end
   end
 end
 
 -- ============================================================
--- 巡逻：到达航点事件
+-- 事件
 -- ============================================================
+
+--- 当前架无人机生效的集结数量：港口覆盖 > 全局设置 > 兜底常量
+function M.attack_gather(record)
+  if record and record.attack_gather then return record.attack_gather end
+
+  local setting = settings.global["crot-attack-gather"]
+  if setting and type(setting.value) == "number" then return setting.value end
+  return Runtime.attack_gather
+end
+
+function M.attack_radius()
+  return Targeting.attack_radius()
+end
+
+--- 被攻击时强制下一次 AI 轮做一次局部威胁扫描（仍受每架 40 tick 节流）。
+function M.on_entity_damaged(event)
+  local entity = event.entity
+  if not (entity and entity.valid) then return end
+  local record = storage.crot.drone[entity.unit_number]
+  if not record then return end
+
+  record.threat_forced = true
+  record.engaged_until = game.tick + Runtime.disengage_ticks
+end
 
 function M.on_spider_command_completed(event)
   local vehicle = event.vehicle
@@ -573,34 +565,33 @@ function M.on_spider_command_completed(event)
   local record = storage.crot.drone[vehicle.unit_number]
   if not record then return end
 
-  -- 攻击模式：到达后立刻准备下一个机动点
-  if record.mode == "attack" then
-    local target = record.combat_target
-    if record.model == "defender" then
-      -- 下一次 AI 轮次立即随机换点
+  if record.mode == "move" and record.move_target then
+    if Math.distance2(vehicle.position, record.move_target) <= Runtime.move_arrive_radius * Runtime.move_arrive_radius then
+      Deploy.set_mode_at(record, vehicle, record.move_target, "defend", owner_player(record))
+    else
       record.last_destination = nil
-      record.attack_move_tick = 0
-    elseif target and target.valid then
-      local point = orbit_point(vehicle, target)
-      vehicle.autopilot_destination = { x = point.x, y = point.y }
-      record.last_destination = { x = point.x, y = point.y }
     end
     return
   end
 
-  if record.mode ~= "patrol" then return end
-  if not record.patrol_active then return end
-  if #record.waypoints == 0 then return end
+  if record.mode == "patrol" then
+    if not record.patrol_active then return end
+    if #record.waypoints == 0 then return end
 
-  -- 只有真的到了当前航点才算到达；否则下一轮重新下发
-  local waypoint = record.waypoints[record.waypoint_index]
-  if waypoint and distance(vehicle.position, waypoint) > 3 then
+    local waypoint = record.waypoints[record.waypoint_index]
+    if waypoint and Math.distance2(vehicle.position, waypoint) > 9 then
+      record.last_destination = nil
+      return
+    end
+
+    record.arrived_tick = game.tick
     record.last_destination = nil
     return
   end
 
-  record.arrived_tick = game.tick
-  record.last_destination = nil
+  if record.mode == "attack" then
+    record.last_destination = nil
+  end
 end
 
 return M

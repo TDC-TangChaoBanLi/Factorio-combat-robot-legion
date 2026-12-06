@@ -154,22 +154,35 @@ function M.tech_icons(base_icon)
   }
 end
 
+-- 2×2 港口：160×218 @ 0.5。中间的 128px 是 2×2 地面投影（宽度方向），
+-- 左右各 16px 透明边给四角液压臂，顶部给舱门/尾部机械；相机 target 是地面中心，shift 0。
+-- 只做正交 45° 从南向北渲染：模型和图片都不做任何拉伸。
 M.PORT_PICTURE = {
   filename = "__combat-robot-overhaul-tdc__/graphics/entity/drone-port/drone-port.png",
-  width = 128,
-  height = 128,
+  width = 160,
+  height = 218,
   scale = 0.5,
   shift = { 0, 0 },
 }
 M.PORT_PICTURE_SHADOW = {
   filename = "__combat-robot-overhaul-tdc__/graphics/entity/drone-port/drone-port-shadow.png",
   width = 160,
-  height = 80,
+  height = 96,
   scale = 0.5,
-  shift = { 0.25, 0.35 },
+  shift = { 0.0, 0.15 },
   draw_as_shadow = true,
 }
 
+-- 舱门开合动画：部署无人机落地时由 rendering.draw_animation 播放一次。
+-- 精灵图是 16 帧横向条带，每帧是整个 2×2 建筑（第 1 帧 = 关闭，与静态图一致）。
+M.PORT_HATCH_ANIMATION = "crot-port-hatch"
+M.PORT_HATCH_PICTURE = "__combat-robot-overhaul-tdc__/graphics/entity/drone-port/drone-port-hatch.png"
+M.PORT_HATCH_FRAME_WIDTH = 160
+M.PORT_HATCH_FRAME_HEIGHT = 218
+M.PORT_HATCH_FRAME_COUNT = 16
+M.PORT_HATCH_SCALE = 0.5
+M.PORT_HATCH_SHIFT = { 0, 0 }
+M.PORT_HATCH_TICKS = 30
 -- 新增科技
 M.TECH = {
   port     = "crot-drone-port",

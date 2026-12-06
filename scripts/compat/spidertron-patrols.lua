@@ -25,15 +25,9 @@ for _, name in ipairs(Models.all_entity_names()) do
   DRONE_SET[name] = true
 end
 
-local function integration_enabled()
-  local setting = settings.startup["crot-sp-patrol-integration"]
-  return setting ~= nil and setting.value == true
-end
-
---- 把我方无人机从 SP 的白名单里摘掉（幂等，可重复调用）
+--- 把我方无人机从 SP 的白名单里摘掉（幂等，可重复调用）。
+--- 实体上的 allow_remote_driving = false 是主闸；这里是第三道保险。
 function M.exclude_from_spidertron_patrols()
-  if integration_enabled() then return end
-
   -- 情况 A：SP 的按名字查表
   if type(is_allowed_spidertron_name) == "table" then
     for name in pairs(DRONE_SET) do
@@ -62,7 +56,6 @@ function M.diagnose()
   return {
     sp_loaded = type(is_allowed_spidertron_name) == "table",
     still_allowed_by_sp = in_sp,
-    integration = integration_enabled(),
   }
 end
 
@@ -127,14 +120,16 @@ end
 --- SP 的 on_player_used_spidertron_remote 依赖 player.spidertron_remote_selection，
 --- 这个属性可写；剔除后 SP 不会再给这些无人机创建航点。
 local function is_sp_remote(name)
-  return name == "sp-spidertron-patrol-remote"
+  -- 原版遥控器 + SP 遥控器 + 其它以 spidertron 开头的遥控器。
+  -- 原版 spidertron-remote 也会把实体塞进 player.spidertron_remote_selection；
+  -- allow_remote_driving=false 只能阻止"驾驶"，不能阻止它先选中。
+  return name == "spidertron-remote"
+    or name == "sp-spidertron-patrol-remote"
     or name == "sp-spidertron-remote"
-    or (type(name) == "string" and name:find("^sp%-spidertron%-") ~= nil)
+    or (type(name) == "string" and name:find("spidertron") ~= nil and name:find("remote") ~= nil)
 end
 
 function M.guard_remote_selection()
-  if not (script.active_mods and script.active_mods["SpidertronPatrols"]) then return end
-
   for _, player in pairs(game.players) do
     local cursor = player.cursor_stack
     if cursor and cursor.valid_for_read and is_sp_remote(cursor.name) then

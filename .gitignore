@@ -4,6 +4,8 @@
 # 构建/归档产物
 *.zip
 *.log
+pip-*/
+pip-*.log
 
 # 编辑器
 .vscode/

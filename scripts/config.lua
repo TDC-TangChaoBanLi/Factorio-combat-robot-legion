@@ -11,9 +11,8 @@ C.ai_update_interval = 20
 -- 数量池里"原版最大跟随数"的系数默认值；对应 crot-follower-coefficient
 C.follower_coefficient = 1.0
 
--- 防御模式接敌 / 追击半径（格）；对应 crot-aggro-radius / crot-leash-radius
+-- 防御模式防御半径（格）；对应 crot-aggro-radius
 C.aggro_radius = 32
-C.leash_radius = 48
 
 -- 无敌人多久后休眠（tick）；对应 crot-dormant-timeout（秒 × 60）
 C.dormant_timeout_ticks = 3600
@@ -25,6 +24,58 @@ C.orbit_approach_margin = 4  -- 距目标小于 orbit_radius + 该值后开始�
 C.attack_gather = 5     -- 集结满几架才出击（兜底；优先读设置 crot-attack-gather）
 C.attack_gather_radius = 10   -- 距集结点多近算"到位"（格）
 C.attack_gather_timeout = 600 -- 集结等待上限（tick）兜底；优先读设置 crot-attack-delay（秒 × 60）
+
+-- ============================================================
+-- 攻击 sortie / 扫描预算（1000 架规模的关键节流）
+-- ============================================================
+C.attack_max_targets = 96     -- 每次攻击命令最多标记的建筑数
+C.attack_scan_limit = 256     -- 区域扫描最多取回多少候选（再按距离截断）
+C.zone_scan_ttl = 20          -- 共享区域扫描缓存有效期（tick）
+C.zone_scan_limit = 40        -- 区域扫描最多返回的敌人
+C.zone_scan_budget = 4        -- 每个 AI 轮最多实际执行几次区域扫描（多 anchor 公平性）
+C.threat_scan_budget = 32     -- 每个 AI 轮最多执行几次局部威胁扫描
+C.threat_scan_ticks = 60      -- 同一架无人机两次局部扫描的最小间隔（tick）
+C.threat_scan_limit = 8       -- 局部威胁扫描最多返回的敌人
+C.disengage_ticks = 60        -- 最后一个敌人消失后仍视为交战的时长（tick）
+
+-- ============================================================
+-- 战斗走位（所有模式叠加在基础目标上）
+-- ============================================================
+C.combat_retarget_distance = 5.0 -- 战斗/走位时目标位移阈值（格）
+C.combat_reposition_ticks = 55   -- 战斗机动点重选间隔（tick）
+C.strafe_amplitude = 3.5         -- 垂直走位幅度（格）
+C.strafe_period_ticks = 130      -- 走位摆动周期（tick）
+C.combat_orbit_step = 0.22       -- 盘旋每轮前进角度（弧度）
+
+-- 跟随编队：每架绕玩家的环形偏移半径范围（格）
+C.follow_formation_min = 3
+C.follow_formation_max = 6
+
+-- ============================================================
+-- 标记渲染上限
+-- ============================================================
+C.max_zone_markers = 64          -- 防御范围圆上限
+C.marker_target_limit = 128      -- 攻击目标标记上限
+C.marker_target_radius = 1.6     -- 目标标记圆半径（格）
+C.port_sortie_refresh_ticks = 600 -- 港口攻击 sortie 耗尽后重新标记的最小间隔（tick）
+
+-- ============================================================
+-- 移动 / 待命
+-- ============================================================
+C.move_arrive_radius = 3         -- 移动到位判定（格）
+C.return_arrive_radius = 3       -- 返回 anchor 的到位判定（格）
+
+-- ============================================================
+-- 弹药清扫
+-- ============================================================
+C.ammo_sweep_delay = 2         -- 死亡点第一次补扫延迟（tick）
+C.ammo_sweep_repeat = 3        -- 死亡点重复清扫间隔（tick）
+C.ammo_sweep_tasks = 2         -- 每 tick 最多处理的任务数
+C.ammo_sweep_radius = 8        -- 死亡点周围清扫半径（格）
+C.ammo_sweep_ttl = 10          -- 死亡点重复清扫时长（tick）
+C.ammo_sweep_queue_limit = 64  -- 待清扫队列上限
+C.player_ammo_sweep_interval = 300 -- 玩家库存扫描间隔（tick）
+C.port_ammo_sweep_interval = 300   -- 港口库存扫描间隔（tick）
 
 -- 无人机港：半径默认值与 GUI 步进
 C.port_radius_default = 20

@@ -128,13 +128,17 @@ prototypes[#prototypes + 1] = {
     "excluded-from-character-lift-weight" },
   select = {
     border_color = { 0.35, 0.65, 1.0 },
-    mode = { "any-entity" },
+    -- any-tile 让"左键单击空地"也完成一次选区（用于移动/选点），
+    -- any-entity 负责点选无人机；entity_filters 仍只允许本模组无人机。
+    mode = { "any-entity", "any-tile" },
     entity_filters = Models.all_entity_names(),
     cursor_box_type = "entity",
   },
   alt_select = {
     border_color = { 1.0, 0.70, 0.25 },
-    mode = { "nothing" },
+    -- any-tile：右键单击地面也会产生一个 1 格选区并触发
+    -- on_player_alt_selected_area；"nothing" 时单击不会触发，玩家必须先拖拽。
+    mode = { "any-tile" },
     cursor_box_type = "entity",
   },
 }

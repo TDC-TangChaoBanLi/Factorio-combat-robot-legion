@@ -24,6 +24,22 @@ local animations = require("animations")
 
 local hit_effects = require("__base__/prototypes/entity/hit-effects")
 
+-- 机体自碰撞（启动设置）：只和同一层互撞，不撞建筑/单位/水/墙。
+local collision_setting = settings.startup["crot-drone-collision"]
+local drone_collision = collision_setting and collision_setting.value or true
+local DRONE_COLLISION_MASK
+if drone_collision then
+  DRONE_COLLISION_MASK = {
+    layers = { crot_drone = true },
+    not_colliding_with_itself = false,
+  }
+else
+  DRONE_COLLISION_MASK = {
+    layers = {},
+    not_colliding_with_itself = true,
+  }
+end
+
 -- 机型 -> animations.lua 里的 graphics_set key
 local GRAPHICS_KEY = {
   defender  = "defender_unit",
@@ -108,17 +124,22 @@ local leg = {
     not_colliding_with_itself = true,
   },
   graphics_set = nil,
-  -- 让腿"不可见、不可命中、不拖慢寻位"
+  -- 让腿"不可见、不可命中、不拖慢寻位"。
+  -- 注意：这里必须保留一套非退化的腿部几何。2.1 的 SpiderLegPrototype::draw
+  -- 在髋/膝/脚三点重合（height=0、knee_height=0、mount=ground=0）时会算出
+  -- NaN，随后 FixedPointNumber 断言直接让游戏崩溃。用一个偏离中心的单腿
+  -- 目标 + 正常膝高，既看不见，也不会再产生 NaN。
   initial_movement_speed = 100,
-  minimal_step_size = 0,
+  minimal_step_size = 0.5,
   movement_acceleration = 100,
-  movement_based_position_selection_distance = 3,
-  base_position_selection_distance = 1,
-  knee_distance_factor = 1,
-  knee_height = 0,
+  movement_based_position_selection_distance = 4,
+  base_position_selection_distance = 6,
+  knee_distance_factor = 0.4,
+  knee_height = 0.8,
+  ankle_height = 0,
   hip_flexibility = 0,
-  stretch_force_scalar = 1,
-  part_length = 100000000,
+  stretch_force_scalar = 0.01, -- 必须 > 0；取极小值，避免单腿明显拖拽机体
+  part_length = 1.5,
   target_position_randomisation_distance = 0,
   walking_sound_volume_modifier = 0,
   working_sound = nil,
@@ -157,7 +178,9 @@ for _, model in ipairs(Models.MODELS) do
       },
 
       max_health = A.health(model, mk),
-      height = 1 * visual_scale,
+      -- 0 会让单腿 IK 在 draw 阶段产生 NaN（FixedPointNumber 断言崩溃）。
+      -- 0.02 格在 32px/格下不到 1px，枪口仍视觉上位于机体中心。
+      height = 0.02,
       weight = 1,
       energy_per_hit_point = 1,
       energy_source = { type = "void" },
@@ -176,7 +199,7 @@ for _, model in ipairs(Models.MODELS) do
       guns = guns,
 
       allow_passengers = false,
-      allow_remote_driving = true,  -- 允许原版蜘蛛遥控器移动；移动后由脚本切防御
+      allow_remote_driving = false, -- 本模组无人机只接受指令器，原版遥控器/SP 都不能驱动
       allow_copy_paste = false,
       create_ghost_on_death = false,
       alert_when_damaged = false,
@@ -191,10 +214,7 @@ for _, model in ipairs(Models.MODELS) do
       hit_visualization_box = { { -0.1, -1.1 }, { 0.1, -1.0 } },
       sticker_box = { { -0.1, -0.1 }, { 0.1, 0.1 } },
 
-      collision_mask = {
-        layers = {},
-        not_colliding_with_itself = true,
-      },
+      collision_mask = DRONE_COLLISION_MASK,
       trigger_target_mask = { "flying-robot" },
 
       damaged_trigger_effect = hit_effects.flying_robot(),
@@ -208,8 +228,9 @@ for _, model in ipairs(Models.MODELS) do
         legs = {
           {
             leg = Models.LEG,
-            mount_position = { 0, 0 },
-            ground_position = { 0, 0 },
+            -- 髋/脚错开，保证即使机体贴地也有非零的水平分量；这是防 NaN 的关键。
+            mount_position = { 0.35, 0 },
+            ground_position = { -0.35, 0 },
             walking_group = 1,
           },
         },

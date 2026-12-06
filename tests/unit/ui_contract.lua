@@ -173,6 +173,30 @@ function M.run()
     T:eq(find(frame2, "crot-droneui-mode-follow").spec.enabled, false, "non-owner buttons disabled")
     record.player_index = 0
 
+    -- 攻击目标计数 / 防御半径 / 移动模式标签
+    record.sortie = { targets = { 1, 2, 3 } }
+    record.attack_done = false
+    local frame_attack = new_element("frame")
+    DronePanel.render(frame_attack, player, record, entity)
+    T:truthy(find(frame_attack, "crot-droneui-attack-remaining"), "attack remaining label")
+    record.attack_done = true
+    local frame_done = new_element("frame")
+    DronePanel.render(frame_done, player, record, entity)
+    T:truthy(find(frame_done, "crot-droneui-attack-done"), "attack done label")
+    record.attack_done = false
+    record.sortie = nil
+
+    record.mode = "defend"
+    local frame_defend = new_element("frame")
+    DronePanel.render(frame_defend, player, record, entity)
+    T:truthy(find(frame_defend, "crot-droneui-defend-radius"), "defend radius label")
+
+    record.mode = "move"
+    local frame_move = new_element("frame")
+    DronePanel.render(frame_move, player, record, entity)
+    T:truthy(find(frame_move, "crot-droneui-move"), "move mode label")
+    record.mode = "attack"
+
     -- 港口面板
     local port_frame = new_element("frame")
     DronePort.render(port_frame, player, port)
@@ -182,6 +206,7 @@ function M.run()
     T:truthy(find(port_frame, "crot-port-gather-global"), "port gather global button")
     T:truthy(find(port_frame, "crot-port-radius-value"), "port radius value")
     T:truthy(find(port_frame, "crot-port-recall"), "port recall button")
+    T:truthy(find(port_frame, "crot-port-filter-hint"), "port filter hint")
     T:eq(find(port_frame, "crot-port-mode-defend").spec.enabled, false, "port current mode disabled")
 
     -- /crot-ui-selftest 构件

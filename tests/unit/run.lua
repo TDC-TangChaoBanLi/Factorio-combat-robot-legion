@@ -8,7 +8,7 @@
 local Spec = require("tests.unit.spec")
 
 local ROOT = arg[1] or "."
-package.path = ROOT .. "/prototypes/config/?.lua;" .. package.path
+package.path = ROOT .. "/prototypes/config/?.lua;" .. ROOT .. "/scripts/?.lua;" .. package.path
 
 -- apply.lua 在 require 时读取 settings.startup，这里按场景重建一个桩
 local function with_settings(overrides, fn)
@@ -148,7 +148,13 @@ with_settings({ ["crot-capacity-multiplier"] = 2.5 }, function()
 end)
 
 -- ============================================================
--- 6. UI 渲染契约（LuaJIT + GUI mock；无头环境没有玩家，只能测到渲染层）
+-- 6. AI 纯数学 + 弹药命名
+-- ============================================================
+total_failed = total_failed + require("tests.unit.ai_math").run()
+total_failed = total_failed + require("tests.unit.ammo").run()
+
+-- ============================================================
+-- 7. UI 渲染契约（LuaJIT + GUI mock；无头环境没有玩家，只能测到渲染层）
 -- ============================================================
 local UIContract = require("tests.unit.ui_contract")
 total_failed = total_failed + UIContract.run()

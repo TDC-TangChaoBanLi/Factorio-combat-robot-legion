@@ -4,10 +4,11 @@
   流程：
     1. 左键点击或拖框：选中"自己的"无人机，弹出模式面板
     2. 跟随 / 召回：立即对已选无人机生效
-    3. 防御 / 攻击：点模式后，右键点/拖地面选择守卫点/集结点
-    4. 巡逻：点模式后，右键点/拖地面添加一个航点；可连续右键添加多个，
+    3. 未点模式时右键地面：隐藏 move 模式（清空航点、到达自动转防御）
+    4. 防御 / 攻击：点模式后，右键点/拖地面选择守卫点/攻击点（攻击整批共享 sortie）
+    5. 巡逻：点模式后，右键点/拖地面添加一个航点；可连续右键添加多个，
        面板保持打开，点关闭结束
-    5. 召回：可选二次确认（crot-confirm-commander-mode-change）
+    6. 召回：可选二次确认（crot-confirm-commander-mode-change）
 
   为什么从"投掷胶囊"改成选择工具：
     投掷的落点半径无法精确控制选中了谁；用户需要点选/框选后按模式下命令。
@@ -18,6 +19,7 @@ local Deploy = require("scripts/deploy")
 local AI = require("scripts/ai")
 local UI = require("scripts/ui")
 local PatrolView = require("scripts/patrol_view")
+local Targeting = require("scripts/targeting")
 
 local M = {}
 
@@ -54,6 +56,7 @@ local function area_center(area)
 end
 
 local rebuilding = false
+local apply_point -- 前置声明：on_player_selected_area 在定义之前就会用到
 
 local function close_gui(player)
   local frame = player.gui.screen[FRAME]
@@ -113,16 +116,27 @@ local function open_gui(player)
   actions.add({ type = "button", name = "crot-commander-close", caption = { "crot.commander-close" } })
 
   local count = state and #state.units or 0
+  local modes = { follow = 0, defend = 0, attack = 0, patrol = 0, move = 0 }
+  if state then
+    for _, unit_number in ipairs(state.units) do
+      local record = storage.crot.drone[unit_number]
+      local mode = record and record.mode
+      if mode and modes[mode] then modes[mode] = modes[mode] + 1 end
+    end
+  end
   UI.label(frame, "crot-commander-stats",
     { "crot.commander-stats", count, AI.attack_gather(nil) }, UI.COLOR.accent)
+  UI.label(frame, "crot-commander-mode-counts",
+    { "crot.commander-mode-counts", count,
+      modes.follow, modes.defend, modes.attack, modes.patrol, modes.move },
+    UI.COLOR.muted)
 
-  frame.force_auto_center()
-
-  -- 面板放屏幕下方、工具栏上方；并按 E/Esc 关闭
+  -- 不要 force_auto_center：那会把面板强制放到屏幕中心。
+  -- 面板放屏幕下方、工具栏上方；并按 E/Esc 关闭。
   local resolution = player.display_resolution
   local scale = player.display_scale or 1
-  local x = math.max(8, resolution.width / scale / 2 - 170)
-  local y = math.max(120, resolution.height / scale - 250)
+  local x = math.max(8, resolution.width / scale / 2 - 190)
+  local y = math.max(120, resolution.height / scale - 300)
   frame.location = { x = x, y = y }
   player.opened = frame
 end
@@ -167,8 +181,22 @@ function M.on_player_selected_area(event)
   if not (player and player.valid) then return end
   if not is_commander_item(event, player) then return end
 
+  -- 已经选了攻击/巡逻：左键点地面也作为"选点"，不必只依赖右键拖拽。
+  local state = state_of(player.index)
+  if state and state.pending then
+    apply_point(player, state, area_center(event.area))
+    return
+  end
+
   local units = units_in_area(player, event)
   if #units == 0 then
+    -- 已经选中一批无人机时，左键点空地也当作"移动"，避免只能依赖右键拖拽。
+    local previous = state_of(player.index)
+    if previous and #previous.units > 0 and not previous.pending then
+      apply_point(player, previous, area_center(event.area))
+      return
+    end
+
     clear(player.index)
     close_gui(player)
     player.print({ "crot.commander-none" })
@@ -206,6 +234,17 @@ end
 local function apply_mode(player, state, mode, position)
   local touched = 0
 
+  -- 攻击：同一批选择共享一个 sortie，避免每架都做一次区域扫描。
+  local shared_sortie = nil
+  if mode == "attack" then
+    local first_record = storage.crot.drone[state.units[1]]
+    local first_entity = first_record and entity_of(state.units[1], first_record)
+    if first_entity then
+      shared_sortie = Targeting.create_sortie(
+        first_entity.surface, position, Targeting.attack_radius(), player.index)
+    end
+  end
+
   for _, unit_number in ipairs(state.units) do
     local record = storage.crot.drone[unit_number]
     local entity = record and entity_of(unit_number, record)
@@ -214,7 +253,15 @@ local function apply_mode(player, state, mode, position)
       if mode == "follow" then
         point = entity.position
       end
-      if Deploy.set_mode_at(record, entity, point, mode, player) then
+
+      local ok
+      if mode == "move" then
+        ok = Deploy.set_move(record, entity, point, player)
+      else
+        ok = Deploy.set_mode_at(record, entity, point, mode, player, shared_sortie)
+      end
+
+      if ok then
         touched = touched + 1
         local group = storage.crot.group[record.group_key]
         if group and (mode == "defend" or mode == "attack") then
@@ -228,7 +275,29 @@ local function apply_mode(player, state, mode, position)
   return touched
 end
 
---- 右键/框选地面：给"待定点"的模式选点；巡逻可连续添加航点
+--- 左键/右键确认一个地面点：待定模式选点；没有待定模式时执行"移动"。
+apply_point = function(player, state, position)
+  local mode = state.pending or "move"
+  local touched = apply_mode(player, state, mode, position)
+
+  if mode == "patrol" then
+    -- 保持选择与面板，允许连续点击添加航点；不要重建面板，避免选择状态被引擎关闭事件影响
+    state.waypoints = (state.waypoints or 0) + 1
+    state.pending = "patrol"
+    player.print({ "crot.commander-waypoint", touched })
+    return
+  end
+
+  if mode == "move" then
+    player.print({ "crot.commander-move", touched })
+  else
+    player.print({ "crot.commander-applied", touched, { "crot.mode-" .. mode } })
+  end
+  clear(player.index)
+  close_gui(player)
+end
+
+--- 右键/框选地面：待定模式选点；没有待定模式时直接执行"移动"。
 function M.on_player_alt_selected_area(event)
   local player = game.get_player(event.player_index)
   if not (player and player.valid) then return end
@@ -236,23 +305,9 @@ function M.on_player_alt_selected_area(event)
   if not player.gui.screen[FRAME] then return end
 
   local state = state_of(player.index)
-  if not (state and state.pending) then return end
+  if not state then return end
 
-  local mode = state.pending
-  local position = area_center(event.area)
-  local touched = apply_mode(player, state, mode, position)
-
-  if mode == "patrol" then
-    -- 保持选择与面板，允许连续右键添加航点；不要重建面板，避免选择状态被引擎关闭事件影响
-    state.waypoints = (state.waypoints or 0) + 1
-    state.pending = "patrol"
-    player.print({ "crot.commander-waypoint", touched })
-    return
-  end
-
-  player.print({ "crot.commander-applied", touched, { "crot.mode-" .. mode } })
-  clear(player.index)
-  close_gui(player)
+  apply_point(player, state, area_center(event.area))
 end
 
 -- ============================================================
@@ -328,6 +383,27 @@ function M.on_gui_click(event)
 
   local mode = name:sub(#PREFIX + 1)
 
+  -- 防御是"就地防御"：不要求选点，直接以每架无人机当前位置为守卫点。
+  if mode == "defend" then
+    local touched = 0
+    for _, unit_number in ipairs(state.units) do
+      local record = storage.crot.drone[unit_number]
+      local entity = record and entity_of(unit_number, record)
+      if record and entity then
+        local point = { x = entity.position.x, y = entity.position.y }
+        if Deploy.set_mode_at(record, entity, point, "defend", player) then
+          touched = touched + 1
+          local group = storage.crot.group[record.group_key]
+          if group then group.focus = { x = point.x, y = point.y } end
+        end
+      end
+    end
+    player.print({ "crot.commander-defense-now", touched })
+    clear(player.index)
+    close_gui(player)
+    return true
+  end
+
   if mode == "recall" then
     local confirm_needed = player.mod_settings["crot-confirm-commander-mode-change"].value
     if confirm_needed and state.confirm ~= "recall" then
@@ -351,21 +427,20 @@ function M.on_gui_click(event)
     return true
   end
 
-  -- 防御 / 攻击 / 巡逻：先立即切模式（让玩家看到反馈），再等右键精确定点
-  for _, unit_number in ipairs(state.units) do
-    local record = storage.crot.drone[unit_number]
-    local entity = record and entity_of(unit_number, record)
-    if record and entity then
-      if mode == "patrol" then
+  -- 巡逻：立即切模式（等待右键添加航点）；防御/攻击保留待定点，右键时才应用。
+  if mode == "patrol" then
+    for _, unit_number in ipairs(state.units) do
+      local record = storage.crot.drone[unit_number]
+      local entity = record and entity_of(unit_number, record)
+      if record and entity then
+        Deploy.prepare_mode(record, entity)
         record.mode = "patrol"
         record.patrol_active = false
         record.arrived_tick = nil
         record.last_destination = nil
         Deploy.apply_mode(record, entity, player)
-      else
-        Deploy.set_mode_at(record, entity, entity.position, mode, player)
+        PatrolView.refresh(record, entity)
       end
-      PatrolView.refresh(record, entity)
     end
   end
 
@@ -376,33 +451,12 @@ function M.on_gui_click(event)
   return true
 end
 
---- 原版蜘蛛遥控器：把被遥控移动的无人机切成防御，并记住目标点
-function M.on_vanilla_remote(event)
-  local player = game.get_player(event.player_index)
-  if not (player and player.valid) then return end
-
-  local position = event.position
-  for unit_number, record in pairs(storage.crot.drone) do
-    if can_command(player, record) then
-      local entity = entity_of(unit_number, record)
-      local destination = entity and entity.valid and entity.autopilot_destination
-      if destination then
-        local dx = destination.x - position.x
-        local dy = destination.y - position.y
-        if dx * dx + dy * dy <= 9 then
-          record.mode = "defend"
-          record.anchor = { x = position.x, y = position.y }
-          record.arrived_tick = nil
-          record.last_destination = nil
-          Deploy.rearm_attack(record)
-          Deploy.apply_mode(record, entity, player)
-        end
-      end
-    end
-  end
+--- 按 E/Esc 关闭指令器面板
+--- 测试/调试用：按已存在的 commander state 重建面板。
+function M.open(player)
+  if player and player.valid then open_gui(player) end
 end
 
---- 按 E/Esc 关闭指令器面板
 function M.on_gui_closed(event)
   -- open_gui 重建时会主动把 player.opened 置空；这不是玩家关闭，不能清空选择
   if rebuilding then return end

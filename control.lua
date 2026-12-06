@@ -26,39 +26,11 @@ local DronePanel = require("scripts/drone_panel")
 local UI = require("scripts/ui")
 local Models = require("prototypes/config/models")
 local Runtime = require("scripts/config")
-
--- 攻击模式的"已知目标"来源：已探明的巢穴 / 炮台
--- 注意：炮台的具体原型类型是 ammo-/electric-/fluid-/artillery-turret，
--- 没有单独的 "turret" 类型（docs 第 7.4 节里的写法是笼统叫法）。
-local TARGET_TYPES = {
-  "unit-spawner",
-  "ammo-turret",
-  "electric-turret",
-  "fluid-turret",
-  "artillery-turret",
-  "segmented-unit",
-  "spider-unit",
-}
-
---- 扫描并登记敌方目标；返回本次扫描到的数量（on_chunk_charted 与 remote 复用）
-local function scan_enemy_targets(surface, area)
-  local list = storage.crot.target[surface.index]
-  if not list then
-    list = {}
-    storage.crot.target[surface.index] = list
-  end
-
-  local found = 0
-  for _, entity in ipairs(surface.find_entities_filtered({
-    area = area,
-    force = "enemy",
-    type = TARGET_TYPES,
-  })) do
-    list[entity.unit_number] = entity
-    found = found + 1
-  end
-  return found
-end
+local Ammo = require("scripts/ammo")
+local AmmoCleanup = require("scripts/ammo_cleanup")
+local Targeting = require("scripts/targeting")
+local Markers = require("scripts/markers")
+local PatrolView = require("scripts/patrol_view")
 
 -- ============================================================
 -- 集成接口（供其它模组 / 自动化测试调用）
@@ -124,12 +96,54 @@ remote.add_interface("crot", {
       return Deploy.set_mode_at(record, entity, { x = x, y = y }, mode, player)
     end
 
-    record.mode = mode
-    if x and y then record.anchor = { x = x, y = y } end
+    if mode == "move" and x and y then
+      record.mode = "move"
+      record.anchor = { x = x, y = y }
+      record.move_target = { x = x, y = y }
+      record.move_arrived = false
+      record.waypoints = {}
+      record.waypoint_index = 1
+      record.patrol_active = false
+    else
+      record.mode = mode
+      if x and y then record.anchor = { x = x, y = y } end
+    end
     record.last_destination = nil
     record.arrived_tick = nil
     Deploy.rearm_attack(record)
     return true
+  end,
+
+  --- 测试/调试：一批无人机共享一个攻击 sortie（真实指令器路径也是共享的）
+  set_attack = function(units, x, y)
+    local sortie
+    for _, unit_number in ipairs(units or {}) do
+      local record = storage.crot.drone[unit_number]
+      local group = record and storage.crot.group[record.group_key]
+      local entity = group and group.member[unit_number]
+      if record and entity and entity.valid then
+        if not sortie then
+          sortie = Targeting.create_sortie(
+            entity.surface, { x = x, y = y }, Targeting.attack_radius(), record.player_index or 0)
+        end
+        Deploy.set_mode_at(record, entity, { x = x, y = y }, "attack", nil, sortie)
+      end
+    end
+    return sortie and sortie.id or nil
+  end,
+
+  --- 测试/调试：按 unit_number 取无人机实体
+  entity = function(unit_number)
+    local record = storage.crot.drone[unit_number]
+    if not record then return nil end
+    local group = storage.crot.group[record.group_key]
+    return group and group.member[unit_number] or nil
+  end,
+
+  --- 测试/调试：按 unit_number 取港口实体
+  port_entity = function(unit_number)
+    local port = storage.crot.port[unit_number]
+    return port and port.entity or nil
   end,
 
   --- 测试/调试：开关单架无人机的巡逻自动运行
@@ -153,7 +167,10 @@ remote.add_interface("crot", {
 
     local target = record.combat_target
     if target and not target.valid then target = nil end
+    local threat_target = record.threat_target
+    if threat_target and not threat_target.valid then threat_target = nil end
     local destination = record.last_destination
+    local sortie = record.sortie
 
     local ammo = {}
     local ammo_quality = {}
@@ -174,11 +191,29 @@ remote.add_interface("crot", {
       anchor = { x = record.anchor.x, y = record.anchor.y },
       combat_target = target and { x = target.position.x, y = target.position.y } or nil,
       combat_target_id = target and target.unit_number or nil,
+      threat_target = threat_target and { x = threat_target.position.x, y = threat_target.position.y } or nil,
+      threat_target_id = threat_target and threat_target.unit_number or nil,
       destination = destination and { x = destination.x, y = destination.y } or nil,
       gather_start = record.gather_start,
       gather = AI.attack_gather(record),
+      gather_ready = sortie and sortie.ready or 0,
       ready = record.attack_ready,
       committed = record.attack_committed,
+      attack_done = record.attack_done,
+      sortie_id = sortie and sortie.id or nil,
+      sortie_total = sortie and #sortie.targets or 0,
+      sortie_started = sortie and sortie.started or false,
+      sortie_exhausted = sortie and sortie.exhausted or false,
+      sortie_target = (sortie and sortie.current and sortie.current.valid)
+        and { x = sortie.current.position.x, y = sortie.current.position.y } or nil,
+      sortie_target_id = (sortie and sortie.current and sortie.current.valid)
+        and sortie.current.unit_number or nil,
+      move_target = record.move_target and { x = record.move_target.x, y = record.move_target.y } or nil,
+      move_arrived = record.move_arrived,
+      engaged = game.tick < (record.engaged_until or 0),
+      defend_radius = Targeting.aggro_radius(),
+      attack_radius = Targeting.attack_radius(),
+      zone_key = record.zone_key,
       waypoint_index = record.waypoint_index,
       waypoint_count = #record.waypoints,
       arrived_tick = record.arrived_tick,
@@ -189,14 +224,133 @@ remote.add_interface("crot", {
     }
   end,
 
-  --- 重新扫描某位置周围的敌方目标（on_chunk_charted 之外的补扫入口）
-  scan_targets = function(x, y, radius)
+  --- 港口库存过滤信息（测试/诊断）
+  port_inventory_info = function(unit_number)
+    return DronePort.inventory_info(unit_number)
+  end,
+
+  --- 手动清扫某个位置附近的本模组弹药（测试/兜底）
+  clean_ammo = function(x, y, radius)
     local surface = game.surfaces[1]
-    if not surface or not radius then return 0 end
-    return scan_enemy_targets(surface, {
-      { x - radius, y - radius },
-      { x + radius, y + radius },
+    if not (surface and x and y) then return 0 end
+    return AmmoCleanup.clean_area(surface, { x = x, y = y }, radius or 100)
+  end,
+
+  --- 性能基准：临时关闭 AI（仅测试用）
+  set_ai_enabled = function(enabled)
+    storage.crot.ai_enabled = enabled and true or false
+    return storage.crot.ai_enabled
+  end,
+
+  --- 攻击 sortie 状态（测试/调试）
+  sortie_info = function(unit_number)
+    local record = storage.crot.drone[unit_number]
+    local sortie = record and record.sortie
+    if not (sortie and Targeting.is_alive(sortie)) then return nil end
+    return {
+      id = sortie.id,
+      total = #sortie.targets,
+      ready = sortie.ready,
+      started = sortie.started,
+      exhausted = sortie.exhausted,
+      current_id = sortie.current and sortie.current.unit_number or nil,
+      current_position = (sortie.current and sortie.current.valid)
+        and { x = sortie.current.position.x, y = sortie.current.position.y } or nil,
+    }
+  end,
+
+  --- 测试/调试：直接打开港口自绘面板（无头/图形截图用）
+  open_port_ui = function(unit_number)
+    local player = game.players[1]
+    local port = storage.crot.port[unit_number]
+    if player and player.valid and port then
+      DronePort.open(player, port)
+      return true
+    end
+    return false
+  end,
+
+  --- 测试/调试：用一组无人机打开指令器面板
+  open_commander_ui = function(units)
+    local player = game.players[1]
+    if not (player and player.valid) then return false end
+    local position = nil
+    if units and units[1] then
+      local record = storage.crot.drone[units[1]]
+      local group = record and storage.crot.group[record.group_key]
+      local entity = group and group.member[units[1]]
+      if entity and entity.valid then position = { x = entity.position.x, y = entity.position.y } end
+    end
+    storage.crot.commander[player.index] = {
+      units = units or {},
+      position = position or { x = 0, y = 0 },
+      surface_index = player.physical_surface_index,
+    }
+    Commander.open(player)
+    return true
+  end,
+
+  --- 测试/调试：模拟点击指令器面板上的按钮
+  commander_click = function(name)
+    local player = game.players[1]
+    local frame = player and player.gui.screen["crot-commander-frame"]
+    if not (frame and frame.valid) then return false end
+
+    local function find(element)
+      if element.name == name
+        or element.name == "crot-mode-" .. name
+        or element.name == "crot-commander-" .. name then
+        return element
+      end
+      for _, child in ipairs(element.children) do
+        local found = find(child)
+        if found then return found end
+      end
+      return nil
+    end
+
+    local element = find(frame)
+    if not (element and element.valid) then return false end
+    return Commander.on_gui_click({ player_index = player.index, element = element })
+  end,
+
+  --- 测试/调试：模拟指令器选点（左键/右键地面都走同一入口）
+  commander_point = function(x, y)
+    local player = game.players[1]
+    if not (player and player.valid) then return false end
+    Commander.on_player_selected_area({
+      player_index = player.index,
+      area = {
+        left_top = { x = x - 0.5, y = y - 0.5 },
+        right_bottom = { x = x + 0.5, y = y + 0.5 },
+      },
+      entities = {},
+      surface = game.surfaces[1],
+      item = Models.COMMANDER,
     })
+    return true
+  end,
+
+  --- 测试/调试：查看指令器选择状态
+  commander_state = function()
+    local player = game.players[1]
+    local state = player and storage.crot.commander[player.index]
+    if not state then return nil end
+    local modes = { follow = 0, defend = 0, attack = 0, patrol = 0, move = 0 }
+    for _, unit_number in ipairs(state.units) do
+      local record = storage.crot.drone[unit_number]
+      if record and modes[record.mode] then modes[record.mode] = modes[record.mode] + 1 end
+    end
+    local frame = player.gui.screen["crot-commander-frame"]
+    return {
+      units = #state.units,
+      pending = state.pending,
+      waypoints = state.waypoints,
+      modes = modes,
+      panel = frame ~= nil and frame.valid or false,
+      stats = frame and frame["crot-commander-mode-counts"]
+        and frame["crot-commander-mode-counts"].caption or nil,
+    }
   end,
 
   --- 走真实投掷落地路径（create_entity + on_trigger_created）的测试入口
@@ -243,7 +397,6 @@ local function setup_storage()
 
   s.drone = s.drone or {}             -- [unit_number] = record
   s.group = s.group or {}             -- ["owner|surface"] = group
-  s.target = s.target or {}           -- [surface_index] = { [unit_number] = LuaEntity }
   s.commander = s.commander or {}     -- [player_index] = { units = {...}, position, pending }
   s.count = s.count or {}             -- [force_name][surface_index] = deployed count
 
@@ -257,7 +410,27 @@ local function setup_storage()
   s.swap_queue = s.swap_queue or {}   -- [force_name] = { target_mk, list, index }
   s.sp_dock = s.sp_dock or {}         -- [unit_number] = SpidertronPatrols dock（禁止我方无人机停靠）
   s.port_deploy = s.port_deploy or {} -- 港口投掷中的胶囊（数组，按落点匹配）
-  s.se_cleanup = s.se_cleanup or {}  -- 待清理的 SpidertronEnhancements 残骸
+
+  -- 攻击 sortie / 扫描缓存 / 地面标记
+  s.sortie = s.sortie or {}           -- [id] = sortie
+  s.sortie_id = s.sortie_id or 0
+  s.sortie_by_anchor = s.sortie_by_anchor or {}
+  s.zone_scan = s.zone_scan or {}     -- [key] = { tick, enemies }
+  s.scan_round = s.scan_round or { tick = -1, zone_used = 0, threat_used = 0, sorties_created = 0 }
+  s.zone = s.zone or {}               -- [key] = { refs, render, center, radius, ... }
+  s.marker_counts = s.marker_counts or { zone = 0, target = 0 }
+
+  -- 弹药清扫 / 提示节流
+  s.ammo_sweep = s.ammo_sweep or {}   -- [surface_index] = { {position, next_tick, expire_tick}, ... }
+  s.ammo_notice = s.ammo_notice or {}
+  s.port_clean_notice = s.port_clean_notice or {}
+  s.follow_notice = s.follow_notice or {}
+  s.player_ammo_sweep = s.player_ammo_sweep or 0
+  s.ai_enabled = (s.ai_enabled ~= false)
+
+  -- 旧版数据：目标登记表已被攻击 sortie 取代，清空释放内存
+  s.target = nil
+  s.se_cleanup = nil
 end
 
 local function on_init()
@@ -267,9 +440,8 @@ local function on_init()
 
   local diagnostics = CompatSP.diagnose()
   log(string.format(
-    "[crot] init: sp_loaded=%s integration=%s still_allowed_by_sp=%s",
+    "[crot] init: sp_loaded=%s still_allowed_by_sp=%s",
     tostring(diagnostics.sp_loaded),
-    tostring(diagnostics.integration),
     tostring(diagnostics.still_allowed_by_sp)
   ))
 end
@@ -279,10 +451,57 @@ local function on_load()
   CompatSP.exclude_from_spidertron_patrols()
 end
 
+local function migrate_records()
+  for _, record in pairs(storage.crot.drone) do
+    -- maneuver_phase / attack_counted 是 0.2.0 新字段：没有它们的就是旧存档 record。
+    local is_old = (record.maneuver_phase == nil) or (record.attack_counted == nil)
+
+    if is_old then
+      -- 旧攻击状态全部重置，由 AI 按 anchor 懒建 sortie
+      record.sortie = nil
+      record.attack_origin = nil
+      record.target_scan_tick = nil
+      record.attack_ready = false
+      record.attack_counted = false
+      record.attack_committed = false
+      record.attack_done = false
+      record.combat_target = nil
+      record.maneuver_phase = ((record.unit_number or 0) % 628) / 100
+      record.zone_key = nil
+      record.move_target = nil
+      record.move_arrived = false
+      record.combat_origin = nil
+      record.patrol_pause_start = nil
+      record.follow_cleared = false
+    end
+
+    -- 所有存档：补齐可能缺的字段；威胁/缓存是易失数据，清掉重算。
+    record.attack_counted = record.attack_counted or false
+    record.attack_ready = record.attack_ready or false
+    record.attack_committed = record.attack_committed or false
+    record.attack_done = record.attack_done or false
+    record.threat = nil
+    record.threat_target = nil
+    record.engaged_until = 0
+    record.threat_forced = false
+    record.next_threat_scan = 0
+    PatrolView.clear(record)
+    record.patrol_renders = nil
+  end
+end
+
 local function on_configuration_changed()
   setup_storage()
+  migrate_records()
+
+  -- 旧渲染句柄全部失效；清掉后由 AI/PatrolView 懒重建
+  Markers.clear_all()
+  storage.crot.zone_scan = {}
+  storage.crot.ammo_sweep = {}
+
   CompatSP.exclude_from_spidertron_patrols()
   CompatSP.scan_docks()
+  DronePort.scan_all_ports()
 end
 
 script.on_init(on_init)
@@ -296,7 +515,6 @@ script.on_configuration_changed(on_configuration_changed)
 -- 指令器是 selection-tool：左键/框选无人机，右键/框选地面选点
 script.on_event(defines.events.on_player_selected_area, Commander.on_player_selected_area)
 script.on_event(defines.events.on_player_alt_selected_area, Commander.on_player_alt_selected_area)
-script.on_event(defines.events.on_player_used_spidertron_remote, Commander.on_vanilla_remote)
 
 -- 胶囊投掷物落地时由 projectile 的 create-entity 触发：注册 + 按科技升级到最高 mk
 script.on_event(defines.events.on_trigger_created_entity, function(event)
@@ -343,10 +561,15 @@ script.on_event(defines.events.on_robot_built_entity, on_built)
 script.on_event(defines.events.script_raised_built, on_built)
 
 script.on_event(defines.events.on_entity_cloned, function(event)
-  if event.destination and event.destination.name == "sp-spidertron-dock" then
-    CompatSP.register_dock(event.destination)
+  local destination = event.destination
+  if not (destination and destination.valid) then return end
+
+  if destination.name == "sp-spidertron-dock" then
+    CompatSP.register_dock(destination)
+  elseif destination.name == Models.DRONE_PORT then
+    DronePort.register(destination)
   else
-    Deploy.on_built({ entity = event.destination })
+    Deploy.on_built({ entity = destination })
   end
 end)
 
@@ -361,57 +584,7 @@ script.on_event(defines.events.on_object_destroyed, function(event)
   Deploy.unregister(event.useful_id)
 end)
 
--- SpidertronEnhancements 的"残骸保留库存"是脚本在 on_entity_died 里创建
--- spidertron-enhancements-corpse，和 corpse 原型无关；发现我方无人机死亡后
--- 在当 tick 和随后几 tick 清理同位置的 SE 残骸，避免掉落隐藏弹药。
-local SE_CORPSE = "spidertron-enhancements-corpse"
-
-local function remove_se_corpse(entity)
-  if not (entity and entity.valid) then return end
-  if not (script.active_mods and script.active_mods["SpidertronEnhancements"]) then return end
-
-  local corpses = entity.surface.find_entities_filtered({
-    name = SE_CORPSE,
-    position = entity.position,
-    radius = 2,
-  })
-  for _, corpse in ipairs(corpses) do
-    if corpse.valid then corpse.destroy() end
-  end
-end
-
-local function track_se_corpse(entity)
-  if not (entity and entity.valid) then return end
-  remove_se_corpse(entity)
-  storage.crot.se_cleanup[#storage.crot.se_cleanup + 1] = {
-    surface_index = entity.surface.index,
-    position = { x = entity.position.x, y = entity.position.y },
-    tick = game.tick,
-  }
-end
-
-local function cleanup_se_corpses()
-  local list = storage.crot.se_cleanup
-  for i = #list, 1, -1 do
-    local item = list[i]
-    if game.tick - item.tick > 5 then
-      table.remove(list, i)
-    else
-      local surface = game.surfaces[item.surface_index]
-      if surface then
-        local corpses = surface.find_entities_filtered({
-          name = SE_CORPSE,
-          position = item.position,
-          radius = 2,
-        })
-        for _, corpse in ipairs(corpses) do
-          if corpse.valid then corpse.destroy() end
-        end
-      end
-    end
-  end
-end
--- 回收/挖掘/死亡前清空隐藏弹药，不让专属弹药掉落
+-- 回收/挖掘前清空隐藏弹药，不让专属弹药掉落
 local function clear_drone_ammo(entity)
   if entity and entity.valid and storage.crot.drone[entity.unit_number] then
     Deploy.clear_ammo(entity)
@@ -424,26 +597,28 @@ end)
 script.on_event(defines.events.on_robot_pre_mined, function(event)
   clear_drone_ammo(event.entity)
 end)
+
+-- 死亡：清实体/掉落清单、清 SE 残骸、短时队列清扫。
+-- 只处理 spider-vehicle，避免大规模战斗里每个死亡都进 Lua。
 script.on_event(defines.events.on_entity_died, function(event)
-  local entity = event.entity
-  if not (entity and entity.valid) then return end
-  clear_drone_ammo(entity)
+  AmmoCleanup.on_entity_died(event)
+end, { { filter = "type", type = "spider-vehicle" } })
 
-  if entity.force.name == "enemy" then
-    local list = storage.crot.target[entity.surface.index]
-    if list then list[entity.unit_number] = nil end
-  end
+-- 玩家捡到本模组弹药：从主库存/光标移除
+script.on_event(defines.events.on_picked_up_item, function(event)
+  AmmoCleanup.on_picked_up_item(event)
 end)
 
--- ============================================================
--- 攻击模式的目标来源：已探明的巢穴 / 炮台
--- ============================================================
-
-script.on_event(defines.events.on_chunk_charted, function(event)
-  local surface = game.get_surface(event.surface_index)
-  if not surface then return end
-  scan_enemy_targets(surface, event.area)
+-- 玩家把物品丢进实体：港口过滤 + 通用弹药清理
+script.on_event(defines.events.on_player_dropped_item_into_entity, function(event)
+  DronePort.on_item_dropped_into_entity(event)
+  AmmoCleanup.on_player_dropped_item_into_entity(event)
 end)
+
+-- 被攻击：允许下一轮 AI 立即做一次局部威胁扫描（仍有每架节流）
+script.on_event(defines.events.on_entity_damaged, function(event)
+  AI.on_entity_damaged(event)
+end, { { filter = "type", type = "spider-vehicle" } })
 
 -- ============================================================
 -- 研究 -> 换装
@@ -472,6 +647,7 @@ script.on_event(defines.events.on_tick, function()
   Deploy.tick()
   Upgrade.tick()
   DronePort.tick()
+  AmmoCleanup.tick()
 
   -- SpidertronPatrols 的 dock 不允许停靠我方无人机（发现即强制离站）
   if game.tick % 20 == 0 then
@@ -536,9 +712,8 @@ commands.add_command("crot-dump-config", "打印 CRO-TDC 当前生效的设置�
 
   local global_names = {
     "crot-follower-coefficient", "crot-ai-update-interval", "crot-aggro-radius",
-    "crot-leash-radius", "crot-dormant-timeout", "crot-regeneration-multiplier",
-    "crot-base-defence-perimeter", "crot-attack-delay",
-    "crot-attack-gather",
+    "crot-dormant-timeout", "crot-regeneration-multiplier",
+    "crot-attack-delay", "crot-attack-gather", "crot-attack-radius",
     "crot-port-deploy-interval", "crot-port-cap-limit-switch", "crot-global-deploy-budget",
     "crot-swap-batch-size", "crot-patrol-wait-seconds",
   }
@@ -547,9 +722,12 @@ commands.add_command("crot-dump-config", "打印 CRO-TDC 当前生效的设置�
     if setting then say(("%s = %s"):format(name, tostring(setting.value))) end
   end
 
+  local collision = settings.startup["crot-drone-collision"]
+  if collision then say(("crot-drone-collision = %s"):format(tostring(collision.value))) end
+
   local diagnostics = CompatSP.diagnose()
-  say(("SpidertronPatrols loaded=%s integration=%s still_allowed=%s")
-    :format(tostring(diagnostics.sp_loaded), tostring(diagnostics.integration), tostring(diagnostics.still_allowed_by_sp)))
+  say(("SpidertronPatrols loaded=%s still_allowed=%s")
+    :format(tostring(diagnostics.sp_loaded), tostring(diagnostics.still_allowed_by_sp)))
 
   if player and player.valid then
     local drones = 0
@@ -567,4 +745,13 @@ commands.add_command("crot-dump-config", "打印 CRO-TDC 当前生效的设置�
   for _, line in ipairs(lines) do
     if player and player.valid then player.print(line) else log(line) end
   end
+end)
+
+commands.add_command("crot-clean-ammo", "清扫指定半径内不在无人机本体里的本模组弹药（默认 100 格）", function(event)
+  local player = event.player_index and game.get_player(event.player_index) or nil
+  if not (player and player.valid and player.physical_surface) then return end
+
+  local radius = tonumber(event.parameter) or 100
+  local cleaned = AmmoCleanup.clean_area(player.physical_surface, player.physical_position, radius)
+  player.print(("[crot] cleaned %d ammo/corpse entit(ies) within %d tiles"):format(cleaned, radius))
 end)

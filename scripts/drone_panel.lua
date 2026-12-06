@@ -24,6 +24,7 @@ local Deploy = require("scripts/deploy")
 local AI = require("scripts/ai")
 local UI = require("scripts/ui")
 local PatrolView = require("scripts/patrol_view")
+local Targeting = require("scripts/targeting")
 
 local M = {}
 
@@ -125,6 +126,18 @@ function M.render(frame, player, record, entity)
     local source = record.attack_gather and { "crot.drone-gather-port" } or { "crot.drone-gather-global" }
     UI.label(frame, PREFIX .. "gather",
       { "crot.drone-gather", AI.attack_gather(record), source }, UI.COLOR.accent)
+
+    if record.attack_done then
+      UI.label(frame, PREFIX .. "attack-done", { "crot.drone-attack-done" }, UI.COLOR.warn)
+    elseif record.sortie then
+      UI.label(frame, PREFIX .. "attack-remaining",
+        { "crot.drone-attack-remaining", #record.sortie.targets }, UI.COLOR.accent)
+    end
+  elseif record.mode == "defend" then
+    UI.label(frame, PREFIX .. "defend-radius",
+      { "crot.drone-defend-radius", Targeting.aggro_radius() }, UI.COLOR.accent)
+  elseif record.mode == "move" then
+    UI.label(frame, PREFIX .. "move", { "crot.mode-move" }, UI.COLOR.accent)
   end
 
   if #record.waypoints > 0 then

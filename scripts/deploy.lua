@@ -22,65 +22,19 @@ local B = require("prototypes/config/balance")
 local Runtime = require("scripts/config")
 local Capacity = require("scripts/capacity")
 local PatrolView = require("scripts/patrol_view")
+local Ammo = require("scripts/ammo")
+local Targeting = require("scripts/targeting")
+local Markers = require("scripts/markers")
 
 local M = {}
 
 local ENTITY_INDEX = Models.entity_index()
 
--- 本机型在当前 mk 下应该带哪些隐藏弹药（按机型武器表）
-local function ammo_for(model, mk)
-  local list = {}
-  for _, weapon in ipairs(B.model_guns[model]) do
-    list[#list + 1] = Models.ammo_name(weapon, mk)
-  end
-  return list
-end
-
---- 把 spider_ammo 同步成"当前 mk 的隐藏弹药"，不消耗、不需要玩家操作。
---- 只清掉本模组的旧弹药，保留玩家/其它模组塞进来的物品。
-local function sync_ammo(entity, model, mk)
-  if not (entity and entity.valid) then return end
-  local inventory = entity.get_inventory(defines.inventory.spider_ammo)
-  if not inventory then return end
-
-  local quality = (entity.quality and entity.quality.name) or "normal"
-  local expected = {}
-  for _, ammo in ipairs(ammo_for(model, mk)) do expected[ammo] = true end
-
-  for i = #inventory, 1, -1 do
-    local stack = inventory[i]
-    if stack and stack.valid_for_read and stack.name:find("^drone%-ammo%-")
-      and not expected[stack.name] then
-      inventory.remove({
-        name = stack.name,
-        quality = stack.quality and stack.quality.name or "normal",
-        count = stack.count,
-      })
-    end
-  end
-  for ammo in pairs(expected) do
-    if inventory.get_item_count({ name = ammo, quality = quality }) <= 0 then
-      inventory.insert({ name = ammo, count = 1, quality = quality })
-    end
-  end
-end
+local sync_ammo = Ammo.sync
 
 --- 回收/换装/死亡前清空隐藏弹药，避免它们作为掉落物进入玩家背包
 function M.clear_ammo(entity)
-  if not (entity and entity.valid) then return end
-  local inventory = entity.get_inventory(defines.inventory.spider_ammo)
-  if not inventory then return end
-
-  for i = #inventory, 1, -1 do
-    local stack = inventory[i]
-    if stack and stack.valid_for_read and stack.name:find("^drone%-ammo%-") then
-      inventory.remove({
-        name = stack.name,
-        quality = stack.quality and stack.quality.name or "normal",
-        count = stack.count,
-      })
-    end
-  end
+  return Ammo.clear(entity)
 end
 
 --- 无人机颜色跟随玩家；无主无人机（港口）用势力色，最后兜底灰色。
@@ -221,13 +175,38 @@ function M.register(entity, player, model, mk)
     waypoint_index = 1,
     arrived_tick = nil,
     last_destination = nil,
-    combat_target = nil,   -- 攻击模式：本轮批准打击的目标实体（由组级 AI 写入）
-    attack_origin = nil,   -- 攻击模式：进入攻击时记录的位置（防御者随机机动中心）
-    gather_start = nil,    -- 攻击模式：本次集结令的计时起点
-    attack_gather = nil,   -- 攻击模式：集结数量覆盖值（港口部署时写入；nil = 用全局设置）
-    attack_ready = false,  -- 攻击模式：已到过集结点（参与"集结了几架"的计数）
-    attack_committed = false, -- 攻击模式：已获准出击（之后不再受集结数量限制）
-    patrol_active = false, -- 巡逻模式：是否已点"开始巡逻"
+
+    -- 攻击：共享 sortie + 集结/出击状态
+    sortie = nil,
+    combat_target = nil,     -- 当前主目标（攻击=建筑；防御=范围内敌人）
+    attack_ready = false,    -- 已到过集结点（粘性，参与 ready 计数）
+    attack_counted = false,  -- 是否已经计入 sortie.ready（防止重复加减）
+    attack_committed = false,-- 已获准出击
+    attack_done = false,     -- 目标全部清除，已进入返回/待命
+    gather_start = nil,
+    attack_gather = nil,     -- 港口部署时的集结数量覆盖值
+
+    -- 交战/走位
+    threat = nil,            -- { entity = LuaEntity, tick = n }
+    threat_target = nil,
+    engaged_until = 0,
+    threat_forced = false,   -- 被攻击后允许下一次 AI 轮补扫
+    next_threat_scan = 0,
+    maneuver_phase = ((unit_number or 0) % 628) / 100,
+    combat_origin = nil,     -- 巡逻模式：进入交战时的位置
+
+    -- 防御范围标记（与其它无人机共享）
+    zone_key = nil,
+
+    -- 隐藏移动模式
+    move_target = nil,
+    move_arrived = false,
+
+    patrol_active = false,
+    patrol_pause_start = nil,
+    follow_cleared = false,
+    follow_offset_pending = false,
+    follow_offset_warned = nil,
   }
 
   Capacity.add(player.force.name, surface.index, 1)
@@ -243,42 +222,88 @@ function M.register(entity, player, model, mk)
   return group
 end
 
---- 新的攻击集结令：清掉上一轮打击目标与"已到位/已出击"状态，让 AI 重新计时。
---- 只有"下达攻击指令"的地方才调用；换装（apply_mode）不要调用，否则会打断进行中的攻击。
-function M.rearm_attack(record)
-  if not record then return end
-  record.combat_target = nil
-  record.gather_start = nil
-  record.attack_ready = false
-  record.attack_committed = false
+local function clear_move(record)
+  record.move_target = nil
+  record.move_arrived = false
+  record.combat_origin = nil
+  record.patrol_pause_start = nil
 end
 
---- 在某个坐标给单架无人机下达模式指令（指令器与无人机面板共用）。
---- recall 不在此处理（需要玩家库存，留在 commander.lua）。
-function M.set_mode_at(record, entity, position, mode, player)
+local function reset_threat(record)
+  record.threat = nil
+  record.threat_target = nil
+  record.engaged_until = 0
+  record.threat_forced = false
+  record.next_threat_scan = 0
+end
+
+--- 清掉上一轮攻击状态（下新的攻击命令/切模式时调用；换装不调用）。
+function M.rearm_attack(record)
+  if not record then return end
+  Targeting.release(record)
+  record.attack_ready = false
+  record.attack_counted = false
+  record.attack_committed = false
+  record.attack_done = false
+  record.gather_start = nil
+  record.combat_target = nil
+  record.last_destination = nil
+  reset_threat(record)
+end
+
+--- 切模式前的公共清理：释放旧攻击 sortie / 防御范围 / 移动目标 / 威胁状态。
+function M.prepare_mode(record, entity)
+  Targeting.release(record)
+  Markers.release_zone(record)
+  clear_move(record)
+  record.arrived_tick = nil
+  record.last_destination = nil
+  reset_threat(record)
+end
+
+--- 在某个坐标给单架无人机下达模式指令（指令器 / 无人机面板 / 港口 / remote 共用）。
+--- shared_sortie：同一批攻击命令共享一个 sortie，避免每架都扫描一次。
+function M.set_mode_at(record, entity, position, mode, player, shared_sortie)
   if not (record and entity and entity.valid) then return false end
+
+  -- 任何模式切换都先释放旧攻击 sortie / 防御范围引用
+  M.prepare_mode(record, entity)
 
   if mode == "follow" then
     record.mode = "follow"
     record.anchor = { x = entity.position.x, y = entity.position.y }
     M.apply_mode(record, entity, player)
 
-  elseif mode == "defend" or mode == "attack" then
-    record.mode = mode
+  elseif mode == "defend" then
+    record.mode = "defend"
     record.anchor = { x = position.x, y = position.y }
-    if mode == "attack" then
-      record.attack_origin = { x = entity.position.x, y = entity.position.y }
-    end
-    record.arrived_tick = nil
-    M.rearm_attack(record)
+    Markers.assign_zone(record, record.anchor, Targeting.aggro_radius(), "defend")
+    M.apply_mode(record, entity, player)
+
+  elseif mode == "attack" then
+    record.mode = "attack"
+    record.anchor = { x = position.x, y = position.y }
+    local player_index = (player and player.valid and player.index) or record.player_index or 0
+    local sortie = shared_sortie
+      or Targeting.create_sortie(entity.surface, position, Targeting.attack_radius(), player_index)
+    if sortie then Targeting.assign(record, sortie) end
+    record.gather_start = game.tick
     M.apply_mode(record, entity, player)
 
   elseif mode == "patrol" then
     record.mode = "patrol"
-    record.arrived_tick = nil
     record.waypoints[#record.waypoints + 1] = { x = position.x, y = position.y }
     if #record.waypoints == 1 then record.waypoint_index = 1 end
-    record.last_destination = nil
+    M.apply_mode(record, entity, player)
+
+  elseif mode == "move" then
+    record.mode = "move"
+    record.anchor = { x = position.x, y = position.y } -- 到达后转防御的落点
+    record.move_target = { x = position.x, y = position.y }
+    record.move_arrived = false
+    record.waypoints = {}
+    record.waypoint_index = 1
+    record.patrol_active = false
     M.apply_mode(record, entity, player)
 
   else
@@ -289,14 +314,23 @@ function M.set_mode_at(record, entity, position, mode, player)
   return true
 end
 
+--- 指令器右键地面：移动到目标点，到达后自动转防御。
+function M.set_move(record, entity, position, player)
+  return M.set_mode_at(record, entity, position, "move", player)
+end
+
 --- 把 record.mode 落到实体上（follow 用引擎原生跟随）
 function M.apply_mode(record, entity, player)
   if not (entity and entity.valid) then return end
 
   if record.mode == "follow" and player and player.valid and player.character then
     entity.follow_target = player.character
+    -- follow_offset 由 AI 在下一轮设置（包 pcall，兼容不可写的情况）
+    record.follow_offset_pending = true
+    record.follow_cleared = false
   else
     entity.follow_target = nil
+    record.follow_offset_pending = false
   end
 
   if record.mode ~= "patrol" then
@@ -328,6 +362,7 @@ end
 --- 调用前 swap 已把 group.member 的旧 key 换成新实体。
 function M.register_no_side_effects(entity, old_record, mk)
   local unit_number = entity.unit_number
+  local old_unit_number = old_record.unit_number
 
   PatrolView.clear(old_record)
 
@@ -345,15 +380,38 @@ function M.register_no_side_effects(entity, old_record, mk)
     waypoint_index = old_record.waypoint_index,
     arrived_tick = old_record.arrived_tick,
     last_destination = nil,
-    -- 换装不打断进行中的攻击：目标、集结计数与出击状态原样继承
+
+    -- 换装不打断进行中的攻击：sortie / 目标 / 集结计数与出击状态原样继承
+    sortie = old_record.sortie,
     combat_target = old_record.combat_target,
-    attack_origin = old_record.attack_origin,
+    attack_ready = old_record.attack_ready,
+    attack_counted = old_record.attack_counted,
+    attack_committed = old_record.attack_committed,
+    attack_done = old_record.attack_done,
     gather_start = old_record.gather_start,
     attack_gather = old_record.attack_gather,
-    attack_ready = old_record.attack_ready,
-    attack_committed = old_record.attack_committed,
+
+    threat = old_record.threat,
+    threat_target = old_record.threat_target,
+    engaged_until = old_record.engaged_until or 0,
+    threat_forced = old_record.threat_forced,
+    next_threat_scan = old_record.next_threat_scan or 0,
+    maneuver_phase = old_record.maneuver_phase,
+    combat_origin = old_record.combat_origin,
+    zone_key = old_record.zone_key,
+    move_target = old_record.move_target,
+    move_arrived = old_record.move_arrived,
     patrol_active = old_record.patrol_active,
+    patrol_pause_start = old_record.patrol_pause_start,
+    follow_cleared = old_record.follow_cleared,
   }
+
+  -- sortie.users 按 unit_number 索引：换装后必须把旧编号换成新编号，
+  -- 否则 sortie 的引用计数永远减不掉。
+  if old_record.sortie then
+    Targeting.rekey(old_record.sortie, old_unit_number, unit_number)
+    old_record.sortie = nil
+  end
 
   script.register_on_object_destroyed(entity)
 
@@ -372,6 +430,8 @@ function M.unregister(unit_number)
   local record = storage.crot.drone[unit_number]
   if not record then return end
 
+  Targeting.release(record)
+  Markers.release_zone(record)
   PatrolView.clear(record)
   storage.crot.drone[unit_number] = nil
   Capacity.add(record.force_name, record.surface_index, -1)

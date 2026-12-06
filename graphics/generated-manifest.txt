@@ -19,9 +19,4 @@ graphics/icons/sentry-icon.png
 graphics/icons/destroyer-icon.png
 graphics/entity/drone-port/drone-port.png
 graphics/entity/drone-port/drone-port-shadow.png
-graphics/icons/weapon-mg-gray.png
-graphics/icons/weapon-laser-gray.png
-graphics/icons/weapon-arc-gray.png
-graphics/icons/ammo-mg-gray.png
-graphics/icons/ammo-laser-gray.png
-graphics/icons/ammo-arc-gray.png
+graphics/entity/drone-port/drone-port-hatch.png

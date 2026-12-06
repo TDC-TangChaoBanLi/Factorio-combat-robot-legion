@@ -15,7 +15,8 @@ $harness = Join-Path $root '.harness'
 $mods = Join-Path $harness 'mods'
 $modName = 'combat-robot-overhaul-tdc'
 $modDir = Join-Path $mods $modName
-$exe = 'e:\games\steam\steamapps\common\Factorio\bin\x64\factorio.exe'
+$exe = $env:FACTORIO_EXE
+if (-not $exe) { $exe = 'e:\games\steam\steamapps\common\Factorio\bin\x64\factorio.exe' }
 
 if (-not (Test-Path $exe)) { throw "找不到 Factorio: $exe" }
 
@@ -28,6 +29,10 @@ if ($LASTEXITCODE -ge 8) { throw "robocopy 失败: $LASTEXITCODE" }
 #    然后只启用 base + 本 mod，绝不继承用户真实存档的 mod 列表
 # 删除旧的 mod-settings.dat：否则第一次运行时的默认值会被记住，覆盖后续改过的默认值
 Remove-Item (Join-Path $mods 'zz_crot_test') -Recurse -Force -ErrorAction SilentlyContinue
+Remove-Item (Join-Path $mods 'zz_crot_perf') -Recurse -Force -ErrorAction SilentlyContinue
+Remove-Item (Join-Path $mods 'zz_crot_perf_noai') -Recurse -Force -ErrorAction SilentlyContinue
+Remove-Item (Join-Path $mods 'zz_crot_visual') -Recurse -Force -ErrorAction SilentlyContinue
+Remove-Item (Join-Path $mods 'zz_crot_command') -Recurse -Force -ErrorAction SilentlyContinue
 Remove-Item (Join-Path $mods 'mod-settings.dat') -Force -ErrorAction SilentlyContinue
 
 @"

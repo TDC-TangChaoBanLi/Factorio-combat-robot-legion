@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-r"""Generate the CRO-TDC *custom* sprites with Pillow.
+r"""Generate the CRO-TDC *icon* sprites with Pillow.
 
 Design rule (vanilla first):
   * Item / entity / technology icons are vanilla base icons (referenced at the
@@ -7,7 +7,10 @@ Design rule (vanilla first):
     of our small "drone badge" overlays layered on top.
   * Only the things vanilla has no equivalent for are drawn here: the drone
     badge overlay, the four mode icons (GUI), the minimap silhouettes and the
-    2x2 drone port building picture.
+    grayscale ammo/weapon glyphs.
+  * The 2x2 drone port building + hatch animation is rendered by
+    tools/gen-port.py (bpy); this script only registers those three PNGs in the
+    manifest so check-assets verifies them.
 
 Outputs
 -------
@@ -15,7 +18,8 @@ graphics/icons/crot-badge-*.png       drone / mk2 / mk3 overlays (32px)
 graphics/icons/crot-badge-big.png     overlay for 256px technology icons
 graphics/icons/crot-mode-*.png        transparent GUI glyphs (32px)
 graphics/icons/<model>-icon.png       minimap silhouettes (64px)
-graphics/entity/drone-port/*.png      vanilla-style 2x2 building + shadow
+graphics/icons/ammo-*.png             grayscale ammo glyphs (64px)
+graphics/icons/weapon-*.png           colored weapon glyphs (64px)
 graphics/generated-manifest.txt       checked by tools/check-assets.ps1
 .harness/art-preview/sheet.png        contact sheet for humans (not shipped)
 
@@ -270,154 +274,6 @@ def minimap_icon(model, accent, size=64):
     return img
 
 
-# ---------------------------------------------------------------- port building
-def port_picture(size=128):
-    """Vanilla-style 2x2 industrial pad, drawn in a slight top-down perspective."""
-    s = size * SS
-    img = Image.new("RGBA", (s, s), (0, 0, 0, 0))
-    d = ImageDraw.Draw(img)
-
-    # --- top face (bevelled octagon)
-    top = [(s * 0.10, s * 0.06), (s * 0.90, s * 0.06),
-           (s * 0.96, s * 0.12), (s * 0.96, s * 0.68),
-           (s * 0.90, s * 0.74), (s * 0.10, s * 0.74),
-           (s * 0.04, s * 0.68), (s * 0.04, s * 0.12)]
-    mask = Image.new("L", (s, s), 0)
-    ImageDraw.Draw(mask).polygon(top, fill=255)
-    img.alpha_composite(Image.composite(
-        vertical_gradient(s, (124, 124, 114), (86, 87, 80)),
-        Image.new("RGBA", (s, s), (0, 0, 0, 0)), mask))
-
-    d = ImageDraw.Draw(img)
-    d.polygon(top, outline=_rgba(OUTLINE), width=max(2, int(s * 0.010)))
-
-    # front face
-    front = [(s * 0.04, s * 0.68), (s * 0.10, s * 0.74),
-             (s * 0.90, s * 0.74), (s * 0.96, s * 0.68),
-             (s * 0.96, s * 0.90), (s * 0.90, s * 0.95),
-             (s * 0.10, s * 0.95), (s * 0.04, s * 0.90)]
-    d.polygon(front, fill=_rgba((64, 65, 59)), outline=_rgba(OUTLINE),
-              width=max(2, int(s * 0.010)))
-
-    # panel seams on the top face
-    seam = _rgba((58, 59, 53), 220)
-    d.line([(s * 0.10, s * 0.30), (s * 0.90, s * 0.30)], fill=seam,
-           width=max(1, int(s * 0.008)))
-    d.line([(s * 0.10, s * 0.64), (s * 0.90, s * 0.64)], fill=seam,
-           width=max(1, int(s * 0.008)))
-    for x in (0.20, 0.80):
-        d.line([(s * x, s * 0.08), (s * x, s * 0.72)], fill=seam,
-               width=max(1, int(s * 0.007)))
-
-    # rivets
-    for x in (0.09, 0.91):
-        for y in (0.115, 0.705):
-            r = s * 0.016
-            d.ellipse([s * x - r, s * y - r, s * x + r, s * y + r],
-                      fill=_rgba((94, 94, 86)), outline=_rgba(OUTLINE))
-            d.ellipse([s * x - r * 0.45, s * y - r * 0.45,
-                       s * x + r * 0.45, s * y + r * 0.45],
-                      fill=_rgba((150, 148, 136)))
-
-    # vents on both sides of the top face
-    for side in (0.13, 0.87):
-        for k in range(3):
-            y = s * (0.38 + k * 0.045)
-            d.rectangle([s * side - s * 0.035, y, s * side + s * 0.035, y + s * 0.016],
-                        fill=_rgba((40, 41, 37)))
-
-    # landing hatch (recessed circle with a metal rim)
-    c = (s * 0.50, s * 0.45)
-    R = s * 0.235
-    d.ellipse([c[0] - R * 1.12, c[1] - R * 1.12, c[0] + R * 1.12, c[1] + R * 1.12],
-              fill=_rgba((73, 74, 67)), outline=_rgba(OUTLINE),
-              width=max(2, int(s * 0.009)))
-    d.ellipse([c[0] - R, c[1] - R, c[0] + R, c[1] + R],
-              fill=_rgba((50, 51, 46)), outline=_rgba(BRASS, 220),
-              width=max(2, int(s * 0.012)))
-    d.ellipse([c[0] - R * 0.80, c[1] - R * 0.80, c[0] + R * 0.80, c[1] + R * 0.80],
-              outline=(255, 255, 255, 45), width=max(1, int(s * 0.008)))
-
-    # inward chevrons (landing markings)
-    for k in range(4):
-        ang = math.radians(45 + 90 * k)
-        px = c[0] + math.cos(ang) * R * 0.66
-        py = c[1] + math.sin(ang) * R * 0.66
-        size_c = s * 0.030
-        left = (px - math.cos(ang) * size_c + math.sin(ang) * size_c,
-                py - math.sin(ang) * size_c - math.cos(ang) * size_c)
-        tip = (px + math.cos(ang) * size_c, py + math.sin(ang) * size_c)
-        right = (px - math.cos(ang) * size_c - math.sin(ang) * size_c,
-                 py - math.sin(ang) * size_c + math.cos(ang) * size_c)
-        d.polygon([left, tip, right], fill=_rgba(STEEL, 235))
-
-    # parked drone decal
-    decal = Image.new("RGBA", (s, s), (0, 0, 0, 0))
-    _drone_silhouette(ImageDraw.Draw(decal), s, (c[0], c[1] + s * 0.005),
-                      R * 0.46, STEEL_LIGHT, HAZARD)
-    img.alpha_composite(decal)
-
-    # hazard stripe band on the front face
-    stripe_h = int(s * 0.050)
-    y0 = int(s * 0.845)
-    clip = Image.new("L", (s, s), 0)
-    ImageDraw.Draw(clip).polygon(
-        [(s * 0.10, s * 0.78), (s * 0.90, s * 0.78),
-         (s * 0.90, s * 0.92), (s * 0.10, s * 0.92)], fill=255)
-    stripes = Image.new("RGBA", (s, s), (0, 0, 0, 0))
-    sd = ImageDraw.Draw(stripes)
-    sd.rectangle([s * 0.10, y0, s * 0.90, y0 + stripe_h],
-                 fill=_rgba((48, 48, 43), 235))
-    step = s * 0.070
-    x = s * 0.06
-    while x < s * 0.94:
-        sd.polygon([(x, y0 + stripe_h), (x + step * 0.5, y0),
-                    (x + step, y0), (x + step * 0.5, y0 + stripe_h)],
-                   fill=_rgba(HAZARD, 245))
-        x += step
-    stripes.putalpha(Image.composite(stripes.getchannel("A"),
-                                     Image.new("L", (s, s), 0), clip))
-    img.alpha_composite(stripes)
-
-    # antenna + beacon on the top-left corner
-    ax, ay = s * 0.14, s * 0.12
-    d.line([(ax, ay), (ax + s * 0.02, ay - s * 0.075)], fill=_rgba(STEEL_DARK),
-           width=max(2, int(s * 0.010)))
-    beacon = Image.new("RGBA", (s, s), (0, 0, 0, 0))
-    bd = ImageDraw.Draw(beacon)
-    bx, by = ax + s * 0.02, ay - s * 0.075
-    br = s * 0.014
-    bd.ellipse([bx - br, by - br, bx + br, by + br], fill=_rgba(BEACON))
-    img.alpha_composite(beacon.filter(ImageFilter.GaussianBlur(s * 0.006)))
-    img.alpha_composite(beacon)
-
-    # weathering: fixed-seed dirt speckles + rust streaks
-    rng = random.Random(20261205)
-    noise = Image.new("RGBA", (s, s), (0, 0, 0, 0))
-    nd = ImageDraw.Draw(noise)
-    for _ in range(int(s * 1.2)):
-        x = rng.uniform(s * 0.05, s * 0.95)
-        y = rng.uniform(s * 0.06, s * 0.92)
-        l = rng.uniform(1, 4) * s / 512
-        nd.ellipse([x, y, x + l, y + l],
-                   fill=(*RUST, rng.randint(10, 40)))
-    img.alpha_composite(noise)
-
-    return img
-
-
-def port_shadow(width=160, height=80):
-    s = max(width, height) * SS
-    img = Image.new("RGBA", (s, s), (0, 0, 0, 0))
-    d = ImageDraw.Draw(img)
-    pad = int(s * 0.10)
-    d.ellipse([pad, pad * 1.6, s - pad, s - pad * 1.1], fill=(0, 0, 0, 130))
-    img = img.filter(ImageFilter.GaussianBlur(int(s * 0.035)))
-    return img.resize((width, height), LANCZOS)
-
-
-# ---------------------------------------------------------------- main
-
 # ---------------------------------------------------------------- ammo icons (grayscale)
 def ammo_icon(kind):
     """64px grayscale ammo glyphs (bullet / laser / arc). No vanilla art copied."""
@@ -555,19 +411,18 @@ def build_all():
         save_icon(f"{model}-icon.png", img, 64)
         preview.append((f"map-{model}", img, 64))
 
-    # 2x2 drone port building
-    picture = port_picture(128)
-    save_entity("drone-port.png", picture, 128)
-    shadow = port_shadow(160, 80)
-    ENTITY_DIR.mkdir(parents=True, exist_ok=True)
-    shadow.save(ENTITY_DIR / "drone-port-shadow.png")
+    # The 2x2 drone port building + hatch animation are rendered by
+    # tools/gen-port.py (bpy).  Keep them in the manifest so check-assets
+    # verifies the committed PNGs.
+    GENERATED.append("graphics/entity/drone-port/drone-port.png")
     GENERATED.append("graphics/entity/drone-port/drone-port-shadow.png")
+    GENERATED.append("graphics/entity/drone-port/drone-port-hatch.png")
 
     MANIFEST.parent.mkdir(parents=True, exist_ok=True)
     MANIFEST.write_text("\n".join(GENERATED) + "\n", encoding="utf-8")
 
     PREVIEW_DIR.mkdir(parents=True, exist_ok=True)
-    sheet = build_sheet(preview, picture)
+    sheet = build_sheet(preview)
     sheet.save(PREVIEW_DIR / "sheet.png")
 
     print(f"generated {len(GENERATED)} files")
@@ -575,10 +430,10 @@ def build_all():
     print(f"manifest: {MANIFEST}")
 
 
-def build_sheet(preview, picture):
+def build_sheet(preview):
     cell = 150
     cols = 4
-    rows = (len(preview) + cols - 1) // cols + 1
+    rows = (len(preview) + cols - 1) // cols
     width = cell * cols
     height = cell * rows
     sheet = Image.new("RGBA", (width, height), (22, 22, 20, 255))
@@ -599,12 +454,6 @@ def build_sheet(preview, picture):
         d.text((x + 8, y + 8), name, fill=(210, 205, 190, 255), font=font)
         d.rectangle([x, y, x + cell - 1, y + cell - 1], outline=(56, 55, 48, 255))
 
-    y = (rows - 1) * cell
-    sheet.alpha_composite(finish(picture, 128), (8, y + 16))
-    d.text((8 + 128 + 12, y + 8), "drone-port 2x2 (128px, scale 0.5)",
-           fill=(210, 205, 190, 255), font=font)
-    d.text((8 + 128 + 12, y + 24), "vanilla-style building picture",
-           fill=(150, 146, 132, 255), font=font)
     return sheet
 
 

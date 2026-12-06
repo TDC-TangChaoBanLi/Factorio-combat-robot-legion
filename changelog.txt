@@ -1,4 +1,63 @@
 ---------------------------------------------------------------------------------------------------
+Version: 0.2.2
+Date: 2026-12-06
+  Info:
+    - 攻击标记补上 type="turret" 的 worm 炮台（之前只标记虫巢/机枪炮台等）。
+    - 港口模型只做正交 45° 从南向北渲染，模型和图片都不做拉伸；贴图 160×218。
+    - 港口不再显示原版容器槽位：点击后关掉原版窗口，自绘面板只显示胶囊种类/品质/数量，
+      并提供“存入光标胶囊 / 取出全部胶囊”。
+    - 指令器：防御改为就地生效，不再要求选点；攻击/巡逻支持左键或右键单击选点
+      （alt_select 改 any-tile）；面板固定到屏幕下方，显示已选数量与各模式数量。
+    - 原版/SP 蜘蛛遥控器：每 tick 把本模组无人机从 remote selection 剔除，防止被选中/移动。
+  Changes:
+    - fix(targeting): include generic "turret" (worms) in attack and combat scans
+    - fix(port): plain 45-degree orthographic render, no stretch, 160x218 sprites; custom stock summary UI
+    - fix(commander): defend-in-place, left/right-click points, bottom panel, mode counts
+    - fix(compat): strip drones from vanilla/SP spidertron remote selection
+---------------------------------------------------------------------------------------------------
+
+Version: 0.2.1
+Date: 2026-12-06
+  Info:
+    - 修复投掷无人机胶囊生成时闪退：单腿在 height=0 / 髋膝脚共面时算出 NaN，
+      2.1 渲染线程在 SpiderLegPrototype::draw 触发 FixedPointNumber 断言。
+      机体高度改为 0.02，腿部改用正常膝高/腿长/错开的髋脚位置。
+    - 无人机港口贴图按原版管线重渲染：正交、俯角 45°、从南向北，渲染后纵向拉伸 √2；
+      修正 2×2 港口在游戏里看起来像 4×4 的比例问题，舱门动画与静态图重新对齐。
+    - 补充港口实现方式调研（container / linked-container / 组装机 / 物流箱 / 无限箱）。
+  Changes:
+    - fix(entities): non-degenerate spider leg geometry; height 0.02 instead of 0
+    - fix(port): 45-degree orthographic camera + sqrt(2) stretch; 160x307 sprite
+    - docs(port): implementation alternatives and recommendation
+---------------------------------------------------------------------------------------------------
+
+Version: 0.2.0
+Date: 2026-12-06
+  Info:
+    - 攻击模式重做：命令时标记范围内敌方建筑，集结后全队共享最近目标一起出击；
+      目标摧毁后转下一个剩余标记，全部清除后返回右键设置的攻击点待命；无建筑时先回命令点再防御待命。
+    - 防御模式画防御范围圆；范围内出现敌人会主动接近/盘旋，清空后回守卫点。
+    - 跟随模式不再瞬移：距离超过 200 格或跨地表时就地转防御，并提示机主。
+    - 交战走位叠加到所有模式：攻击/移动途中边打边走位，跟随边跟边走位，巡逻在交战点附近走位。
+    - 指令器框选后右键地面 = 移动（隐藏 move 模式）；到达后自动转防御；清空巡逻航点。
+    - 原版蜘蛛遥控器不再能驱动本模组无人机（allow_remote_driving = false）。
+    - 无人机港：过滤库存（只接受三种无人机胶囊）、bpy 渲染的 2×2 工业风建筑、部署落地时舱门开合动画。
+    - 机体自碰撞（启动设置可关）；自定义碰撞层只让无人机互相碰撞。
+    - 枪口高度修正：height=0，射击/开火特效回到机体中心。
+    - 隐藏弹药清理：死亡 loot/SE 残骸/地面/容器/玩家拾取/港口全覆盖，另有 /crot-clean-ammo。
+    - 性能：AI 分桶、共享区域扫描/预算、sortie 目标缓存、标记去重；1000 架实测 AI 差值约 1.0~1.7 ms/tick。
+  Changes:
+    - feat(ai): marked-building sorties with shared target, gather, return and defend standby
+    - feat(ai): defend zone marker, pursuit, leash removed
+    - feat(ai): combat weave in every mode; follow breaks into defend instead of teleporting
+    - feat(commander): right-click move command; spidertron remote no longer drives drones
+    - feat(port): filtered inventory, bpy art, hatch animation, non-capsule cleanup
+    - feat(entities): self-collision layer + startup setting; muzzle height 0
+    - feat(ammo): death/loot/SE corpse/pickup/periodic cleanup
+    - perf(ai): bucketed updates, shared zone scans, sortie/scan budgets, marker dedupe
+    - docs: rewrite AI/mode/port/perf/limits pages; locale keys for move/follow-break/port filter
+---------------------------------------------------------------------------------------------------
+
 Version: 0.1.13
 Date: 2026-12-06
   Info:

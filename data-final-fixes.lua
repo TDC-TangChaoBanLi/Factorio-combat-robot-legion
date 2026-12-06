@@ -141,6 +141,8 @@ if A.flag("crot-debug-print-balance", false) then
     end
   end
   check("spider-leg", Models.LEG)
+  check("collision-layer", "crot_drone")
+  check("animation", Models.PORT_HATCH_ANIMATION)
 
   -- 3 把 gun + 9 个隐藏弹药 + 6 条 beam
   for _, weapon in ipairs(Models.WEAPONS) do
@@ -163,7 +165,7 @@ if A.flag("crot-debug-print-balance", false) then
   check("shortcut", "give-crot-drone-commander")
 
   if #missing == 0 then
-    log("[crot] prototype self-check: OK (9 drones, 3 guns, 9 ammo, 6 beams, 3 recipes, 3 techs)")
+    log("[crot] prototype self-check: OK (9 drones, 3 guns, 9 ammo, 6 beams, 3 recipes, 3 techs, port hatch, drone layer)")
   else
     log("[crot] prototype self-check: MISSING -> " .. table.concat(missing, ", "))
   end

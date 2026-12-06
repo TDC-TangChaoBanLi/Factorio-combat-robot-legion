@@ -1,5 +1,5 @@
 --[[
-  作用：全部模组设置项定义（33 项 = 启动 11 + 全局运行 16 + 每用户运行 6）
+  作用：全部模组设置项定义（26 项 = 启动 8 + 全局运行 14 + 每用户运行 4）
   生效阶段：data（设置项本身修改后需重启；其中 runtime 类的"值"可在游戏内改）
   关联设置：见各项注释；被读取的位置见 docs 第 13.4 节
   修改说明：只想改"默认值"就改 default_value；改范围就改 minimum_value / maximum_value。
@@ -66,9 +66,9 @@ S[#S + 1] = {
 }
 S[#S + 1] = {
   type = "bool-setting",
-  name = "crot-sp-patrol-integration",
+  name = "crot-drone-collision",
   setting_type = "startup",
-  default_value = false,
+  default_value = true,
   order = "b2",
 }
 S[#S + 1] = {
@@ -108,15 +108,6 @@ S[#S + 1] = {
   minimum_value = 8,
   maximum_value = 200,
   order = "a3",
-}
-S[#S + 1] = {
-  type = "double-setting",
-  name = "crot-leash-radius",
-  setting_type = "runtime-global",
-  default_value = 48,
-  minimum_value = 8,
-  maximum_value = 500,
-  order = "a4",
 }
 S[#S + 1] = {
   type = "int-setting",

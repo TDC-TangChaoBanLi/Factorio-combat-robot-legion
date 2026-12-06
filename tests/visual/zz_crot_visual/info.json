@@ -1,0 +1,8 @@
+{
+  "name": "zz_crot_visual",
+  "version": "0.0.1",
+  "title": "CRO-TDC visual test",
+  "author": "test",
+  "factorio_version": "2.1",
+  "dependencies": ["base", "combat-robot-overhaul-tdc"]
+}
