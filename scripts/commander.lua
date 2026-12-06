@@ -30,6 +30,7 @@ local Capacity = require("scripts/capacity")
 local AI = require("scripts/ai")
 local UI = require("scripts/ui")
 local PatrolView = require("scripts/patrol_view")
+local MoveView = require("scripts/move_view")
 local Targeting = require("scripts/targeting")
 local Markers = require("scripts/markers")
 local Math = require("scripts/ai_math")
@@ -172,6 +173,17 @@ local function counts_caption(state)
   }
 end
 
+--- 选择巡逻模式，或已选无人机里本来就有巡逻模式时，才显示巡逻操作按钮。
+local function has_patrol(state)
+  if not state then return false end
+  if state.pending == "patrol" then return true end
+  for _, unit_number in ipairs(state.units) do
+    local record = storage.crot.drone[unit_number]
+    if record and record.mode == "patrol" then return true end
+  end
+  return false
+end
+
 local function set_enabled(element, enabled)
   if element and element.valid then
     element.enabled = enabled and true or false
@@ -203,9 +215,12 @@ local function refresh_gui(player)
     end
   end
 
+  local recall = frame[PREFIX .. "recall"]
+  set_enabled(recall, has_units)
+
   local actions = frame[ACTIONS]
   if actions and actions.valid then
-    set_enabled(actions[PREFIX .. "recall"], has_units)
+    actions.visible = has_patrol(state)
     local waypoints = total_waypoints(state)
     set_enabled(actions["crot-commander-patrol-start"], has_units and waypoints > 0)
     set_enabled(actions["crot-commander-patrol-stop"], has_units and waypoints > 0)
@@ -229,6 +244,8 @@ local function open_gui(player)
     caption = { "crot.commander-title" },
     direction = "vertical",
   })
+  -- 固定宽度，右侧贴边；模式图标纵向排列。
+  frame.style.width = 280
 
   local header = frame.add({
     type = "flow",
@@ -243,36 +260,58 @@ local function open_gui(player)
     tooltip = { "crot.commander-help-tooltip" },
   })
 
-  UI.mode_buttons(frame, PREFIX, state.pending, has_units)
+  UI.separator(frame)
 
+  -- 模式：原版图标，纵向一列；不写文字，只给 tooltip。
+  local modes = frame.add({
+    type = "table",
+    name = PREFIX .. "row",
+    column_count = 1,
+  })
+  for _, mode in ipairs(UI.MODES) do
+    local button = modes.add({
+      type = "sprite-button",
+      name = PREFIX .. mode,
+      sprite = Models.mode_sprite(mode),
+      tooltip = { "crot.mode-" .. mode },
+    })
+    button.enabled = has_units and mode ~= state.pending
+  end
+
+  -- 巡逻操作：仅“选中巡逻模式”或“已选无人机里有巡逻模式”时显示。
   local actions = frame.add({
     type = "flow",
     name = ACTIONS,
-    direction = "horizontal",
+    direction = "vertical",
   })
-
   local function action(name, caption, enabled)
     local button = actions.add({ type = "button", name = name, caption = caption })
     button.enabled = enabled and true or false
     return button
   end
-
-  action(PREFIX .. "recall", { "crot.mode-recall" }, has_units)
   action("crot-commander-patrol-start", { "crot.drone-patrol-start" }, has_units and waypoints > 0)
   action("crot-commander-patrol-stop", { "crot.drone-patrol-stop" }, has_units and waypoints > 0)
   action("crot-commander-clear", { "crot.commander-clear" }, has_units)
+  actions.visible = has_patrol(state)
 
+  local recall = frame.add({
+    type = "button",
+    name = PREFIX .. "recall",
+    caption = { "crot.mode-recall" },
+  })
+  recall.enabled = has_units
+
+  UI.separator(frame)
   UI.label(frame, "crot-commander-stats", stats_caption(state), UI.COLOR.accent)
   UI.label(frame, "crot-commander-mode-counts", counts_caption(state), UI.COLOR.muted)
 
-  -- 不要 force_auto_center：那会把面板强制放到屏幕中心。
-  -- 面板放屏幕下方、工具栏上方；不注册 player.opened，E/Esc 不关闭。
-  -- GUI 元素高度不是 gamestate，读不到；按当前面板内容（标题/状态/模式/操作/两行统计）
-  -- 估一个底部偏移，保证默认贴屏幕下方而不是悬在中间。
+  -- 固定在屏幕右侧贴边（不是屏幕中心）；面板高度由内容决定。
   local resolution = player.display_resolution
   local scale = player.display_scale or 1
-  local x = math.max(8, resolution.width / scale / 2 - 190)
-  local y = math.max(120, resolution.height / scale - 200)
+  local screen_width = resolution.width / scale
+  local panel_width = 280
+  local x = math.max(8, screen_width - panel_width - 8)
+  local y = 80
   frame.location = { x = x, y = y }
 end
 
@@ -496,6 +535,7 @@ function M.tick()
       local state = request_state(player)
       sync_selection(player, state)
       if not player.gui.screen[FRAME] then open_gui(player) end
+      MoveView.update(player, state)
     end
   end
 end
@@ -523,6 +563,7 @@ function M.on_player_cursor_stack_changed(event, held)
   else
     -- 取消指令器：面板消失，已选批次/待定点/航点计数全部清掉，
     -- 避免下次再拿指令器时左键地面还沿用旧的巡逻航点模式。
+    MoveView.clear(player.index)
     close_gui(player)
     clear(player.index)
   end
@@ -538,6 +579,7 @@ function M.on_player_joined_game(event)
 end
 
 function M.on_player_left_game(event)
+  MoveView.clear(event.player_index)
   clear(event.player_index)
 end
 

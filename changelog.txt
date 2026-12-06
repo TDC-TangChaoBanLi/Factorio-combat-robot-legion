@@ -1,4 +1,19 @@
 ---------------------------------------------------------------------------------------------------
+Version: 0.6.0
+Date: 2026-12-07
+  Info:
+    - 指令器框选并移动后，为每架无人机显示“当前位置 → 目的地”的路径线和目的地圆点。
+    - 指令器 UI 改为右侧贴边、固定宽度；模式使用原版图标纵向排列；
+      开始/停止巡逻、清除航点仅在选中巡逻模式或已选无人机含巡逻模式时纵向显示。
+    - 无人机港默认部署间隔改为 120 tick（2 秒），默认部署半径 24 格；
+      防御模式无人机以实际落点为守卫点，不再走回港口。
+    - settings.lua 每个设置项补充默认值/作用注释。
+  Changes:
+    - feat(commander): right-edge icon UI, conditional vertical patrol actions, move path preview
+    - feat(port): slower deploy, 24-tile radius, landing anchor
+    - docs(settings): comment every setting default
+---------------------------------------------------------------------------------------------------
+
 Version: 0.5.0
 Date: 2026-12-07
   Info:

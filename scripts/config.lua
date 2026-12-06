@@ -78,8 +78,8 @@ C.ammo_sweep_queue_limit = 64  -- 待清扫队列上限
 C.player_ammo_sweep_interval = 300 -- 玩家库存扫描间隔（tick）
 C.port_ammo_sweep_interval = 300   -- 港口库存扫描间隔（tick）
 
--- 无人机港：半径默认值与 GUI 步进
-C.port_radius_default = 20
+-- 无人机港：半径默认值与 GUI 步进（默认 24 格内随机部署）
+C.port_radius_default = 24
 C.port_radius_min = 5
 C.port_radius_max = 100
 C.port_radius_step = 5

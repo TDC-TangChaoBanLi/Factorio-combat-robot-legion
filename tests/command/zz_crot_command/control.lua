@@ -132,6 +132,10 @@ script.on_nth_tick(10, function()
     check(find_gui(frame, "crot-commander-close") == nil, "commander panel should not have a close button")
     local help = find_gui(frame, "crot-commander-help")
     check(help ~= nil and help.type == "sprite", "commander panel should have a help sprite")
+    check(cs.location and cs.location.x > cs.screen_width - 400,
+      "commander panel should be anchored to the right edge")
+    check(find_gui(frame, "crot-commander-actions").visible == false,
+      "patrol action group should be hidden outside patrol")
     check(button_enabled("crot-mode-follow") == false,
       "mode buttons should be disabled with 0 selected units")
     check(button_enabled("crot-mode-recall") == false,
@@ -196,6 +200,8 @@ script.on_nth_tick(10, function()
   elseif stage == "patrol_open" then
     check(remote.call("crot", "commander_click", "patrol"), "patrol click failed")
     check(cmd_state() and cmd_state().pending == "patrol", "patrol pending missing")
+    check(find_gui(player.gui.screen["crot-commander-frame"], "crot-commander-actions").visible == true,
+      "patrol action group should show after selecting patrol")
 
     check(remote.call("crot", "commander_point", 20, 15), "patrol point 1 failed")
     check(cmd_state() and cmd_state().waypoints == 1, "patrol waypoint 1 missing")
@@ -267,6 +273,8 @@ script.on_nth_tick(10, function()
     check(cmd_state() and cmd_state().panel and cmd_state().units == #storage.units,
       "panel should stay open between modes")
     check(remote.call("crot", "commander_click", "follow"), "follow click failed")
+    check(find_gui(player.gui.screen["crot-commander-frame"], "crot-commander-actions").visible == false,
+      "patrol action group should hide after leaving patrol")
     all_mode("follow")
     if player and player.character then
       storage.follow_from = { x = state(storage.units[1]).position.x, y = state(storage.units[1]).position.y }

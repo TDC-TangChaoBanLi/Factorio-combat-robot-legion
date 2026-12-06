@@ -34,6 +34,7 @@ local AmmoCleanup = require("scripts/ammo_cleanup")
 local Targeting = require("scripts/targeting")
 local Markers = require("scripts/markers")
 local PatrolView = require("scripts/patrol_view")
+local MoveView = require("scripts/move_view")
 
 -- ============================================================
 -- 集成接口（供其它模组 / 自动化测试调用）
@@ -437,6 +438,8 @@ remote.add_interface("crot", {
       waypoints = state.waypoints,
       modes = modes,
       panel = frame ~= nil and frame.valid or false,
+      location = frame and frame.location or nil,
+      screen_width = player.display_resolution.width / (player.display_scale or 1),
       stats = frame and frame["crot-commander-mode-counts"]
         and frame["crot-commander-mode-counts"].caption or nil,
     }
@@ -510,6 +513,7 @@ local function setup_storage()
   s.marker_counts = s.marker_counts or { zone = 0, target = 0 }
   s.patrol_route = s.patrol_route or {} -- [key] = 共享巡逻航线（一条线 + 序号）
   s.patrol_route_id = s.patrol_route_id or 0
+  s.move_view = s.move_view or {}       -- [player_index] = 指令器移动路径预览 handles
 
   -- 弹药清扫 / 提示节流
   s.ammo_sweep = s.ammo_sweep or {}   -- [surface_index] = { {position, next_tick, expire_tick}, ... }
@@ -590,6 +594,7 @@ local function on_configuration_changed()
   Markers.clear_all()
   PatrolView.clear_all()
   PatrolView.refresh_all()
+  MoveView.clear_all()
   storage.crot.zone_scan = {}
   storage.crot.ammo_sweep = {}
 

@@ -306,7 +306,7 @@ end
 local function try_deploy(port)
   if game.tick < port.next_tick then return end
 
-  local interval = math.max(5, global_int("crot-port-deploy-interval", 30))
+  local interval = math.max(30, global_int("crot-port-deploy-interval", 120))
   port.next_tick = game.tick + interval
 
   -- 清理长时间未落地的投掷物（异常情况）
@@ -421,13 +421,17 @@ function M.apply_deployment(port, drone)
 
   local record = storage.crot.drone[drone.unit_number]
   if record then
-    local anchor = (port.entity and port.entity.valid) and port.entity.position or drone.position
+    local port_position = (port.entity and port.entity.valid) and port.entity.position or drone.position
+    local landing = { x = drone.position.x, y = drone.position.y }
 
     -- 先释放旧的攻击/范围引用（例如换装/重复登记）
     Deploy.rearm_attack(record)
     Markers.release_zone(record)
 
     record.mode = port.mode
+    -- 防御：守在“实际落点”，否则会在 24 格范围内随机落地后又走回港口。
+    -- 攻击：sortie 仍以港口为圆心，方便整港共享目标。
+    local anchor = (record.mode == "defend") and landing or port_position
     record.anchor = { x = anchor.x, y = anchor.y }
     record.attack_gather = port.attack_gather
 
