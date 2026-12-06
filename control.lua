@@ -315,11 +315,11 @@ remote.add_interface("crot", {
     return Commander.on_gui_click({ player_index = player.index, element = element })
   end,
 
-  --- 测试/调试：模拟右键选点（指令器唯一的选点入口）
+  --- 测试/调试：模拟右键选点（selection-tool 的 reverse_select 路径）
   commander_point = function(x, y)
     local player = game.players[1]
     if not (player and player.valid) then return false end
-    Commander.on_player_alt_selected_area({
+    Commander.on_player_reverse_selected_area({
       player_index = player.index,
       area = {
         left_top = { x = x - 0.5, y = y - 0.5 },
@@ -573,6 +573,7 @@ script.on_configuration_changed(on_configuration_changed)
 -- 指令器是 selection-tool：左键/框选无人机，右键/框选地面选点。
 -- 光标持有指令器时面板常驻；取消指令器（清空光标/换物品）时面板与选择状态一起清掉。
 script.on_event(defines.events.on_player_selected_area, Commander.on_player_selected_area)
+script.on_event(defines.events.on_player_reverse_selected_area, Commander.on_player_reverse_selected_area)
 script.on_event(defines.events.on_player_alt_selected_area, Commander.on_player_alt_selected_area)
 script.on_event(defines.events.on_player_cursor_stack_changed, Commander.on_player_cursor_stack_changed)
 script.on_event(defines.events.on_player_joined_game, Commander.on_player_joined_game)
@@ -745,7 +746,6 @@ end)
 
 script.on_event(defines.events.on_gui_closed, function(event)
   DronePanel.on_gui_closed(event)
-  Commander.on_gui_closed(event)
   DronePort.on_gui_closed(event)
 end)
 

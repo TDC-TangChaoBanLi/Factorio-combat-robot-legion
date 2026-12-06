@@ -1,4 +1,18 @@
 ---------------------------------------------------------------------------------------------------
+Version: 0.3.2
+Date: 2026-12-06
+  Info:
+    - 修复指令器右键选点无反应：selection-tool 的右键是 reverse_select /
+      on_player_reverse_selected_area，不是 alt_select（alt 默认是 Shift+左键）。
+    - 指令器面板不再注册 player.opened：E/Esc 不关闭，移除关闭按钮；
+      按 Q 取消指令器（清空光标）时面板自动关闭并清空状态。
+    - 面板去掉长帮助文字，改为右上角 ? 按钮悬停 tooltip；动态提示缩短为
+      “已选 N 架 / 航点 N / 右键操作”。
+  Changes:
+    - fix(commander): right-click uses reverse_select; panel lifetime tied only to cursor
+    - feat(commander): help tooltip replaces inline instructions
+---------------------------------------------------------------------------------------------------
+
 Version: 0.3.1
 Date: 2026-12-06
   Info:

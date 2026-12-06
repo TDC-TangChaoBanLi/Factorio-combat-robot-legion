@@ -136,8 +136,14 @@ prototypes[#prototypes + 1] = {
   },
   alt_select = {
     border_color = { 1.0, 0.70, 0.25 },
-    -- 右键选点：any-tile 让单击地面也产生 1 格选区并触发
-    -- on_player_alt_selected_area；"nothing" 时单击不会触发。
+    -- Shift+左键的备用选点入口；主路径是下面的 reverse_select（右键）。
+    mode = { "any-tile" },
+    cursor_box_type = "entity",
+  },
+  reverse_select = {
+    border_color = { 1.0, 0.35, 0.30 },
+    -- Factorio 的右键是 reverse_select（on_player_reverse_selected_area），
+    -- 不是 alt_select（alt 默认是 Shift+左键）。any-tile 让单击地面也触发。
     mode = { "any-tile" },
     cursor_box_type = "entity",
   },

@@ -39,6 +39,7 @@ local M = {}
 local FRAME = "crot-commander-frame"
 local PREFIX = "crot-mode-"
 local ACTIONS = "crot-commander-actions"
+local HELP = "crot-commander-help"
 
 -- ============================================================
 -- 小工具
@@ -122,18 +123,11 @@ local function total_waypoints(state)
   return most
 end
 
-local rebuilding = false
-
+--- 指令器面板不注册 player.opened：E/Esc 不会关闭，只有 Q/换物品（光标变化）
+--- 或面板自身的生命周期结束才销毁。
 local function close_gui(player)
   local frame = player.gui.screen[FRAME]
-  if frame then
-    if player.opened == frame then
-      rebuilding = true
-      player.opened = nil
-      rebuilding = false
-    end
-    if frame.valid then frame.destroy() end
-  end
+  if frame and frame.valid then frame.destroy() end
 end
 
 local function clear(player_index)
@@ -204,7 +198,8 @@ local function refresh_gui(player)
   prune_units(state)
   local has_units = state and #state.units > 0
 
-  local hint = frame["crot-commander-hint"]
+  local header = frame["crot-commander-header"]
+  local hint = header and header.valid and header["crot-commander-hint"]
   if hint and hint.valid then hint.caption = hint_caption(state) end
 
   local stats = frame["crot-commander-stats"]
@@ -247,8 +242,18 @@ local function open_gui(player)
     direction = "vertical",
   })
 
-  UI.label(frame, "crot-commander-hint", hint_caption(state), UI.COLOR.muted)
-  UI.label(frame, "crot-commander-help", { "crot.commander-help" }, UI.COLOR.muted)
+  local header = frame.add({
+    type = "flow",
+    name = "crot-commander-header",
+    direction = "horizontal",
+  })
+  UI.label(header, "crot-commander-hint", hint_caption(state), UI.COLOR.muted)
+  header.add({
+    type = "button",
+    name = HELP,
+    caption = "?",
+    tooltip = { "crot.commander-help-tooltip" },
+  })
 
   UI.mode_buttons(frame, PREFIX, state.pending, has_units)
 
@@ -268,7 +273,6 @@ local function open_gui(player)
   action("crot-commander-patrol-start", { "crot.drone-patrol-start" }, has_units and waypoints > 0)
   action("crot-commander-patrol-stop", { "crot.drone-patrol-stop" }, has_units and waypoints > 0)
   action("crot-commander-clear", { "crot.commander-clear" }, has_units)
-  action("crot-commander-close", { "crot.commander-close" }, true)
 
   UI.label(frame, "crot-commander-stats", stats_caption(state), UI.COLOR.accent)
   UI.label(frame, "crot-commander-mode-counts", counts_caption(state), UI.COLOR.muted)
@@ -280,7 +284,6 @@ local function open_gui(player)
   local x = math.max(8, resolution.width / scale / 2 - 190)
   local y = math.max(120, resolution.height / scale - 300)
   frame.location = { x = x, y = y }
-  player.opened = frame
 end
 
 -- ============================================================
@@ -438,7 +441,9 @@ local function apply_point(player, state, position)
 end
 
 --- 右键/框选地面：待定模式选点；没有待定模式时直接执行"移动"。
-function M.on_player_alt_selected_area(event)
+--- Factorio 的 selection-tool：右键是 reverse_select（on_player_reverse_selected_area），
+--- alt_select 默认是 Shift+左键。两者都走这个入口，右键是主路径。
+local function on_point_selected(event)
   local player = game.get_player(event.player_index)
   if not (player and player.valid) then return end
   if not is_commander_item(event, player) then return end
@@ -446,11 +451,14 @@ function M.on_player_alt_selected_area(event)
   local state = state_of(player.index)
   if not (state and #state.units > 0) then return end
 
-  -- 面板被 E/关闭按钮收起后，右键不再误下发命令；重新左键选机即可恢复。
+  -- 面板不存在（例如已按 Q）时，右键不再误下发命令。
   if not player.gui.screen[FRAME] then return end
 
   apply_point(player, state, area_center(event.area))
 end
+
+M.on_player_reverse_selected_area = on_point_selected
+M.on_player_alt_selected_area = on_point_selected
 
 -- ============================================================
 -- 生命周期：光标持有指令器 = 面板存在
@@ -497,7 +505,7 @@ function M.on_gui_click(event)
   if not element or not element.valid then return false end
 
   local name = element.name
-  if name ~= "crot-commander-close" and name ~= "crot-commander-clear"
+  if name ~= HELP and name ~= "crot-commander-clear"
     and name ~= "crot-commander-patrol-start" and name ~= "crot-commander-patrol-stop"
     and name:sub(1, #PREFIX) ~= PREFIX then
     return false
@@ -506,11 +514,8 @@ function M.on_gui_click(event)
   local player = game.get_player(event.player_index)
   if not (player and player.valid) then return true end
 
-  if name == "crot-commander-close" then
-    clear(player.index)
-    close_gui(player)
-    return true
-  end
+  -- 帮助按钮只负责 tooltip，点击不改变指令器状态。
+  if name == HELP then return true end
 
   local state = state_of(player.index)
   if not state then
@@ -652,21 +657,6 @@ end
 --- 测试/调试用：按已存在的 commander state 重建面板。
 function M.open(player)
   if player and player.valid then open_gui(player) end
-end
-
-function M.on_gui_closed(event)
-  -- open_gui 重建时会主动把 player.opened 置空；这不是玩家关闭，不能清空选择
-  if rebuilding then return end
-
-  local element = event.element
-  if not (element and element.valid and element.name == FRAME) then return end
-
-  local player = game.get_player(event.player_index)
-  if player and player.valid then
-    -- 只销毁面板；不要在这里清空选择。取消指令器由光标事件负责清理，
-    -- 而 E/Esc 收起面板后仍可重新左键选机恢复。
-    close_gui(player)
-  end
 end
 
 return M

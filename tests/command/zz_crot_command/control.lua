@@ -127,6 +127,10 @@ script.on_nth_tick(10, function()
     check(remote.call("crot", "commander_cursor", true), "commander_cursor(held) failed")
     local cs = cmd_state()
     check(cs and cs.panel and cs.units == 0, "commander panel did not open on cursor hold")
+    local frame = player.gui.screen["crot-commander-frame"]
+    check(player.opened ~= frame, "commander panel must not be registered as player.opened")
+    check(find_gui(frame, "crot-commander-close") == nil, "commander panel should not have a close button")
+    check(find_gui(frame, "crot-commander-help") ~= nil, "commander panel should have a help button")
     check(button_enabled("crot-mode-follow") == false,
       "mode buttons should be disabled with 0 selected units")
     check(button_enabled("crot-mode-recall") == false,
