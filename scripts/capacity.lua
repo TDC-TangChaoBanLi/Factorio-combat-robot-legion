@@ -8,7 +8,7 @@
           × crot-capacity-multiplier )
 
   原版 follower-robot-count 科技既是"跟随数量"来源，也是本 mod 的最大部署数量来源；
-  不再创建 crot-capacity-* 科技，也不再拿 maximum_following_robot_count 当池容量。
+  不再创建 crot-capacity-* 科技，也不再拿 maximum_following_robot_count 当部署上限。
 ]]
 
 local B = require("prototypes/config/balance")
