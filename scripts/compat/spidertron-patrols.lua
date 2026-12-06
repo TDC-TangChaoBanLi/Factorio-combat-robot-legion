@@ -132,6 +132,13 @@ end
 function M.strip_remote_selection(player)
   if not (player and player.valid) then return 0 end
 
+  -- 本模组指令器自己就是 spidertron-remote；它的选择集必须保留，
+  -- 否则右键命令拿不到已选无人机。其它任何遥控器仍然无条件剔除。
+  local cursor = player.cursor_stack
+  if cursor and cursor.valid_for_read and cursor.name == Models.COMMANDER then
+    return 0
+  end
+
   local selection = player.spidertron_remote_selection
   if not selection or #selection == 0 then return 0 end
 

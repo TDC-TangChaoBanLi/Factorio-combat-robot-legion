@@ -369,59 +369,32 @@ remote.add_interface("crot", {
     return Commander.on_gui_click({ player_index = player.index, element = element })
   end,
 
-  --- 测试/调试：模拟右键选点（selection-tool 的 reverse_select 路径）
+  --- 测试/调试：模拟右键使用指令器遥控器（on_player_used_spidertron_remote）
   commander_point = function(x, y)
     local player = game.players[1]
     if not (player and player.valid) then return false end
-    Commander.on_player_reverse_selected_area({
+    Commander.on_player_used_spidertron_remote({
       player_index = player.index,
-      area = {
-        left_top = { x = x - 0.5, y = y - 0.5 },
-        right_bottom = { x = x + 0.5, y = y + 0.5 },
-      },
-      surface = game.surfaces[1],
-      item = Models.COMMANDER,
-    })
+      position = { x = x, y = y },
+    }, true, true)
     return true
   end,
 
-  --- 测试/调试：模拟左键点选/框选无人机（只更新批次，不选点）
+  --- 测试/调试：模拟遥控器左键选中一批无人机，然后同步面板
   commander_select = function(units)
     local player = game.players[1]
     if not (player and player.valid) then return false end
 
     local entities = {}
-    local left, top, right, bottom
     for _, unit_number in ipairs(units or {}) do
       local record = storage.crot.drone[unit_number]
       local group = record and storage.crot.group[record.group_key]
       local entity = group and group.member[unit_number]
-      if entity and entity.valid then
-        entities[#entities + 1] = entity
-        local p = entity.position
-        left = math.min(left or p.x, p.x)
-        top = math.min(top or p.y, p.y)
-        right = math.max(right or p.x, p.x)
-        bottom = math.max(bottom or p.y, p.y)
-      end
+      if entity and entity.valid then entities[#entities + 1] = entity end
     end
 
-    local fallback = player.position or { x = 0, y = 0 }
-    left = (left or fallback.x) - 0.5
-    top = (top or fallback.y) - 0.5
-    right = (right or fallback.x) + 0.5
-    bottom = (bottom or fallback.y) + 0.5
-
-    Commander.on_player_selected_area({
-      player_index = player.index,
-      area = {
-        left_top = { x = left, y = top },
-        right_bottom = { x = right, y = bottom },
-      },
-      entities = entities,
-      surface = game.surfaces[1],
-      item = Models.COMMANDER,
-    })
+    player.spidertron_remote_selection = entities
+    Commander.sync(player)
     return true
   end,
 
@@ -438,6 +411,10 @@ remote.add_interface("crot", {
       else
         player.clear_cursor()
       end
+    end
+    if not held then
+      -- benchmark 没有真实光标，引擎不会帮我们清选择集；手动模拟 Q 的行为。
+      player.spidertron_remote_selection = {}
     end
     Commander.on_player_cursor_stack_changed({ player_index = player.index }, held and true or false)
     return true
@@ -629,11 +606,10 @@ script.on_configuration_changed(on_configuration_changed)
 -- 部署 / 指令器
 -- ============================================================
 
--- 指令器是 selection-tool：左键/框选无人机，右键/框选地面选点。
+-- 指令器是 spidertron-remote：左键由引擎选中蜘蛛，右键触发
+-- on_player_used_spidertron_remote；选择集变化没有事件，由 Commander.tick 每 tick 同步。
 -- 光标持有指令器时面板常驻；取消指令器（清空光标/换物品）时面板与选择状态一起清掉。
-script.on_event(defines.events.on_player_selected_area, Commander.on_player_selected_area)
-script.on_event(defines.events.on_player_reverse_selected_area, Commander.on_player_reverse_selected_area)
-script.on_event(defines.events.on_player_alt_selected_area, Commander.on_player_alt_selected_area)
+script.on_event(defines.events.on_player_used_spidertron_remote, Commander.on_player_used_spidertron_remote)
 script.on_event(defines.events.on_player_cursor_stack_changed, Commander.on_player_cursor_stack_changed)
 script.on_event(defines.events.on_player_joined_game, function(event)
   Commander.on_player_joined_game(event)
@@ -783,6 +759,7 @@ end)
 -- ============================================================
 
 script.on_event(defines.events.on_tick, function()
+  Commander.tick()
   AI.update()
   Regen.tick()
   Deploy.tick()

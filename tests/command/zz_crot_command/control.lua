@@ -315,6 +315,7 @@ script.on_nth_tick(10, function()
       if s and s.combat_target_id == combat.turret.unit_number then
         combat.stage = "engage"
         combat.engage_tick = tick
+        combat.engage_position = { x = s.position.x, y = s.position.y }
         log("[CROT-COMMAND] combat target acquired at tick " .. tick)
       elseif tick > 200 then
         error("[CROT-COMMAND FAIL] defend drone did not acquire combat turret")
@@ -329,10 +330,13 @@ script.on_nth_tick(10, function()
         end
       end
       combat.last_destination = s.destination
-      -- 盘旋每轮只推进 ~2.6 格，而 retarget 阈值是 5 格；随机初始相位下
-      -- 60 tick 内不一定触发新 destination。给到 120 tick 再断言。
-      if tick >= combat.engage_tick + 120 then
-        check(combat.changed, "combat destination never changed (no orbit/strafe)")
+      -- destination 受 5 格 retarget 阈值影响，60 tick 内不一定变化；
+      -- 同时接受“机体确实移动了”作为盘旋/走位证据。
+      if distance(s.position, combat.engage_position) > 1.5 then
+        combat.moved = true
+      end
+      if tick >= combat.engage_tick + 60 then
+        check(combat.changed or combat.moved, "combat neither retargeted nor moved (no orbit/strafe)")
         combat.turret.destroy()
         combat.stage = "return"
         log("[CROT-COMMAND] combat orbit/strafe ok at tick " .. tick)

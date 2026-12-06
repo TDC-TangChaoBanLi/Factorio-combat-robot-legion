@@ -114,38 +114,37 @@ for _, weapon in ipairs(Models.WEAPONS) do
   end
 end
 
--- 指令器（选择工具）：左键只点选/框选无人机；右键才选点
+-- 指令器：spidertron-remote 原型。左键由引擎选中蜘蛛，右键使用遥控器
+-- （on_player_used_spidertron_remote）再由脚本设置巡逻/攻击/移动点位。
+-- 和 SpidertronPatrols 的巡逻遥控器同一套机制；entity_filters 把可选实体
+-- 限制为本模组 9 种无人机。
 prototypes[#prototypes + 1] = {
-  type = "selection-tool",
+  type = "spidertron-remote",
   name = Models.COMMANDER,
   icons = Models.item_icons("__base__/graphics/icons/artillery-targeting-remote.png"),
   subgroup = "crot-drone",
   order = "b-commander",
   stack_size = 1,
   hidden = true,
-  -- 和原版蜘蛛遥控器一样：不占背包，只从快捷栏生成到光标
   flags = { "not-stackable", "only-in-cursor", "spawnable", "always-show",
     "excluded-from-character-lift-weight" },
   select = {
     border_color = { 0.35, 0.65, 1.0 },
-    -- 只选实体，不要 any-tile：左键框选不再把地面/建筑标成选区。
-    -- entity_filters 把候选限制为本模组 9 种无人机。
-    mode = { "any-entity" },
+    mode = { "controllable" },
     entity_filters = Models.all_entity_names(),
-    cursor_box_type = "entity",
+    cursor_box_type = "spidertron-remote-to-be-selected",
   },
   alt_select = {
-    border_color = { 1.0, 0.70, 0.25 },
-    -- Shift+左键的备用选点入口；主路径是下面的 reverse_select（右键）。
-    mode = { "any-tile" },
-    cursor_box_type = "entity",
+    border_color = { 0.60, 0.85, 0.60 },
+    mode = { "controllable-add" },
+    entity_filters = Models.all_entity_names(),
+    cursor_box_type = "spidertron-remote-to-be-selected",
   },
   reverse_select = {
-    border_color = { 1.0, 0.35, 0.30 },
-    -- Factorio 的右键是 reverse_select（on_player_reverse_selected_area），
-    -- 不是 alt_select（alt 默认是 Shift+左键）。any-tile 让单击地面也触发。
-    mode = { "any-tile" },
-    cursor_box_type = "entity",
+    border_color = { 1.0, 0.45, 0.35 },
+    mode = { "controllable-remove" },
+    entity_filters = Models.all_entity_names(),
+    cursor_box_type = "not-allowed",
   },
 }
 

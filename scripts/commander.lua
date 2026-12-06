@@ -1,21 +1,21 @@
 --[[
-  指令器（selection-tool）：选中物品即打开面板；左键只选无人机，右键选点。
+  指令器（spidertron-remote）：选中物品即打开面板；左键引擎选机，右键使用遥控器选点。
 
   流程：
     1. 把手上的无人机指令器选中（光标持有）→ 立即弹出模式面板；换掉物品 →
        面板自动消失，选择状态一并清空。
-    2. 左键点击/框选"自己的"无人机 → 更新已选批次；只识别本模组无人机，
-       不会把建筑、地面或原版蜘蛛算进来。
+    2. 左键点击/框选由引擎写入 player.spidertron_remote_selection；
+       Commander.tick 每 tick 同步到面板（2.1 没有选择变化事件）。
+       只识别本模组已登记无人机，原版蜘蛛会被 entity_filters 挡住。
     3. 跟随 / 防御 / 召回：按钮立即对已选无人机生效（防御就地生效）。
-    4. 攻击 / 移动：点模式后，右键点/拖地面选点；攻击整批共享 sortie，
-       集结点按每架的阵列槽位展开。
-    5. 巡逻：点模式后，右键点/拖地面追加一个航点；可连续右键添加多个，
-       面板保持打开。
+    4. 攻击 / 移动：点模式后，右键使用遥控器选点；引擎会先把 autopilot 指向点击点，
+       handler 立即把它清空，再按本模组阵列/共享 sortie 写入目标。
+    5. 巡逻：点模式后，右键追加一个航点；可连续右键添加多个，面板保持打开。
     6. 未点任何模式时，右键地面 = 隐藏 move 模式（清空航点、到达自动转防御）。
     7. 召回：可选二次确认（crot-confirm-commander-mode-change）。
 
-  为什么从"投掷胶囊"改成选择工具：
-    投掷的落点半径无法精确控制选中了谁；用户需要点选/框选后按模式下命令。
+  与 SpidertronPatrols 相同：遥控器本身只提供“选中的蜘蛛 + 使用点”事件，
+  真正的巡逻/攻击/移动目标由脚本写入；引擎设置的临时 autopilot 必须覆盖。
 
   为什么批量命令要算阵列槽位：
     autopilot_destination 是单点。若整批都写同一个坐标，所有无人机会挤在
@@ -64,22 +64,9 @@ local function can_command(player, record)
   return record.player_index == player.index
 end
 
-local function area_center(area)
-  return {
-    x = (area.left_top.x + area.right_bottom.x) / 2,
-    y = (area.left_top.y + area.right_bottom.y) / 2,
-  }
-end
-
 local function is_commander_held(player)
   local stack = player and player.cursor_stack
   return stack and stack.valid_for_read and stack.name == Models.COMMANDER
-end
-
---- 兼容 selection-tool 的 item 字段/光标物品两种判定
-local function is_commander_item(event, player)
-  if event and event.item == Models.COMMANDER then return true end
-  return is_commander_held(player)
 end
 
 --- 取/建当前玩家的指令器状态。光标持有指令器时也可以没有任何已选无人机。
@@ -306,46 +293,45 @@ local function selected_units(player, entities)
   return units
 end
 
---- event.entities 在 select.mode={"any-entity"} 下就是过滤后的实体列表。
---- 只有事件没带 entities（旧测试/特殊调用）时才回退到按区域找蜘蛛载具；
---- 空列表表示"框内没有本模组无人机"，不要再去全区域扫描。
-local function units_in_area(player, event)
-  local entities = event.entities
-  if entities == nil then
-    entities = event.surface.find_entities_filtered({
-      area = event.area,
-      type = "spider-vehicle",
-    })
+local function same_units(a, b)
+  if #a ~= #b then return false end
+  for index = 1, #a do
+    if a[index] ~= b[index] then return false end
   end
-  return selected_units(player, entities)
+  return true
 end
 
---- 左键/框选：只选无人机，更新面板；绝不在这里选点。
-function M.on_player_selected_area(event)
-  local player = game.get_player(event.player_index)
-  if not (player and player.valid) then return end
-  if not is_commander_item(event, player) then return end
-
-  local units = units_in_area(player, event)
-  local state = request_state(player)
-  local center = area_center(event.area)
+--- 把引擎的 player.spidertron_remote_selection 同步到指令器 state。
+--- 遥控器选择由引擎维护；这里只做过滤/排序/面板刷新。
+--- @return boolean changed
+local function sync_selection(player, state)
+  local units = selected_units(player, player.spidertron_remote_selection)
+  if same_units(state.units, units) then return false end
 
   state.units = units
-  state.position = center
-  state.surface_index = event.surface and event.surface.index or player.physical_surface_index
-  -- 重新选一批无人机时，旧模式的待定点/待确认/航点计数不继承。
+  local position = player.position or { x = 0, y = 0 }
+  state.position = { x = position.x, y = position.y }
+  state.surface_index = player.physical_surface_index
+  -- 选择批次变了：旧待定点/待确认/航点计数/巡逻 route 不继承。
   state.pending = nil
   state.confirm = nil
   state.waypoints = nil
   state.patrol_route = nil
 
-  if #units == 0 then
-    player.print({ "crot.commander-none" })
-  else
-    player.print({ "crot.commander-selected", #units })
-  end
+  if player.gui.screen[FRAME] then refresh_gui(player) end
+  return true
+end
 
-  if not refresh_gui(player) then open_gui(player) end
+--- 测试/调试入口：主动同步一次遥控器选择并保证面板存在。
+function M.sync(player)
+  if not (player and player.valid) then return end
+  local state = request_state(player)
+  sync_selection(player, state)
+  if not player.gui.screen[FRAME] then
+    open_gui(player)
+  else
+    refresh_gui(player)
+  end
 end
 
 local function recall(player, units)
@@ -467,25 +453,52 @@ local function apply_point(player, state, position)
   refresh_gui(player)
 end
 
---- 右键/框选地面：待定模式选点；没有待定模式时直接执行"移动"。
---- Factorio 的 selection-tool：右键是 reverse_select（on_player_reverse_selected_area），
---- alt_select 默认是 Shift+左键。两者都走这个入口，右键是主路径。
-local function on_point_selected(event)
-  local player = game.get_player(event.player_index)
-  if not (player and player.valid) then return end
-  if not is_commander_item(event, player) then return end
-
-  local state = state_of(player.index)
-  if not (state and #state.units > 0) then return end
-
-  -- 面板不存在（例如已按 Q）时，右键不再误下发命令。
-  if not player.gui.screen[FRAME] then return end
-
-  apply_point(player, state, area_center(event.area))
+--- 遥控器右键使用后，引擎会先把选中蜘蛛的 autopilot 指向点击点。
+--- SpidertronPatrols 也是在同一个事件里覆盖它；这里同样取消引擎临时移动，
+--- 由本模组 AI 在下一轮写入自己的阵列目标/攻击集结/巡逻航点。
+local function cancel_engine_move(state)
+  for _, unit_number in ipairs(state.units) do
+    local record = storage.crot.drone[unit_number]
+    local entity = record and entity_of(unit_number, record)
+    if entity then
+      -- 只清目标；不要额外 stop_spider()，避免每次右键给整批播放停止/寻路事件。
+      entity.autopilot_destination = nil
+    end
+  end
 end
 
-M.on_player_reverse_selected_area = on_point_selected
-M.on_player_alt_selected_area = on_point_selected
+--- 右键使用 spidertron-remote：按 pending 模式应用移动/攻击/巡逻点。
+--- held / skip_sync 只给测试用（benchmark 玩家没有 cursor_stack）。
+function M.on_player_used_spidertron_remote(event, held, skip_sync)
+  local player = game.get_player(event.player_index)
+  if not (player and player.valid) then return end
+  if held == nil then held = is_commander_held(player) end
+  if not held then return end
+
+  local state = state_of(player.index)
+  if not state then return end
+  if not player.gui.screen[FRAME] then return end
+
+  if not skip_sync then sync_selection(player, state) end
+  if #state.units == 0 then return end
+
+  local position = event.position or player.position
+  if not position then return end
+
+  apply_point(player, state, { x = position.x, y = position.y })
+  cancel_engine_move(state)
+end
+
+--- 每 tick 把引擎遥控器选择同步到面板；左键/框选由引擎处理，没有选择事件。
+function M.tick()
+  for _, player in pairs(game.players) do
+    if player.valid and is_commander_held(player) then
+      local state = request_state(player)
+      sync_selection(player, state)
+      if not player.gui.screen[FRAME] then open_gui(player) end
+    end
+  end
+end
 
 -- ============================================================
 -- 生命周期：光标持有指令器 = 面板存在
@@ -500,7 +513,8 @@ function M.on_player_cursor_stack_changed(event, held)
   if held == nil then held = is_commander_held(player) end
 
   if held then
-    request_state(player)
+    local state = request_state(player)
+    sync_selection(player, state)
     if not player.gui.screen[FRAME] then
       open_gui(player)
     else

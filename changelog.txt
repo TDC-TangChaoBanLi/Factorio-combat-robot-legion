@@ -1,4 +1,17 @@
 ---------------------------------------------------------------------------------------------------
+Version: 0.5.0
+Date: 2026-12-07
+  Info:
+    - 无人机指令器改用 spidertron-remote 原型：左键/框选由引擎选中蜘蛛，右键触发
+      on_player_used_spidertron_remote；脚本立即取消引擎临时 autopilot，再写入本模组
+      的移动/攻击/巡逻目标（与 SpidertronPatrols 的巡逻遥控器同一机制）。
+    - 遥控器选择集每 tick 同步到面板（2.1 没有选择变化事件）；兼容层只在本模组指令器
+      被持有时跳过清理，其它任何蜘蛛遥控器仍会剔除本模组无人机。
+  Changes:
+    - feat(commander): use spidertron-remote prototype + used-remote event
+    - fix(compat): preserve own commander remote selection, strip all others
+---------------------------------------------------------------------------------------------------
+
 Version: 0.4.0
 Date: 2026-12-07
   Info:
