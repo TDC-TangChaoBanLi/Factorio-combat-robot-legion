@@ -12,6 +12,7 @@
 
 local Runtime = require("scripts/config")
 local Math = require("scripts/ai_math")
+local Overlays = require("scripts/overlays")
 
 local M = {}
 
@@ -29,11 +30,10 @@ local TARGET_WIDTH = 2
 -- 小工具
 -- ============================================================
 
-local function players_for(player_index)
-  if player_index and player_index > 0 and game.get_player(player_index) then
-    return { player_index }
-  end
-  return nil
+--- 给 handle 写入当前可见玩家；没有可见玩家时必须 visible=false（空 players = 所有人可见）。
+local function apply_visibility(handle, player_index, force_name, kind)
+  local players, visible = Overlays.players_for(player_index, force_name, kind)
+  Overlays.apply(handle, players, visible)
 end
 
 local function destroy_handle(handle)
@@ -59,6 +59,7 @@ local function draw_zone(key, zone)
   local surface = game.get_surface(zone.surface_index)
   if not surface then return end
 
+  local players, visible = Overlays.players_for(zone.player_index, zone.force_name, Overlays.DEFENSE)
   zone.render = rendering.draw_circle({
     surface = surface,
     target = zone.center,
@@ -66,8 +67,9 @@ local function draw_zone(key, zone)
     color = ZONE_COLORS[zone.kind] or ZONE_COLORS.defend,
     width = ZONE_WIDTH,
     filled = false,
-    players = players_for(zone.player_index),
+    players = players,
   })
+  zone.render.visible = visible
 end
 
 --- 给 record 绑定一个防御/攻击范围圆（同 anchor + 同半径共享）。
@@ -100,6 +102,7 @@ function M.assign_zone(record, center, radius, kind)
       radius = radius,
       surface_index = record.surface_index,
       player_index = record.player_index or 0,
+      force_name = record.force_name,
       kind = kind or "defend",
       render = nil,
     }
@@ -143,6 +146,8 @@ local function bind_one_target(sortie, target, markers)
   if not (target and target.valid) then return end
   if counts().target >= Runtime.marker_target_limit then return end
 
+  local players, visible = Overlays.players_for(
+    sortie.player_index, sortie.force_name, Overlays.ATTACK)
   local handle = rendering.draw_circle({
     surface = target.surface,
     target = target,
@@ -150,8 +155,9 @@ local function bind_one_target(sortie, target, markers)
     color = TARGET_COLOR,
     width = TARGET_WIDTH,
     filled = false,
-    players = players_for(sortie.player_index),
+    players = players,
   })
+  handle.visible = visible
   markers[target.unit_number] = handle
   sortie.marker_count = target_marker_count(sortie) + 1
 end
@@ -194,6 +200,8 @@ function M.set_current(sortie, target)
   if not (target and target.valid) then return end
   if counts().target >= Runtime.marker_target_limit then return end
 
+  local players, visible = Overlays.players_for(
+    sortie.player_index, sortie.force_name, Overlays.ATTACK)
   sortie.current_marker = rendering.draw_circle({
     surface = target.surface,
     target = target,
@@ -201,8 +209,9 @@ function M.set_current(sortie, target)
     color = CURRENT_COLOR,
     width = TARGET_WIDTH + 1,
     filled = false,
-    players = players_for(sortie.player_index),
+    players = players,
   })
+  sortie.current_marker.visible = visible
   counts().target = counts().target + 1
 end
 
@@ -228,8 +237,28 @@ function M.release_sortie(sortie)
 end
 
 -- ============================================================
--- 配置变化 / GC
+-- 可见性 / 配置变化 / GC
 -- ============================================================
+
+--- 显示设置或指令器光标变化后，重算每个标记的可见玩家。
+function M.refresh_visibility()
+  for _, zone in pairs(zone_table()) do
+    if zone.render and zone.render.valid then
+      apply_visibility(zone.render, zone.player_index, zone.force_name, Overlays.DEFENSE)
+    end
+  end
+
+  for _, sortie in pairs(storage.crot.sortie or {}) do
+    local players, visible = Overlays.players_for(
+      sortie.player_index, sortie.force_name, Overlays.ATTACK)
+    if sortie.markers then
+      for _, handle in pairs(sortie.markers) do
+        Overlays.apply(handle, players, visible)
+      end
+    end
+    Overlays.apply(sortie.current_marker, players, visible)
+  end
+end
 
 --- 配置变化时调用：销毁本模组所有标记，保留引用计数/数据结构，后续懒重建。
 function M.clear_all()

@@ -1,7 +1,7 @@
 # Combat Robots Overhaul - TDC · 文档
 
 Factorio 2.1 模组：把 **Combat Robots Overhaul**（MIT）重做为"可修复的多型号战斗无人机"。
-当前版本 **0.3.3**。
+当前版本 **0.4.0**。
 
 | 文档 | 适合谁 | 内容 |
 |---|---|---|
@@ -36,7 +36,7 @@ powershell -ExecutionPolicy Bypass -File tools\test-perf.ps1
 # 图形/截图测试（独立版图形客户端，--benchmark-graphics）
 powershell -ExecutionPolicy Bypass -File tools\test-visual.ps1
 
-# 指令器 + 各模式/交战运动测试（独立版图形客户端，500 tick；含光标开关/阵列/右键选点/遥控器选择集剔除）
+# 指令器 + 各模式/交战运动测试（独立版图形客户端，500 tick；含光标开关/阵列/右键选点/共享航线序号/遥控器选择集剔除）
 powershell -ExecutionPolicy Bypass -File tools\test-command.ps1
 
 # 美术：角标/图标（Pillow）与港口（bpy）

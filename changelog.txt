@@ -1,4 +1,19 @@
 ---------------------------------------------------------------------------------------------------
+Version: 0.4.0
+Date: 2026-12-07
+  Info:
+    - 新增逐用户覆盖层开关：防御范围 / 巡逻航线 / 攻击目标标记分别开关；
+      另有“仅在使用无人机指令器时显示”选项。
+    - 巡逻航线按指令器批次共享一条线（不再每架一条），每个航点显示 1、2、3… 顺序；
+      队长销毁/换装时自动由下一位成员接替绘制。
+    - 指令器面板默认贴屏幕下方；右上角帮助改为原版问号 sprite（悬停显示详细说明），
+      移除文字帮助按钮。
+  Changes:
+    - feat(overlays): per-user defense/patrol/attack visibility + commander-only mode
+    - feat(patrol): shared numbered patrol route with leader handoff/rekey
+    - fix(commander): bottom panel placement and vanilla help sprite
+---------------------------------------------------------------------------------------------------
+
 Version: 0.3.3
 Date: 2026-12-07
   Info:

@@ -69,7 +69,7 @@ if ($create.code -ne 0 -or -not (Test-Path $save)) {
 }
 
 Remove-Item (Join-Path $harness 'write\script-output\visual-*.png') -Force -ErrorAction SilentlyContinue
-$run = Invoke-Factorio ($common + @('--benchmark-graphics', $save, '--benchmark-ticks', '150')) 'visual-run.out'
+$run = Invoke-Factorio ($common + @('--benchmark-graphics', $save, '--benchmark-ticks', '170')) 'visual-run.out'
 if ($run.code -ne 0) {
   Get-Content $run.log -Tail 30
   throw "graphical run failed (exit $($run.code))"
@@ -78,6 +78,7 @@ if ($run.code -ne 0) {
 $shots = @{
   'visual-port.png' = 'visual-port.png'
   'visual-commander.png' = 'visual-commander.png'
+  'visual-patrol.png' = 'visual-patrol.png'
 }
 foreach ($source in $shots.Keys) {
   $src = Join-Path $harness "write\script-output\$source"

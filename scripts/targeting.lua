@@ -146,6 +146,8 @@ function M.create_sortie(surface, center, radius, player_index)
     targets[index] = sorted[index].entity
   end
 
+  local owner = (player_index and player_index > 0) and game.get_player(player_index) or nil
+
   storage.crot.sortie_id = (storage.crot.sortie_id or 0) + 1
   local sortie = {
     id = storage.crot.sortie_id,
@@ -165,6 +167,7 @@ function M.create_sortie(surface, center, radius, player_index)
     marker_count = 0,
     current_marker = nil,
     player_index = player_index or 0,
+    force_name = owner and owner.valid and owner.force.name or nil,
   }
 
   sorties()[sortie.id] = sortie

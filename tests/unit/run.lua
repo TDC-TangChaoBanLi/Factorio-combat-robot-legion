@@ -178,5 +178,10 @@ total_failed = total_failed + require("tests.unit.ammo").run()
 local UIContract = require("tests.unit.ui_contract")
 total_failed = total_failed + UIContract.run()
 
+-- ============================================================
+-- 8. 覆盖层可见性设置
+-- ============================================================
+total_failed = total_failed + require("tests.unit.overlays").run()
+
 print(string.format("=== unit tests: %s ===", total_failed == 0 and "ALL PASS" or (total_failed .. " FAILED")))
 os.exit(total_failed == 0 and 0 or 1)

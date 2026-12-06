@@ -26,4 +26,18 @@ for _, mode in ipairs(MODE_NAMES) do
   }
 end
 
+-- 原版 question-mark 信号图标（120×64 的 mip 条带，第一格 64×64）。
+-- GUI 里缩到 25.6px，作为 help sprite 而不是带背景的大按钮。
+sprites[#sprites + 1] = {
+  type = "sprite",
+  name = Models.HELP_SPRITE,
+  filename = "__base__/graphics/icons/signal/signal-question-mark.png",
+  width = 64,
+  height = 64,
+  mipmap_count = 1,
+  scale = 0.4,
+  priority = "extra-high",
+  flags = { "gui-icon" },
+}
+
 data:extend(sprites)

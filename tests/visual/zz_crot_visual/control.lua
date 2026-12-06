@@ -51,3 +51,15 @@ script.on_nth_tick(90, function()
 end)
 
 script.on_nth_tick(120, function() shot("visual-commander.png") end)
+
+-- 共享巡逻航线 + 航点序号（走真实指令器命令路径）
+script.on_nth_tick(100, function()
+  -- benchmark 会把同一张图跑两遍；已有航线时不要重复追加航点。
+  if remote.call("crot", "patrol_route_info").routes > 0 then return end
+  remote.call("crot", "commander_click", "patrol")
+  remote.call("crot", "commander_point", 0, 9)
+  remote.call("crot", "commander_point", 5, 11)
+  remote.call("crot", "commander_point", -3, 12)
+end)
+
+script.on_nth_tick(140, function() shot("visual-patrol.png") end)

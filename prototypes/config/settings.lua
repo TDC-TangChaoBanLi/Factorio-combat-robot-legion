@@ -1,5 +1,5 @@
 --[[
-  作用：全部模组设置项定义（26 项 = 启动 8 + 全局运行 14 + 每用户运行 4）
+  作用：全部模组设置项定义（启动 / 全局运行 / 每用户运行）
   生效阶段：data（设置项本身修改后需重启；其中 runtime 类的"值"可在游戏内改）
   关联设置：见各项注释；被读取的位置见 docs 第 13.4 节
   修改说明：只想改"默认值"就改 default_value；改范围就改 minimum_value / maximum_value。
@@ -230,6 +230,34 @@ S[#S + 1] = {
   setting_type = "runtime-per-user",
   default_value = false,
   order = "a6",
+}
+S[#S + 1] = {
+  type = "bool-setting",
+  name = "crot-show-defense-range",
+  setting_type = "runtime-per-user",
+  default_value = true,
+  order = "b1",
+}
+S[#S + 1] = {
+  type = "bool-setting",
+  name = "crot-show-patrol-routes",
+  setting_type = "runtime-per-user",
+  default_value = true,
+  order = "b2",
+}
+S[#S + 1] = {
+  type = "bool-setting",
+  name = "crot-show-attack-markers",
+  setting_type = "runtime-per-user",
+  default_value = true,
+  order = "b3",
+}
+S[#S + 1] = {
+  type = "bool-setting",
+  name = "crot-overlays-only-with-commander",
+  setting_type = "runtime-per-user",
+  default_value = false,
+  order = "b4",
 }
 
 return S

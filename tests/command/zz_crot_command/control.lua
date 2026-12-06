@@ -130,7 +130,8 @@ script.on_nth_tick(10, function()
     local frame = player.gui.screen["crot-commander-frame"]
     check(player.opened ~= frame, "commander panel must not be registered as player.opened")
     check(find_gui(frame, "crot-commander-close") == nil, "commander panel should not have a close button")
-    check(find_gui(frame, "crot-commander-help") ~= nil, "commander panel should have a help button")
+    local help = find_gui(frame, "crot-commander-help")
+    check(help ~= nil and help.type == "sprite", "commander panel should have a help sprite")
     check(button_enabled("crot-mode-follow") == false,
       "mode buttons should be disabled with 0 selected units")
     check(button_enabled("crot-mode-recall") == false,
@@ -218,6 +219,12 @@ script.on_nth_tick(10, function()
     check(button_enabled("crot-commander-patrol-start") == true,
       "patrol-start should enable after waypoints exist")
 
+    local route_info = remote.call("crot", "patrol_route_info")
+    check(route_info.routes == 1, "patrol should use exactly one shared route")
+    check(route_info.list[1].count == 2, "shared route should have 2 waypoints")
+    check(route_info.list[1].members == #storage.units, "shared route should include all selected drones")
+    check(route_info.list[1].renders > 0, "shared route should create render objects (line + numbered waypoints)")
+
     -- 左键点空地只更新选择，绝不追加航点
     local before = total_waypoints()
     check(remote.call("crot", "commander_select", {}), "empty left-click failed")
@@ -236,6 +243,8 @@ script.on_nth_tick(10, function()
     check(reopened.pending == nil, "pending patrol leaked across commander selection")
     check(button_enabled("crot-mode-recall") == false,
       "reopened panel should disable actions with 0 units")
+    check(remote.call("crot", "patrol_route_info").routes == 1,
+      "shared patrol route should survive a commander cursor cycle")
     remote.call("crot", "commander_point", 5, 5)
     check(total_waypoints() == before, "right-click with no units added waypoints")
 
@@ -320,7 +329,9 @@ script.on_nth_tick(10, function()
         end
       end
       combat.last_destination = s.destination
-      if tick >= combat.engage_tick + 60 then
+      -- 盘旋每轮只推进 ~2.6 格，而 retarget 阈值是 5 格；随机初始相位下
+      -- 60 tick 内不一定触发新 destination。给到 120 tick 再断言。
+      if tick >= combat.engage_tick + 120 then
         check(combat.changed, "combat destination never changed (no orbit/strafe)")
         combat.turret.destroy()
         combat.stage = "return"

@@ -396,6 +396,7 @@ end
 function M.register_no_side_effects(entity, old_record, mk)
   local unit_number = entity.unit_number
   local old_unit_number = old_record.unit_number
+  local old_patrol_route = old_record.patrol_route
 
   PatrolView.clear(old_record)
 
@@ -436,6 +437,7 @@ function M.register_no_side_effects(entity, old_record, mk)
     move_arrived = old_record.move_arrived,
     patrol_active = old_record.patrol_active,
     patrol_pause_start = old_record.patrol_pause_start,
+    patrol_route = old_patrol_route,
     follow_cleared = old_record.follow_cleared,
   }
 

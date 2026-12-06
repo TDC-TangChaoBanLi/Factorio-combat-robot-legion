@@ -6,6 +6,9 @@
     scripts/deploy.lua      胶囊投掷 -> 生成 / 注册 / 弹药 / 清理
     scripts/ai.lua          组级 AI 与四种模式
     scripts/commander.lua   指令器 GUI 与批量改模式
+    scripts/patrol_view.lua 共享巡逻航线（一条线 + 航点序号）
+    scripts/overlays.lua    防御/航线/攻击覆盖层可见性
+    scripts/markers.lua     防御范围圆 + 攻击目标标记
     scripts/drone_panel.lua 无人机只读面板（relative GUI）
     scripts/ui.lua          共享 UI 构件
     scripts/upgrade.lua     mk2 / mk3 换装
@@ -277,6 +280,23 @@ remote.add_interface("crot", {
     return CompatSP.guard_remote_selection()
   end,
 
+  --- 测试/调试：共享巡逻航线状态（一条线/序号渲染）
+  patrol_route_info = function()
+    local list = {}
+    for key, route in pairs(storage.crot.patrol_route or {}) do
+      local members = 0
+      for _ in pairs(route.members or {}) do members = members + 1 end
+      list[#list + 1] = {
+        key = key,
+        count = route.count or 0,
+        leader = route.leader,
+        members = members,
+        renders = route.renders and #route.renders or 0,
+      }
+    end
+    return { routes = #list, list = list }
+  end,
+
   --- 攻击 sortie 状态（测试/调试）
   sortie_info = function(unit_number)
     local record = storage.crot.drone[unit_number]
@@ -511,6 +531,8 @@ local function setup_storage()
   s.scan_round = s.scan_round or { tick = -1, zone_used = 0, threat_used = 0, sorties_created = 0 }
   s.zone = s.zone or {}               -- [key] = { refs, render, center, radius, ... }
   s.marker_counts = s.marker_counts or { zone = 0, target = 0 }
+  s.patrol_route = s.patrol_route or {} -- [key] = 共享巡逻航线（一条线 + 序号）
+  s.patrol_route_id = s.patrol_route_id or 0
 
   -- 弹药清扫 / 提示节流
   s.ammo_sweep = s.ammo_sweep or {}   -- [surface_index] = { {position, next_tick, expire_tick}, ... }
@@ -577,7 +599,8 @@ local function migrate_records()
     record.engaged_until = 0
     record.threat_forced = false
     record.next_threat_scan = 0
-    PatrolView.clear(record)
+    -- 渲染句柄由 PatrolView.clear_all/refresh_all 统一处理，这里只清字段，
+    -- 不要释放 route 成员关系（否则配置变化后共享航线会散架）。
     record.patrol_renders = nil
   end
 end
@@ -588,6 +611,8 @@ local function on_configuration_changed()
 
   -- 旧渲染句柄全部失效；清掉后由 AI/PatrolView 懒重建
   Markers.clear_all()
+  PatrolView.clear_all()
+  PatrolView.refresh_all()
   storage.crot.zone_scan = {}
   storage.crot.ammo_sweep = {}
 
@@ -610,9 +635,27 @@ script.on_event(defines.events.on_player_selected_area, Commander.on_player_sele
 script.on_event(defines.events.on_player_reverse_selected_area, Commander.on_player_reverse_selected_area)
 script.on_event(defines.events.on_player_alt_selected_area, Commander.on_player_alt_selected_area)
 script.on_event(defines.events.on_player_cursor_stack_changed, Commander.on_player_cursor_stack_changed)
-script.on_event(defines.events.on_player_joined_game, Commander.on_player_joined_game)
-script.on_event(defines.events.on_player_left_game, Commander.on_player_left_game)
+script.on_event(defines.events.on_player_joined_game, function(event)
+  Commander.on_player_joined_game(event)
+  Markers.refresh_visibility()
+  PatrolView.refresh_visibility()
+end)
+script.on_event(defines.events.on_player_left_game, function(event)
+  Commander.on_player_left_game(event)
+  Markers.refresh_visibility()
+  PatrolView.refresh_visibility()
+end)
 script.on_event(defines.events.on_player_removed, Commander.on_player_left_game)
+
+-- 覆盖层显示开关（逐用户）变化后立即重算 players/visible。
+script.on_event(defines.events.on_runtime_mod_setting_changed, function(event)
+  local setting = event.setting or ""
+  if setting:sub(1, #"crot-show-") == "crot-show-"
+    or setting == "crot-overlays-only-with-commander" then
+    Markers.refresh_visibility()
+    PatrolView.refresh_visibility()
+  end
+end)
 
 -- 胶囊投掷物落地时由 projectile 的 create-entity 触发：注册 + 按科技升级到最高 mk
 script.on_event(defines.events.on_trigger_created_entity, function(event)

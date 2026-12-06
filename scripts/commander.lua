@@ -31,6 +31,7 @@ local AI = require("scripts/ai")
 local UI = require("scripts/ui")
 local PatrolView = require("scripts/patrol_view")
 local Targeting = require("scripts/targeting")
+local Markers = require("scripts/markers")
 local Math = require("scripts/ai_math")
 local Runtime = require("scripts/config")
 
@@ -249,9 +250,9 @@ local function open_gui(player)
   })
   UI.label(header, "crot-commander-hint", hint_caption(state), UI.COLOR.muted)
   header.add({
-    type = "button",
+    type = "sprite",
     name = HELP,
-    caption = "?",
+    sprite = Models.HELP_SPRITE,
     tooltip = { "crot.commander-help-tooltip" },
   })
 
@@ -278,11 +279,13 @@ local function open_gui(player)
   UI.label(frame, "crot-commander-mode-counts", counts_caption(state), UI.COLOR.muted)
 
   -- 不要 force_auto_center：那会把面板强制放到屏幕中心。
-  -- 面板放屏幕下方、工具栏上方；并按 E/Esc 关闭。
+  -- 面板放屏幕下方、工具栏上方；不注册 player.opened，E/Esc 不关闭。
+  -- GUI 元素高度不是 gamestate，读不到；按当前面板内容（标题/状态/模式/操作/两行统计）
+  -- 估一个底部偏移，保证默认贴屏幕下方而不是悬在中间。
   local resolution = player.display_resolution
   local scale = player.display_scale or 1
   local x = math.max(8, resolution.width / scale / 2 - 190)
-  local y = math.max(120, resolution.height / scale - 300)
+  local y = math.max(120, resolution.height / scale - 200)
   frame.location = { x = x, y = y }
 end
 
@@ -334,6 +337,7 @@ function M.on_player_selected_area(event)
   state.pending = nil
   state.confirm = nil
   state.waypoints = nil
+  state.patrol_route = nil
 
   if #units == 0 then
     player.print({ "crot.commander-none" })
@@ -368,6 +372,22 @@ local function apply_mode(player, state, mode, position)
   local touched = 0
   local count = #state.units
 
+  -- 巡逻：同一批选择共享一个 route key，地面只画一条带序号的航线。
+  local patrol_route = nil
+  if mode == "patrol" then
+    patrol_route = state.patrol_route
+    if not patrol_route then
+      for _, unit_number in ipairs(state.units) do
+        local record = storage.crot.drone[unit_number]
+        if record then
+          patrol_route = PatrolView.new_route(record)
+          state.patrol_route = patrol_route
+          break
+        end
+      end
+    end
+  end
+
   -- 攻击：同一批选择共享一个 sortie，圆心仍是玩家点击的点，避免每架都扫描一次。
   -- 用第一架仍存活的无人机建 sortie，避免队长恰好阵亡时整批退化成各自扫描。
   local shared_sortie = nil
@@ -391,6 +411,13 @@ local function apply_mode(player, state, mode, position)
       local point = slot_point(position, index, count)
       if mode == "follow" then
         point = entity.position
+      end
+
+      if mode == "patrol" and patrol_route then
+        if record.patrol_route and record.patrol_route ~= patrol_route then
+          PatrolView.clear(record)
+        end
+        record.patrol_route = patrol_route
       end
 
       local ok
@@ -485,6 +512,10 @@ function M.on_player_cursor_stack_changed(event, held)
     close_gui(player)
     clear(player.index)
   end
+
+  -- “仅在使用指令器时显示覆盖层”按玩家判断，光标进出都要重算一次。
+  Markers.refresh_visibility()
+  PatrolView.refresh_visibility()
 end
 
 function M.on_player_joined_game(event)
@@ -505,7 +536,7 @@ function M.on_gui_click(event)
   if not element or not element.valid then return false end
 
   local name = element.name
-  if name ~= HELP and name ~= "crot-commander-clear"
+  if name ~= "crot-commander-clear"
     and name ~= "crot-commander-patrol-start" and name ~= "crot-commander-patrol-stop"
     and name:sub(1, #PREFIX) ~= PREFIX then
     return false
@@ -513,9 +544,6 @@ function M.on_gui_click(event)
 
   local player = game.get_player(event.player_index)
   if not (player and player.valid) then return true end
-
-  -- 帮助按钮只负责 tooltip，点击不改变指令器状态。
-  if name == HELP then return true end
 
   local state = state_of(player.index)
   if not state then
@@ -562,6 +590,7 @@ function M.on_gui_click(event)
       end
     end
     state.waypoints = nil
+    state.patrol_route = nil
     player.print({ "crot.commander-waypoints-cleared", touched })
     refresh_gui(player)
     return true
@@ -592,6 +621,7 @@ function M.on_gui_click(event)
     state.pending = nil
     state.confirm = nil
     state.waypoints = nil
+    state.patrol_route = nil
     player.print({ "crot.commander-defense-now", touched })
     refresh_gui(player)
     return true
@@ -611,6 +641,7 @@ function M.on_gui_click(event)
     state.pending = nil
     state.confirm = nil
     state.waypoints = nil
+    state.patrol_route = nil
     refresh_gui(player)
     return true
   end
@@ -623,12 +654,23 @@ function M.on_gui_click(event)
     end
     state.pending = nil
     state.confirm = nil
+    state.patrol_route = nil
     refresh_gui(player)
     return true
   end
 
   -- 巡逻：立即切模式（等待右键添加航点）；攻击保留待定点，右键时才应用。
   if mode == "patrol" then
+    -- 选中批次里已经有一条航线时沿用，避免重复建 route。
+    state.patrol_route = nil
+    for _, unit_number in ipairs(state.units) do
+      local record = storage.crot.drone[unit_number]
+      if record and record.patrol_route then
+        state.patrol_route = record.patrol_route
+        break
+      end
+    end
+
     for _, unit_number in ipairs(state.units) do
       local record = storage.crot.drone[unit_number]
       local entity = record and entity_of(unit_number, record)
@@ -638,6 +680,11 @@ function M.on_gui_click(event)
         record.patrol_active = false
         record.arrived_tick = nil
         record.last_destination = nil
+        -- 这批无人机已有别的航线时，切换前先解除旧航线引用。
+        if record.patrol_route and state.patrol_route
+          and record.patrol_route ~= state.patrol_route then
+          PatrolView.clear(record)
+        end
         Deploy.apply_mode(record, entity, player)
         PatrolView.refresh(record, entity)
       end
@@ -645,6 +692,7 @@ function M.on_gui_click(event)
     state.waypoints = total_waypoints(state)
   else
     state.waypoints = nil
+    state.patrol_route = nil
   end
 
   state.pending = mode

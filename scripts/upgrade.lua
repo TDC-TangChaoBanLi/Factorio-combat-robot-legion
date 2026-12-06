@@ -16,6 +16,7 @@
 
 local Models = require("prototypes/config/models")
 local Deploy = require("scripts/deploy")
+local PatrolView = require("scripts/patrol_view")
 
 local M = {}
 
@@ -70,6 +71,9 @@ local function swap(entity, record, target_mk)
     group.member[old_unit_number] = nil
     group.member[new_entity.unit_number] = new_entity
   end
+
+  -- 航点航线按 unit_number 记成员/队长；换装前先把引用换到新编号。
+  PatrolView.rekey(record.patrol_route, old_unit_number, new_entity.unit_number)
 
   Deploy.register_no_side_effects(new_entity, record, target_mk)
   storage.crot.drone[old_unit_number] = nil

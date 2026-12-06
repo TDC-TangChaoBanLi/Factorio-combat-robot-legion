@@ -91,6 +91,9 @@ function M.mode_sprite(mode)
   return "crot-mode-" .. mode
 end
 
+-- 指令器面板右上角的小帮助图标（原版 question-mark 信号图，GUI sprite）
+M.HELP_SPRITE = "crot-help-icon"
+
 -- 同一图标的文件路径（供养 sprite 原型 / 其它 data 阶段用途）
 function M.mode_icon(mode)
   return M.icon("crot-mode-" .. mode .. ".png")
