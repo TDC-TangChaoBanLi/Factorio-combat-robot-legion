@@ -92,7 +92,8 @@ end
 --- 模式图标按钮组；元素名为 prefix .. mode（on_gui_click 靠它分派）
 --- current_mode 的按钮灰显；enabled == false 表示该玩家无权操作
 function UI.mode_buttons(parent, prefix, current_mode, enabled)
-  local row = parent.add({ type = "flow", direction = "horizontal" })
+  -- 行也命名，面板刷新时可重新计算每个按钮的 enabled（无需销毁重建）。
+  local row = parent.add({ type = "flow", name = prefix .. "row", direction = "horizontal" })
 
   for _, mode in ipairs(UI.MODES) do
     row.add({

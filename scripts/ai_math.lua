@@ -120,6 +120,32 @@ function M.formation_point(center, unit_number, min_radius, max_radius)
   }
 end
 
+--- 指令器批量命令的矩形阵列槽位（相对点击点的偏移）。
+--- index 从 1 开始；count 为本次命令的无人机数；spacing 为中心间距（格）。
+--- 单机返回 {0,0}，保证"点哪去哪"；多机按近似正方形的行列排布，
+--- 使每架都有自己的目标点，不会全部叠在同一个坐标上。
+function M.formation_grid_slot(index, count, spacing)
+  if not count or count <= 1 then return { x = 0, y = 0 } end
+  local step = spacing or error("formation_grid_slot: spacing is required")
+  local columns = math.ceil(math.sqrt(count))
+  local rows = math.ceil(count / columns)
+  local slot = math.max(1, math.min(index or 1, count))
+  local column = (slot - 1) % columns
+  local row = math.floor((slot - 1) / columns)
+  return {
+    x = (column - (columns - 1) / 2) * step,
+    y = (row - (rows - 1) / 2) * step,
+  }
+end
+
+function M.formation_grid_point(center, index, count, spacing)
+  local offset = M.formation_grid_slot(index, count, spacing)
+  return {
+    x = center.x + offset.x,
+    y = center.y + offset.y,
+  }
+end
+
 --- 跟随模式是否应该断开（距离超过阈值）。保留为纯函数方便单测。
 function M.follow_should_break(distance2, break_distance)
   if not break_distance or break_distance <= 0 then return false end

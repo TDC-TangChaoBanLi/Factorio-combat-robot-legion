@@ -114,7 +114,7 @@ for _, weapon in ipairs(Models.WEAPONS) do
   end
 end
 
--- 指令器（选择工具）：左键点选/框选无人机 -> 模式面板；点类模式再右键选点
+-- 指令器（选择工具）：左键只点选/框选无人机；右键才选点
 prototypes[#prototypes + 1] = {
   type = "selection-tool",
   name = Models.COMMANDER,
@@ -128,16 +128,16 @@ prototypes[#prototypes + 1] = {
     "excluded-from-character-lift-weight" },
   select = {
     border_color = { 0.35, 0.65, 1.0 },
-    -- any-tile 让"左键单击空地"也完成一次选区（用于移动/选点），
-    -- any-entity 负责点选无人机；entity_filters 仍只允许本模组无人机。
-    mode = { "any-entity", "any-tile" },
+    -- 只选实体，不要 any-tile：左键框选不再把地面/建筑标成选区。
+    -- entity_filters 把候选限制为本模组 9 种无人机。
+    mode = { "any-entity" },
     entity_filters = Models.all_entity_names(),
     cursor_box_type = "entity",
   },
   alt_select = {
     border_color = { 1.0, 0.70, 0.25 },
-    -- any-tile：右键单击地面也会产生一个 1 格选区并触发
-    -- on_player_alt_selected_area；"nothing" 时单击不会触发，玩家必须先拖拽。
+    -- 右键选点：any-tile 让单击地面也产生 1 格选区并触发
+    -- on_player_alt_selected_area；"nothing" 时单击不会触发。
     mode = { "any-tile" },
     cursor_box_type = "entity",
   },

@@ -1,4 +1,21 @@
 ---------------------------------------------------------------------------------------------------
+Version: 0.3.1
+Date: 2026-12-06
+  Info:
+    - 指令器面板改为跟光标物品绑定：选中指令器立即弹出，清空光标/换物品立即消失；
+      取消时同时清空已选批次、待定模式和航点计数。
+    - 左键只负责点选/框选无人机；所有选点改为右键（移动 / 攻击点 / 巡逻航点）。
+      左键不再应用点位，也不会把地面/建筑框进选区。
+    - 批量移动、攻击集结、巡逻航点按固定间距的矩形阵列给每架分配槽位，
+      不再全部写同一个坐标；碰撞设置只影响推挤，不是重叠根因。
+    - 面板在按钮/选点后保持打开；E/Esc 收起后左键选机可重新打开。
+  Changes:
+    - feat(commander): open panel on cursor hold; right-click-only point commands
+    - feat(formation): per-drone grid slots for move/attack/patrol
+    - fix(commander): reset pending patrol when commander is cleared
+    - fix(selection): select only CRO drones, no tiles
+---------------------------------------------------------------------------------------------------
+
 Version: 0.3.0
 Date: 2026-12-06
   Info:

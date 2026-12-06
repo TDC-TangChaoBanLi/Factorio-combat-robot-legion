@@ -216,6 +216,7 @@ remote.add_interface("crot", {
       zone_key = record.zone_key,
       waypoint_index = record.waypoint_index,
       waypoint_count = #record.waypoints,
+      waypoints = record.waypoints,
       arrived_tick = record.arrived_tick,
       operable = entity.operable,
       quality = entity.quality and entity.quality.name or "normal",
@@ -314,20 +315,77 @@ remote.add_interface("crot", {
     return Commander.on_gui_click({ player_index = player.index, element = element })
   end,
 
-  --- 测试/调试：模拟指令器选点（左键/右键地面都走同一入口）
+  --- 测试/调试：模拟右键选点（指令器唯一的选点入口）
   commander_point = function(x, y)
     local player = game.players[1]
     if not (player and player.valid) then return false end
-    Commander.on_player_selected_area({
+    Commander.on_player_alt_selected_area({
       player_index = player.index,
       area = {
         left_top = { x = x - 0.5, y = y - 0.5 },
         right_bottom = { x = x + 0.5, y = y + 0.5 },
       },
-      entities = {},
       surface = game.surfaces[1],
       item = Models.COMMANDER,
     })
+    return true
+  end,
+
+  --- 测试/调试：模拟左键点选/框选无人机（只更新批次，不选点）
+  commander_select = function(units)
+    local player = game.players[1]
+    if not (player and player.valid) then return false end
+
+    local entities = {}
+    local left, top, right, bottom
+    for _, unit_number in ipairs(units or {}) do
+      local record = storage.crot.drone[unit_number]
+      local group = record and storage.crot.group[record.group_key]
+      local entity = group and group.member[unit_number]
+      if entity and entity.valid then
+        entities[#entities + 1] = entity
+        local p = entity.position
+        left = math.min(left or p.x, p.x)
+        top = math.min(top or p.y, p.y)
+        right = math.max(right or p.x, p.x)
+        bottom = math.max(bottom or p.y, p.y)
+      end
+    end
+
+    local fallback = player.position or { x = 0, y = 0 }
+    left = (left or fallback.x) - 0.5
+    top = (top or fallback.y) - 0.5
+    right = (right or fallback.x) + 0.5
+    bottom = (bottom or fallback.y) + 0.5
+
+    Commander.on_player_selected_area({
+      player_index = player.index,
+      area = {
+        left_top = { x = left, y = top },
+        right_bottom = { x = right, y = bottom },
+      },
+      entities = entities,
+      surface = game.surfaces[1],
+      item = Models.COMMANDER,
+    })
+    return true
+  end,
+
+  --- 测试/调试：模拟任务栏选中/取消指令器。
+  --- benchmark 客户端没有 cursor_stack（玩家未实际连接），所以有光标时走
+  --- 真实 set_stack/clear_cursor，没有光标时直接走同一个 handler 的 held 分支。
+  commander_cursor = function(held)
+    local player = game.players[1]
+    if not (player and player.valid) then return false end
+
+    if player.cursor_stack then
+      if held then
+        player.cursor_stack.set_stack({ name = Models.COMMANDER, count = 1 })
+      else
+        player.clear_cursor()
+      end
+    end
+    Commander.on_player_cursor_stack_changed({ player_index = player.index }, held and true or false)
     return true
   end,
 
@@ -512,9 +570,14 @@ script.on_configuration_changed(on_configuration_changed)
 -- 部署 / 指令器
 -- ============================================================
 
--- 指令器是 selection-tool：左键/框选无人机，右键/框选地面选点
+-- 指令器是 selection-tool：左键/框选无人机，右键/框选地面选点。
+-- 光标持有指令器时面板常驻；取消指令器（清空光标/换物品）时面板与选择状态一起清掉。
 script.on_event(defines.events.on_player_selected_area, Commander.on_player_selected_area)
 script.on_event(defines.events.on_player_alt_selected_area, Commander.on_player_alt_selected_area)
+script.on_event(defines.events.on_player_cursor_stack_changed, Commander.on_player_cursor_stack_changed)
+script.on_event(defines.events.on_player_joined_game, Commander.on_player_joined_game)
+script.on_event(defines.events.on_player_left_game, Commander.on_player_left_game)
+script.on_event(defines.events.on_player_removed, Commander.on_player_left_game)
 
 -- 胶囊投掷物落地时由 projectile 的 create-entity 触发：注册 + 按科技升级到最高 mk
 script.on_event(defines.events.on_trigger_created_entity, function(event)

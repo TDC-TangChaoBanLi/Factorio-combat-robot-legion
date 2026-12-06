@@ -56,6 +56,29 @@ function M.run()
     T:truthy(radius >= 3 - 1e-9 and radius <= 6 + 1e-9, "formation radius in range " .. n)
   end
 
+  -- 指令器阵列：单机原地；多机每个槽位互不重合，最近间距不小于 spacing。
+  local alone = Math.formation_grid_slot(1, 1, 2.5)
+  T:eq(alone.x, 0, "grid slot single x")
+  T:eq(alone.y, 0, "grid slot single y")
+
+  local square = Math.formation_grid_slot(1, 4, 2.5)
+  T:eq(round(square.x), -1.25, "grid slot 2x2 x")
+  T:eq(round(square.y), -1.25, "grid slot 2x2 y")
+
+  local slots = {}
+  for i = 1, 9 do slots[i] = Math.formation_grid_slot(i, 9, 2.5) end
+  for i = 1, 9 do
+    for j = i + 1, 9 do
+      local d2 = Math.distance2(slots[i], slots[j])
+      T:truthy(d2 >= 2.5 * 2.5 - 1e-9,
+        "grid slots do not overlap (" .. i .. "," .. j .. ")")
+    end
+  end
+
+  local center = Math.formation_grid_point({ x = 10, y = -4 }, 4, 4, 2.5)
+  T:eq(round(center.x), 11.25, "grid point applies offset x")
+  T:eq(round(center.y), -2.75, "grid point applies offset y")
+
   T:eq(Math.follow_should_break(200 * 200, 200), false, "follow break at threshold")
   T:eq(Math.follow_should_break(201 * 201, 200), true, "follow break beyond threshold")
   T:eq(Math.follow_should_break(100, 0), false, "follow break disabled with 0")

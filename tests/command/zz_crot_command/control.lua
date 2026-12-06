@@ -35,8 +35,40 @@ local function all_mode(mode)
   end
 end
 
-local function open_panel()
-  check(remote.call("crot", "open_commander_ui", storage.units), "open_commander_ui failed")
+local function total_waypoints()
+  local total = 0
+  for _, unit in ipairs(storage.units) do
+    total = total + (state(unit).waypoint_count or 0)
+  end
+  return total
+end
+
+local function min_pair_distance(points)
+  local best = math.huge
+  for i = 1, #points do
+    for j = i + 1, #points do
+      local d = distance(points[i], points[j])
+      if d < best then best = d end
+    end
+  end
+  return best
+end
+
+local function find_gui(element, target)
+  if not element then return nil end
+  if element.name == target then return element end
+  for _, child in ipairs(element.children) do
+    local found = find_gui(child, target)
+    if found then return found end
+  end
+  return nil
+end
+
+local function button_enabled(name)
+  local frame = player.gui.screen["crot-commander-frame"]
+  local button = find_gui(frame, name)
+  if not button then return nil end
+  return button.enabled
 end
 
 script.on_init(function()
@@ -91,12 +123,30 @@ script.on_nth_tick(10, function()
   local stage = storage.stage
 
   if stage == "defend_open" then
-    open_panel()
+    -- 光标选中指令器就应立即出现面板（尚未选任何无人机）
+    check(remote.call("crot", "commander_cursor", true), "commander_cursor(held) failed")
     local cs = cmd_state()
+    check(cs and cs.panel and cs.units == 0, "commander panel did not open on cursor hold")
+    check(button_enabled("crot-mode-follow") == false,
+      "mode buttons should be disabled with 0 selected units")
+    check(button_enabled("crot-mode-recall") == false,
+      "recall should be disabled with 0 selected units")
+
+    check(remote.call("crot", "commander_select", storage.units), "commander_select failed")
+    cs = cmd_state()
     check(cs and cs.panel and cs.units == #storage.units, "commander panel/units wrong")
     check(cs.modes.follow == #storage.units, "new drones should default to follow")
+    check(button_enabled("crot-mode-follow") == true,
+      "mode buttons should enable after selecting units")
+    check(button_enabled("crot-mode-recall") == true,
+      "recall should enable after selecting units")
+    check(button_enabled("crot-commander-patrol-start") == false,
+      "patrol-start should be disabled without waypoints")
+
     check(remote.call("crot", "commander_click", "defend"), "defend click failed")
-    check(cmd_state() == nil, "commander panel did not close after defend")
+    cs = cmd_state()
+    check(cs and cs.panel and cs.units == #storage.units, "panel should stay open after defend")
+    check(cs.pending == nil, "defend should not leave a pending point")
     all_mode("defend")
     for _, unit in ipairs(storage.units) do
       local s = state(unit)
@@ -106,40 +156,95 @@ script.on_nth_tick(10, function()
     log("[CROT-COMMAND] defend-in-place ok at tick " .. tick)
 
   elseif stage == "attack_open" then
-    open_panel()
     check(remote.call("crot", "commander_click", "attack"), "attack click failed")
     check(cmd_state() and cmd_state().pending == "attack", "attack pending missing")
+    check(button_enabled("crot-mode-attack") == false,
+      "pending attack button should be disabled")
+    check(button_enabled("crot-mode-follow") == true,
+      "non-pending mode button should stay enabled")
+
     check(remote.call("crot", "commander_point", 80, 80), "attack point failed")
-    check(cmd_state() == nil, "commander panel did not close after attack point")
+    local cs = cmd_state()
+    check(cs and cs.panel and cs.units == #storage.units, "panel should stay open after attack point")
+    check(cs.pending == nil, "attack pending should clear after point")
+    check(button_enabled("crot-mode-attack") == true,
+      "attack button should re-enable after applying the point")
     all_mode("attack")
     local sortie = remote.call("crot", "sortie_info", storage.units[1])
     check(sortie and sortie.total >= 1, "attack sortie did not mark turret")
+
+    local anchors = {}
+    for _, unit in ipairs(storage.units) do anchors[#anchors + 1] = state(unit).anchor end
+    check(min_pair_distance(anchors) >= 2.4,
+      "attack gather points overlap: " .. string.format("%.2f", min_pair_distance(anchors)))
     storage.stage = "patrol_open"
-    log("[CROT-COMMAND] attack point/marking ok at tick " .. tick)
+    log("[CROT-COMMAND] attack point/marking/formation ok at tick " .. tick)
 
   elseif stage == "patrol_open" then
-    open_panel()
     check(remote.call("crot", "commander_click", "patrol"), "patrol click failed")
     check(cmd_state() and cmd_state().pending == "patrol", "patrol pending missing")
+
     check(remote.call("crot", "commander_point", 20, 15), "patrol point 1 failed")
     check(cmd_state() and cmd_state().waypoints == 1, "patrol waypoint 1 missing")
+    local first = {}
+    for _, unit in ipairs(storage.units) do
+      local s = state(unit)
+      check(s.waypoint_count == 1, "unit missing waypoint 1")
+      first[#first + 1] = s.waypoints[1]
+    end
+    check(min_pair_distance(first) >= 2.4, "patrol waypoint 1 formation overlaps")
+
     check(remote.call("crot", "commander_point", 30, 25), "patrol point 2 failed")
     check(cmd_state() and cmd_state().waypoints == 2, "patrol waypoint 2 missing")
+    local second = {}
+    for _, unit in ipairs(storage.units) do
+      local s = state(unit)
+      check(s.waypoint_count == 2, "unit missing waypoint 2")
+      second[#second + 1] = s.waypoints[2]
+    end
+    check(min_pair_distance(second) >= 2.4, "patrol waypoint 2 formation overlaps")
+    check(button_enabled("crot-commander-patrol-start") == true,
+      "patrol-start should enable after waypoints exist")
+
+    -- 左键点空地只更新选择，绝不追加航点
+    local before = total_waypoints()
+    check(remote.call("crot", "commander_select", {}), "empty left-click failed")
+    check(cmd_state() and cmd_state().units == 0, "empty selection should clear units")
+    check(total_waypoints() == before, "left-click ground added a patrol waypoint")
+
+    -- 重新选机；取消指令器必须同时清掉 pending 巡逻，重新打开后右键不能继续加航点
+    check(remote.call("crot", "commander_select", storage.units), "reselect failed")
+    check(remote.call("crot", "commander_cursor", false), "commander_cursor(cleared) failed")
+    check(cmd_state() == nil, "cursor clear did not close/clear commander")
+    check(total_waypoints() == before, "cursor clear added waypoints")
+
+    check(remote.call("crot", "commander_cursor", true), "commander_cursor(reopen) failed")
+    local reopened = cmd_state()
+    check(reopened and reopened.panel and reopened.units == 0, "commander did not reopen")
+    check(reopened.pending == nil, "pending patrol leaked across commander selection")
+    check(button_enabled("crot-mode-recall") == false,
+      "reopened panel should disable actions with 0 units")
+    remote.call("crot", "commander_point", 5, 5)
+    check(total_waypoints() == before, "right-click with no units added waypoints")
+
+    -- 旧航点仍在；重新选机后直接开始巡逻
+    check(remote.call("crot", "commander_select", storage.units), "reselect after reopen failed")
+    check(total_waypoints() == before, "existing waypoints lost on cursor cycle")
     check(remote.call("crot", "commander_click", "patrol-start"), "patrol-start failed")
     storage.patrol_start = { x = state(storage.units[1]).position.x, y = state(storage.units[1]).position.y }
     storage.stage = "patrol_move"
-    log("[CROT-COMMAND] patrol waypoints/start ok at tick " .. tick)
+    log("[CROT-COMMAND] patrol waypoints/formation/cursor lifecycle ok at tick " .. tick)
 
   elseif stage == "patrol_move" and tick >= 70 then
     local s = state(storage.units[1])
     local moved = distance(s.position, storage.patrol_start)
     check(moved > 0.5, "patrol drone did not move (moved " .. string.format("%.1f", moved) .. ")")
-    check(remote.call("crot", "commander_click", "close"), "close click failed")
     storage.stage = "follow_open"
     log("[CROT-COMMAND] patrol movement ok at tick " .. tick)
 
   elseif stage == "follow_open" then
-    open_panel()
+    check(cmd_state() and cmd_state().panel and cmd_state().units == #storage.units,
+      "panel should stay open between modes")
     check(remote.call("crot", "commander_click", "follow"), "follow click failed")
     all_mode("follow")
     if player and player.character then
@@ -166,11 +271,17 @@ script.on_nth_tick(10, function()
     log("[CROT-COMMAND] follow break-to-defend ok at tick " .. tick)
 
   elseif stage == "move_open" then
-    open_panel()
+    check(cmd_state() and cmd_state().panel and cmd_state().units == #storage.units,
+      "panel should stay open before move")
     check(remote.call("crot", "commander_point", 0, 40), "move point failed")
     all_mode("move")
+    local targets = {}
+    for _, unit in ipairs(storage.units) do targets[#targets + 1] = state(unit).move_target end
+    check(min_pair_distance(targets) >= 2.4,
+      "move targets overlap: " .. string.format("%.2f", min_pair_distance(targets)))
+    check(cmd_state().pending == nil, "move should not leave pending mode")
     storage.stage = "done"
-    log("[CROT-COMMAND] move command ok at tick " .. tick)
+    log("[CROT-COMMAND] move command/formation ok at tick " .. tick)
   end
 
   -- ============================================================
