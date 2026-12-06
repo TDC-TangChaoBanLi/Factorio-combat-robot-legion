@@ -1,5 +1,5 @@
 --[[
-  与 SpidertronPatrols (SP) 的隔离层 —— 第三道闸。
+  与 SpidertronPatrols (SP) / 所有蜘蛛遥控器的隔离层 —— 第三道闸。
 
   SP 在 control.lua 里把所有 spider-vehicle 原型名写进两个"全局表"：
       is_allowed_spidertron_name[name] = true
@@ -13,6 +13,11 @@
   注意：这是"借 SP 的全局变量"，属于弱耦合。
   若 SP 未来改成 storage 或改名，本模块会自动降级 —— 第二道闸
   （实体上的 allow_remote_driving = false）仍然有效。
+
+  遥控器选择兼容（独立于 SP）：
+  player.spidertron_remote_selection 是引擎级属性，原版 spidertron-remote、
+  SP 巡逻遥控器、其它 mod 的蜘蛛遥控器共用。这里不按物品名判断，每 tick
+  无条件把本模组无人机从该选择集剔除，避免任何非本模组遥控器选中/驱动它们。
 ]]
 
 local Models = require("prototypes/config/models")
@@ -116,37 +121,45 @@ function M.guard_docks()
   end
 end
 
---- 玩家手持 SP 巡逻遥控器时，把它选中的我方无人机从 remote selection 里剔除。
---- SP 的 on_player_used_spidertron_remote 依赖 player.spidertron_remote_selection，
---- 这个属性可写；剔除后 SP 不会再给这些无人机创建航点。
-local function is_sp_remote(name)
-  -- 原版遥控器 + SP 遥控器 + 其它以 spidertron 开头的遥控器。
-  -- 原版 spidertron-remote 也会把实体塞进 player.spidertron_remote_selection；
-  -- allow_remote_driving=false 只能阻止"驾驶"，不能阻止它先选中。
-  return name == "spidertron-remote"
-    or name == "sp-spidertron-patrol-remote"
-    or name == "sp-spidertron-remote"
-    or (type(name) == "string" and name:find("spidertron") ~= nil and name:find("remote") ~= nil)
-end
+--- 从 player.spidertron_remote_selection 中剔除本模组无人机。
+---
+--- 不检查玩家手持的遥控器名字。这个属性是引擎级的“当前蜘蛛遥控器选择集”：
+--- 原版 spidertron-remote、SpidertronPatrols 的巡逻遥控器、以及其它任何 mod 的
+--- 蜘蛛遥控器都会写这里。allow_remote_driving=false 只能阻止“驾驶”，
+--- 不能阻止遥控器先把实体放进选择集，所以必须在每 tick 无条件清理。
+---
+--- @return integer 剔除数量
+function M.strip_remote_selection(player)
+  if not (player and player.valid) then return 0 end
 
-function M.guard_remote_selection()
-  for _, player in pairs(game.players) do
-    local cursor = player.cursor_stack
-    if cursor and cursor.valid_for_read and is_sp_remote(cursor.name) then
-      local selection = player.spidertron_remote_selection
-      if selection and #selection > 0 then
-        local kept = {}
-        for _, vehicle in ipairs(selection) do
-          if not (vehicle and vehicle.valid and storage.crot.drone[vehicle.unit_number]) then
-            kept[#kept + 1] = vehicle
-          end
-        end
-        if #kept ~= #selection then
-          player.spidertron_remote_selection = kept
-        end
-      end
+  local selection = player.spidertron_remote_selection
+  if not selection or #selection == 0 then return 0 end
+
+  local kept = {}
+  local removed = 0
+  for _, vehicle in ipairs(selection) do
+    if vehicle and vehicle.valid and not storage.crot.drone[vehicle.unit_number] then
+      kept[#kept + 1] = vehicle
+    else
+      -- 本模组无人机，或已经失效的实体：都不要再留在选择集里。
+      removed = removed + 1
     end
   end
+
+  if removed > 0 then
+    player.spidertron_remote_selection = kept
+  end
+  return removed
+end
+
+--- 每 tick 清理所有玩家的蜘蛛遥控器选择集（原版 / SP / 其它遥控器）。
+--- @return integer 本轮总共剔除的数量
+function M.guard_remote_selection()
+  local removed = 0
+  for _, player in pairs(game.players) do
+    removed = removed + M.strip_remote_selection(player)
+  end
+  return removed
 end
 
 return M

@@ -156,10 +156,18 @@ script.on_nth_tick(10, function()
       local s = state(unit)
       check(distance(s.position, s.anchor) < 3, "defend anchor not in place")
     end
+    -- 模拟任何非本模组蜘蛛遥控器先选中我方无人机；下一 tick 前应被清理。
+    storage.remote_seeded = remote.call("crot", "set_remote_selection", storage.units)
+    storage.remote_seed_visible = #remote.call("crot", "remote_selection")
     storage.stage = "attack_open"
     log("[CROT-COMMAND] defend-in-place ok at tick " .. tick)
 
   elseif stage == "attack_open" then
+    check(storage.remote_seeded == #storage.units, "could not seed remote selection")
+    check(storage.remote_seed_visible == #storage.units,
+      "engine cleared remote selection before guard ran")
+    check(#remote.call("crot", "remote_selection") == 0,
+      "remote selection still contains CRO drones after guard")
     check(remote.call("crot", "commander_click", "attack"), "attack click failed")
     check(cmd_state() and cmd_state().pending == "attack", "attack pending missing")
     check(button_enabled("crot-mode-attack") == false,

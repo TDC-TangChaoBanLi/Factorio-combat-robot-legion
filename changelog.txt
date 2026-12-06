@@ -1,4 +1,15 @@
 ---------------------------------------------------------------------------------------------------
+Version: 0.3.3
+Date: 2026-12-07
+  Info:
+    - 蜘蛛遥控器选择集兼容改为“无条件剔除”：不再检查手持物名字，每 tick 从
+      player.spidertron_remote_selection 移除本模组无人机。覆盖原版
+      spidertron-remote、SpidertronPatrols 巡逻遥控器以及其它 mod 的蜘蛛遥控器。
+    - allow_remote_driving=false 仍保留；它只阻止驾驶，不能阻止遥控器先选中。
+  Changes:
+    - fix(compat): strip CRO drones from any spidertron remote selection
+---------------------------------------------------------------------------------------------------
+
 Version: 0.3.2
 Date: 2026-12-06
   Info:

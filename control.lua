@@ -243,6 +243,40 @@ remote.add_interface("crot", {
     return storage.crot.ai_enabled
   end,
 
+  --- 测试/调试：把一组无人机塞进玩家的蜘蛛遥控器选择集
+  --- （模拟原版 / SpidertronPatrols / 其它遥控器先选中）
+  set_remote_selection = function(units)
+    local player = game.players[1]
+    if not (player and player.valid) then return 0 end
+
+    local entities = {}
+    for _, unit_number in ipairs(units or {}) do
+      local record = storage.crot.drone[unit_number]
+      local group = record and storage.crot.group[record.group_key]
+      local entity = group and group.member[unit_number]
+      if entity and entity.valid then entities[#entities + 1] = entity end
+    end
+    player.spidertron_remote_selection = entities
+    return #entities
+  end,
+
+  --- 测试/调试：当前玩家的蜘蛛遥控器选择集（unit_number 数组）
+  remote_selection = function()
+    local player = game.players[1]
+    if not (player and player.valid) then return {} end
+
+    local out = {}
+    for _, entity in ipairs(player.spidertron_remote_selection or {}) do
+      out[#out + 1] = entity and entity.valid and entity.unit_number or -1
+    end
+    return out
+  end,
+
+  --- 测试/调试：立即执行一次遥控器选择清理（正常由 on_tick 每 tick 执行）
+  guard_remote_selection = function()
+    return CompatSP.guard_remote_selection()
+  end,
+
   --- 攻击 sortie 状态（测试/调试）
   sortie_info = function(unit_number)
     local record = storage.crot.drone[unit_number]
@@ -717,7 +751,7 @@ script.on_event(defines.events.on_tick, function()
   if game.tick % 20 == 0 then
     CompatSP.guard_docks()
   end
-  -- 手持 SP 巡逻遥控器时，不让它把我们的无人机留在 remote selection 里
+  -- 原版/SP/其它任何蜘蛛遥控器：把本模组无人机从选择集里剔除（不按物品名判断）
   CompatSP.guard_remote_selection()
 
   if game.tick % Runtime.ui_refresh_interval == 0 then
