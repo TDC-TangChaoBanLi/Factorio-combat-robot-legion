@@ -15,7 +15,7 @@ Factorio 2.1 模组：把 **Combat Robots Overhaul**（MIT）重做为"可修复
 ## 快速开始
 
 ```powershell
-Set-Location 'D:\Projects\FactorioMods\combat-robot-legion'
+Set-Location 'D:\Projects\FactorioMods\combat-robot-overhaul-tdc'
 Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass -Force
 
 # 推荐用独立版 Factorio（无 Steam 警告；也支持 Steam 版）

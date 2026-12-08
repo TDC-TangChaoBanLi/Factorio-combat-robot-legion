@@ -58,7 +58,7 @@ UnminableBots 有兼容补丁。旧 CRO 存档不支持迁移。
 ## 开发与测试
 
 ```powershell
-Set-Location 'D:\Projects\FactorioMods\combat-robot-legion'
+Set-Location 'D:\Projects\FactorioMods\combat-robot-overhaul-tdc'
 Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass -Force
 
 $env:FACTORIO_EXE = 'D:\lihao\Downloads\factorio-space-age_win_2.1.25\Factorio_2.1.25\bin\x64\factorio.exe'

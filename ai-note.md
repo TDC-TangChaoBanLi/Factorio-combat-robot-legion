@@ -220,6 +220,9 @@ because it is null`，行号与实际文件行号对不上。`Get-Content` 里�
 
 - Factorio 的 **mod 文件夹名必须与 `info.json` 的 `name` 一致**；资源路径必须用
   `__<name>__/`，否则 data 阶段报找不到文件。
+- 本地仓库目录名不必等于 mod id：DSH 工作区根目录会被运行中的进程占用，`Rename-Item`
+  会报 Access denied（子目录可以正常改名）。保持旧仓库目录即可；发布/放进 Factorio
+  `mods/` 的文件夹必须用新 id。
 - 改 `name` 会让旧存档读不到这个 mod（存档按 mod id 记录）；同时旧蓝图里的实体名如果
   也跟着改会一起失效。只改 `title` 则存档安全，但文件夹/id/资源路径仍是旧名。
 - 完整改名的同步清单：`info.json`、顶层文件夹、`prototypes/config/models.lua` 的
