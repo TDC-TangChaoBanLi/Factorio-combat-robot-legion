@@ -3,31 +3,14 @@
 > 面向 AI 智能体 / 自动化开发者的踩坑记录。玩家文档见 [docs/](docs/README.md)，这里只记录
 > "在这个仓库里怎么干活不会被环境误导"。
 >
-> 追加约定：按日期/版本追加，写清 **现象 → 原因 → 规则**；旧记录过时了就标注"已过时"，
-> 不要直接删掉，避免下一个智能体重复踩坑。
-
-## 0. 最短检查清单
-
-改完代码先跑：
-
-```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File tools\check.ps1
-powershell -NoProfile -ExecutionPolicy Bypass -File tools\check-assets.ps1
-powershell -NoProfile -ExecutionPolicy Bypass -File tools\unittest.ps1
-powershell -NoProfile -ExecutionPolicy Bypass -File tools\test-all.ps1   # smoke + integration + space-age
-```
-
-- UI 几何/按钮改动用 `tools\test-command.ps1` 的 remote 断言验证，**不要只靠截图**。
-- 改数值只改 `prototypes/config/balance.lua`，同步 `docs/数值对照.md` 与 `tests/unit/run.lua`。
-- 改设置要同步：`settings.lua`、`locale/en` + `locale/zh-CN`、`scripts/config.lua` 兜底、
-  读取点、文档、`/crot-dump-config`。
-- 新增/修改含中文的 `.ps1` 必须存成 **UTF-8 with BOM**（见 2.1）。
+> 只按"坑"逐条追加，不记录每次会话流水：每条写清 **现象 → 规则**；重复条目合并，
+> 过时了就标注"已过时"，不要直接删掉，避免下一个智能体重复踩坑。
 
 ## 1. 截图与 UI 验证
 
 ### 1.1 `game.take_screenshot` 在本 harness 里不显示 GUI
 
-**现象（2026-12-09，0.8.0）**：`tools/test-visual.ps1` 用 `--benchmark-graphics` 跑
+**现象**：`tools/test-visual.ps1` 用 `--benchmark-graphics` 跑
 `game.take_screenshot({ showgui = true })`，生成 `visual-port.png` / `visual-commander.png` /
 `visual-patrol.png` 三张图。结果 port 与 commander 两张 **哈希完全相同**，三张都只有地图，
 **没有港口面板/指令器面板**。
@@ -42,6 +25,8 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tools\test-all.ps1   # smoke
 - 验证 GUI（面板存在、结构、位置、按钮状态）优先用 `tools/test-command.ps1` 的
   `remote.call("crot", ...)` 断言；`commander_state()` 会返回 `panel/location/screen_width/screen_height`。
 - 必须肉眼确认 UI 时，用**操作系统级截图**（见 1.2），并保证游戏窗口可见、未最小化。
+- `game.take_screenshot` 的文件落在 `.harness/write/script-output/`；`test-visual.ps1`
+  会再复制到 `.harness/art-preview/`，别去仓库根目录找。
 - `tools/test-visual.ps1` 目前的三张截图对 UI 不可信，属于已知限制；真要修，应该改成
   "command 场景 + OS 截图"或研究 benchmark 的 GUI 渲染，而不是继续加 `take_screenshot`。
 
@@ -87,14 +72,14 @@ $bmp.Save("shot.png", [System.Drawing.Imaging.ImageFormat]::Png)
 
 - `commander_state().location` 是**物理像素**。
 - `commander_state().screen_width` 被除以 `display_scale`，是 **GUI 单位**（为旧的贴边断言服务）。
-- 0.8.0 新增的 `screen_height` 是**物理像素**，专门给"面板纵向位置"断言用。
+- `commander_state().screen_height` 是**物理像素**，专门给"面板纵向位置"断言用。
 - 单位混用会写出"在 1080p 通过、4K 200% 失败"的测试；新断言先看单位。
 
 ## 2. PowerShell / 环境
 
 ### 2.1 含中文的 `.ps1` 必须带 UTF-8 BOM
 
-**现象（2026-12-09）**：新写的 `tools/test-space-age.ps1` 没有 BOM，内容有中文注释。
+**现象**：新写的 `tools/test-space-age.ps1` 没有 BOM，内容有中文注释。
 Windows PowerShell 5.1 运行时报 `Test-Path : Cannot bind argument to parameter 'Path'
 because it is null`，行号与实际文件行号对不上。`Get-Content` 里看到：
 
@@ -129,7 +114,7 @@ because it is null`，行号与实际文件行号对不上。`Get-Content` 里�
 
 ### 2.3 绝对路径与沙箱
 
-- 本会话出现过把 `D:\Projects\FactorioMods\...` 误写成 `D:\ProjectFactorioMods\...`，
+- 曾出现过把 `D:\Projects\FactorioMods\...` 误写成 `D:\ProjectFactorioMods\...`，
   `write`/`edit` 直接报 `[sandbox: file access denied]`。**沙箱报错不一定是权限问题**，
   先核对绝对路径拼写；能用相对路径就用相对路径。
 - Factorio 可执行文件在仓库外（`D:\lihao\Downloads\...`），启动它需要 full-access；
@@ -161,18 +146,10 @@ because it is null`，行号与实际文件行号对不上。`Get-Content` 里�
 
 - 改数值必须同步 `tests/unit/run.lua` 的期望值，否则单测立刻失败。
 - `tests/unit/ui_contract.lua` 用最小 GUI/storage mock；新增面板逻辑读取新的全局字段时，
-  要么在 mock 里补字段，要么让读取函数容忍 nil（本次 `Capacity.count` 就加了
+  要么在 mock 里补字段，要么让读取函数容忍 nil（`Capacity.count` 已加
   `storage.crot.count and ...` 兜底），否则契约测试会先崩。
 - `data-final-fixes.lua` 的原型自检只检查"原型存在"，不检查数值。
 - 需要最终数值表时开 startup `crot-debug-print-balance=true`；测试脚本默认不打印。
-
-### 3.3 其它 harness 约定
-
-- `.harness/config.ini` 隔离 Factorio 配置，测试不会写真实存档目录。
-- 截图/`script-output` 落在 `.harness/write/script-output/`；`test-visual.ps1` 会复制到
-  `.harness/art-preview/`。
-- `robocopy` 同步源码时排除 `.git`、`.harness`、`docs`、`tools`、`*.md`；改测试脚本本身
-  不需要同步进 mod 目录。
 
 ## 4. 数值与文档
 
@@ -182,7 +159,7 @@ because it is null`，行号与实际文件行号对不上。`Get-Content` 里�
   - 6.1 武器位/整机对比、6.2 结论；
   - `locale` 的 MK2/MK3 科技描述（生命/伤害倍数）；
   - `tests/unit/run.lua` 的数值断言。
-- **具体案例（0.8.0）**：文档把单发伤害/冷却改成 4/6/10（20 tick）、8/12/20（30 tick）、
+- **具体案例**：文档把单发伤害/冷却改成 4/6/10（20 tick）、8/12/20（30 tick）、
   12/18/30（40 tick）后，旧 DPS 表仍然是 24/36/54…，按公式实际是 12/18/30、16/24/40、
   18/27/45。**不要直接沿用旧 DPS 表**，否则文档会自相矛盾。
 - 部署上限同理：`B.deploy`、文档 1.4 与 2.1 两处表、`tests/unit/run.lua` 的
@@ -195,7 +172,7 @@ because it is null`，行号与实际文件行号对不上。`Get-Content` 里�
 **方法**：从 `prototypes/config/settings.lua` 提取 `name = "crot-..."`，逐一在
 `scripts/`、`prototypes/`、`control.lua`、`data-*.lua` 里搜读取点；再查 locale 和 docs。
 
-- 本会话发现并删除的死设置：
+- 已确认并删除的死设置：
   - `crot-defence-exclude-list`：从未被读取；防御扫描只查 `force = "enemy"`，排除己方实体无意义。
   - `crot-defender-distance`：从未被读取；AI 用固定 3~6 格跟随编队。
   - `crot-show-mode-icons`：没有模式图标渲染。
@@ -238,25 +215,3 @@ because it is null`，行号与实际文件行号对不上。`Get-Content` 里�
 - SA 的 `electric-weapons-damage-*` 主要加成 `beam`/`tesla`；本模组电弧用 `electric`
   类别，只有 `laser-weapons-damage-6/7` 与 SA `electric-weapons-damage-3+` 会覆盖。
   这是类别设计，不要为了早期吃科技把电弧改成 `beam`（会同时吃原版 beam 加成）。
-
-## 8. 本次会话记录（2026-12-09，0.8.0）
-
-| # | 问题 | 结论 / 规则 |
-|---|---|---|
-| 1 | `test-visual.ps1` 三张截图哈希相同，且没有港口/指令器面板 | benchmark graphics 的 `take_screenshot` 不可靠；UI 用 remote 断言或 OS 截图 |
-| 2 | 新 `.ps1` 中文注释吞掉下一行，`$savePath` 为 null | 含中文脚本必须 UTF-8 BOM |
-| 3 | 绝对路径拼错被沙箱拒绝 | 先核对路径，别急着申请更高权限 |
-| 4 | 文档旧 DPS 表和新伤害/冷却不一致 | 改数值后必须重算 DPS 并同步 6.1/6.2 |
-| 5 | manifest 重新生成后整文件 diff | `write_text` 固定 `newline="\n"` |
-| 6 | 旧文档称"测试始终加载 SA" | 以 `mod-list.json` 为准；SA 单独冒烟 |
-| 7 | 指令器面板原来在 18% 高度，顶到小地图 | 改 30%；断言用物理像素 `screen_height` |
-
-## 9. 提交前检查清单
-
-1. `tools\check.ps1`
-2. `tools\check-assets.ps1`
-3. `tools\unittest.ps1`
-4. `tools\test-all.ps1`
-5. UI 改动追加 `tools\test-command.ps1`
-6. `git diff --check`
-7. 文档/版本/changelog 同步
