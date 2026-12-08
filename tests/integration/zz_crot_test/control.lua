@@ -1,5 +1,5 @@
 --[[
-  CRO-TDC 集成测试（独立测试 mod，通过 remote interface 驱动被测模组）。
+  Combat Robot Legion 集成测试（独立测试 mod，通过 remote interface 驱动被测模组）。
 
   覆盖：
     - 原型：height=0.02 / 机体自碰撞层 / 港口 6 格普通库存

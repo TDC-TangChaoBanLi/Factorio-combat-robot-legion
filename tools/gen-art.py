@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-r"""Generate the CRO-TDC *icon* sprites with Pillow.
+r"""Generate the Combat Robot Legion *icon* sprites with Pillow.
 
 Design rule (vanilla first):
   * Item / entity / technology icons are vanilla base icons (referenced at the

@@ -14,7 +14,7 @@ $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot -Parent
 $harness = Join-Path $root '.harness'
 $mods = Join-Path $harness 'mods'
-$modName = 'combat-robot-overhaul-tdc'
+$modName = 'combat-robot-legion'
 $modDir = Join-Path $mods $modName
 $exe = $env:FACTORIO_EXE
 if (-not $exe) { $exe = 'D:\lihao\Downloads\factorio-space-age_win_2.1.25\Factorio_2.1.25\bin\x64\factorio.exe' }
@@ -61,7 +61,7 @@ if ($p.ExitCode -ne 0) {
   exit $p.ExitCode
 }
 
-Select-String -Path $out -Pattern 'Warning.*combat-robot-overhaul-tdc' | Select-Object -First 20 |
+Select-String -Path $out -Pattern 'Warning.*combat-robot-legion' | Select-Object -First 20 |
   ForEach-Object { $_.Line.Trim() }
 Write-Host "OK (space-age)" -ForegroundColor Green
 exit 0

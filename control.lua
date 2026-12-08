@@ -900,7 +900,7 @@ end)
 -- 诊断命令
 -- ============================================================
 
-commands.add_command("crot-ui-selftest", "构建一次 CRO-TDC 的 UI 组件自检面板（图标/进度条/颜色）", function(event)
+commands.add_command("crot-ui-selftest", "构建一次 Combat Robot Legion 的 UI 组件自检面板（图标/进度条/颜色）", function(event)
   local player = event.player_index and game.get_player(event.player_index) or nil
   if not (player and player.valid) then return end
 
@@ -912,13 +912,13 @@ commands.add_command("crot-ui-selftest", "构建一次 CRO-TDC 的 UI 组件自�
   end
 end)
 
-commands.add_command("crot-dump-config", "打印 CRO-TDC 当前生效的设置与派生常量", function(event)
+commands.add_command("crot-dump-config", "打印 Combat Robot Legion 当前生效的设置与派生常量", function(event)
   local player = event.player_index and game.get_player(event.player_index) or nil
 
   local lines = {}
   local function say(text) lines[#lines + 1] = text end
 
-  say("=== CRO-TDC active settings ===")
+  say("=== Combat Robot Legion active settings ===")
 
   local global_names = {
     "crot-ai-update-interval", "crot-aggro-radius",

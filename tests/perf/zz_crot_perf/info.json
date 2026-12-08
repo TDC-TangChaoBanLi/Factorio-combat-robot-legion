@@ -1,9 +1,9 @@
 {
   "name": "zz_crot_perf",
   "version": "0.1.0",
-  "title": "CRO-TDC 1000-drone perf harness",
+  "title": "Combat Robot Legion 1000-drone perf harness",
   "author": "test",
   "factorio_version": "2.1",
-  "dependencies": ["base", "combat-robot-overhaul-tdc"],
+  "dependencies": ["base", "combat-robot-legion"],
   "description": "仅在 .harness 中启用的 1000 架性能测试场景；会生成 1000 架无人机、多组敌人和目标点。"
 }

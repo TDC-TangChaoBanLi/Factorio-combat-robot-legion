@@ -1,4 +1,4 @@
-# CRO-TDC commander / movement test.
+# Combat Robot Legion commander / movement test.
 #
 # Drives the commander through defend/attack/patrol/follow/move, then checks
 # follow break and move arrival.  Uses the standalone Factorio client.
@@ -21,7 +21,7 @@ if (-not $exe -or -not (Test-Path $exe)) { throw "Factorio executable not found;
 if (-not (Test-Path $mods)) { throw "missing $mods; run tools\test.ps1 once first" }
 
 # Sync the mod under test.
-$mainDst = Join-Path $mods 'combat-robot-overhaul-tdc'
+$mainDst = Join-Path $mods 'combat-robot-legion'
 if (Test-Path $mainDst) { Remove-Item $mainDst -Recurse -Force }
 robocopy $root $mainDst /E /XD .git .harness docs tools tests /XF *.md /NFL /NDL /NJH /NJS /NP | Out-Null
 if ($LASTEXITCODE -ge 8) { throw "robocopy failed: $LASTEXITCODE" }
@@ -34,7 +34,7 @@ foreach ($name in @('zz_crot_test', 'zz_crot_perf', 'zz_crot_perf_noai', 'zz_cro
 Copy-Item (Join-Path $root 'tests\command\zz_crot_command') (Join-Path $mods 'zz_crot_command') -Recurse
 
 @"
-{"mods":[{"name":"base","enabled":true},{"name":"combat-robot-overhaul-tdc","enabled":true},{"name":"zz_crot_command","enabled":true}]}
+{"mods":[{"name":"base","enabled":true},{"name":"combat-robot-legion","enabled":true},{"name":"zz_crot_command","enabled":true}]}
 "@ | Set-Content (Join-Path $mods 'mod-list.json') -Encoding ASCII
 Remove-Item (Join-Path $mods 'mod-settings.dat') -Force -ErrorAction SilentlyContinue
 

@@ -7,7 +7,7 @@
 # that the art pipeline forgot to regenerate.
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot -Parent
-$prefix = '__combat-robot-overhaul-tdc__/'
+$prefix = '__combat-robot-legion__/'
 
 $problems = @()
 $checked = 0

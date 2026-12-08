@@ -1,4 +1,4 @@
-# CRO-TDC graphical visual test.
+# Combat Robot Legion graphical visual test.
 #
 # Uses the standalone Factorio client (no Steam) to run a small scenario with
 # graphics, create the port/commander panels, and take screenshots.
@@ -36,7 +36,7 @@ foreach ($name in @('zz_crot_test', 'zz_crot_perf', 'zz_crot_perf_noai', 'zz_cro
   if (Test-Path $path) { Remove-Item $path -Recurse -Force }
 }
 
-$mainDst = Join-Path $mods 'combat-robot-overhaul-tdc'
+$mainDst = Join-Path $mods 'combat-robot-legion'
 if (Test-Path $mainDst) { Remove-Item $mainDst -Recurse -Force }
 robocopy $root $mainDst /E /XD .git .harness docs tools tests /XF *.md /NFL /NDL /NJH /NJS /NP | Out-Null
 if ($LASTEXITCODE -ge 8) { throw "robocopy failed: $LASTEXITCODE" }
@@ -46,7 +46,7 @@ if (Test-Path $visualDst) { Remove-Item $visualDst -Recurse -Force }
 Copy-Item (Join-Path $root 'tests\visual\zz_crot_visual') $visualDst -Recurse
 
 @"
-{"mods":[{"name":"base","enabled":true},{"name":"combat-robot-overhaul-tdc","enabled":true},{"name":"zz_crot_visual","enabled":true}]}
+{"mods":[{"name":"base","enabled":true},{"name":"combat-robot-legion","enabled":true},{"name":"zz_crot_visual","enabled":true}]}
 "@ | Set-Content (Join-Path $mods 'mod-list.json') -Encoding ASCII
 Remove-Item (Join-Path $mods 'mod-settings.dat') -Force -ErrorAction SilentlyContinue
 

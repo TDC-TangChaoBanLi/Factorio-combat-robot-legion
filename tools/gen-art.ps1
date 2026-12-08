@@ -1,4 +1,4 @@
-# Create the local Python venv (once) and regenerate every CRO-TDC icon / sprite.
+# Create the local Python venv (once) and regenerate every Combat Robot Legion icon / sprite.
 #
 #   powershell -ExecutionPolicy Bypass -File tools\gen-art.ps1
 #

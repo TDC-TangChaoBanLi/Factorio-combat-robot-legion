@@ -13,7 +13,7 @@ $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot -Parent
 $harness = Join-Path $root '.harness'
 $mods = Join-Path $harness 'mods'
-$modName = 'combat-robot-overhaul-tdc'
+$modName = 'combat-robot-legion'
 $modDir = Join-Path $mods $modName
 $exe = $env:FACTORIO_EXE
 if (-not $exe) { $exe = 'D:\lihao\Downloads\factorio-space-age_win_2.1.25\Factorio_2.1.25\bin\x64\factorio.exe' }
@@ -59,6 +59,6 @@ if ($p.ExitCode -ne 0) {
 }
 
 # 4) 成功时也把 mod 自己 log 出来的警告列出来，避免"能跑但不对"
-Select-String -Path $out -Pattern 'Warning.*combat-robot-overhaul-tdc' | Select-Object -First 20 | ForEach-Object { $_.Line.Trim() }
+Select-String -Path $out -Pattern 'Warning.*combat-robot-legion' | Select-Object -First 20 | ForEach-Object { $_.Line.Trim() }
 Write-Host "OK" -ForegroundColor Green
 exit 0

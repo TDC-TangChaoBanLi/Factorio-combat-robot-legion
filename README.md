@@ -1,8 +1,12 @@
-# Combat Robots Overhaul - TDC
+# Combat Robot Legion
 
 Factorio 2.1 模组：把 **Combat Robots Overhaul**（MIT）重做为可修复、可编组、可升级的**多型号战斗无人机**。
 
-当前版本 **0.8.0** · 不依赖 Space Age / Quality（启用 SA 时港口会拒绝建在太空平台）。
+当前版本 **1.0.0** · 不依赖 Space Age / Quality（启用 SA 时港口会拒绝建在太空平台）。
+
+> 1.0.0 起由 **Combat Robots Overhaul - TDC** 更名为 **Combat Robot Legion**：
+> 内部 id 改为 `combat-robot-legion`，资源命名空间改为 `__combat-robot-legion__`。
+> 旧存档因 mod id 变化无法直接加载；原型/设置/locale 里的 `crot` 前缀作为历史命名空间保留。
 
 ## 特点
 
@@ -47,14 +51,14 @@ Factorio 2.1 模组：把 **Combat Robots Overhaul**（MIT）重做为可修复�
 
 ## 安装
 
-把 `combat-robot-overhaul-tdc` 文件夹放进 Factorio 的 `mods/`（或打包成 zip），启动时启用。
+把 `combat-robot-legion` 文件夹放进 Factorio 的 `mods/`（或打包成 zip），启动时启用。
 需要 Factorio **2.1**（`base >= 2.1.7`）。与 SpidertronEnhancements / SpidertronPatrols 主动隔离，
 UnminableBots 有兼容补丁。旧 CRO 存档不支持迁移。
 
 ## 开发与测试
 
 ```powershell
-Set-Location 'D:\Projects\FactorioMods\combat-robot-overhaul-tdc'
+Set-Location 'D:\Projects\FactorioMods\combat-robot-legion'
 Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass -Force
 
 $env:FACTORIO_EXE = 'D:\lihao\Downloads\factorio-space-age_win_2.1.25\Factorio_2.1.25\bin\x64\factorio.exe'

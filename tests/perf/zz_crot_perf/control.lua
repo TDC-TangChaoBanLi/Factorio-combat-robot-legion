@@ -1,5 +1,5 @@
 --[[
-  CRO-TDC 1000 架性能场景。
+  Combat Robot Legion 1000 架性能场景。
 
   - 生成 N 架 defender（默认 1000）
   - 分成攻击 / 防御 / 巡逻 / 移动四组

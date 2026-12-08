@@ -1,9 +1,9 @@
 {
   "name": "zz_crot_test",
   "version": "0.1.0",
-  "title": "CRO-TDC integration tests",
+  "title": "Combat Robot Legion integration tests",
   "author": "test",
   "factorio_version": "2.1",
-  "dependencies": ["base", "combat-robot-overhaul-tdc"],
+  "dependencies": ["base", "combat-robot-legion"],
   "description": "自动化集成测试：生成 / 换装 / 港口部署 / 模式切换 / 攻击集结（1 架不动 → 5 架出击 → 目标掉血）。仅在 .harness 测试环境启用。"
 }

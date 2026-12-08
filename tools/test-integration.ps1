@@ -1,9 +1,9 @@
-# CRO-TDC integration test: a separate test mod drives the mod under test via
+# Combat Robot Legion integration test: a separate test mod drives the mod under test via
 # its remote interface and asserts the real gameplay behaviour.
 #
 #   powershell -ExecutionPolicy Bypass -File tools\test-integration.ps1
 #
-# It only enables base + combat-robot-overhaul-tdc + zz_crot_test.
+# It only enables base + combat-robot-legion + zz_crot_test.
 
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot -Parent
@@ -11,7 +11,7 @@ $harness = Join-Path $root '.harness'
 $mods = Join-Path $harness 'mods'
 $exe = $env:FACTORIO_EXE
 if (-not $exe) { $exe = 'D:\lihao\Downloads\factorio-space-age_win_2.1.25\Factorio_2.1.25\bin\x64\factorio.exe' }
-$modName = 'combat-robot-overhaul-tdc'
+$modName = 'combat-robot-legion'
 $logRoot = $harness
 
 if (-not (Test-Path $exe)) { throw "Factorio not found: $exe" }

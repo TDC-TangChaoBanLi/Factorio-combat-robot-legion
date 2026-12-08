@@ -184,7 +184,7 @@ function UI.selftest(player)
     local frame = player.gui.screen.add({
       type = "frame",
       name = "crot-ui-selftest",
-      caption = "CRO-TDC UI selftest",
+      caption = "Combat Robot Legion UI selftest",
       direction = "vertical",
     })
     frame.force_auto_center()

@@ -70,7 +70,7 @@ M.COMMANDER  = "crot-drone-commander"
 -- 这样物品/科技图标与原版画风一致，本仓库也不必复制任何原版素材。
 -- 角标/模式图标/港口贴图由 tools/gen-art.py 生成。
 -- ============================================================
-M.ICON_ROOT = "__combat-robot-overhaul-tdc__/graphics/icons/"
+M.ICON_ROOT = "__combat-robot-legion__/graphics/icons/"
 
 function M.icon(name)
   return M.ICON_ROOT .. name
@@ -160,17 +160,17 @@ end
 -- 2×2 港口：160×218 @ 0.5。中间的 128px 是 2×2 地面投影（宽度方向），
 -- 左右各 16px 透明边给四角液压臂，顶部给舱门/尾部机械；相机 target 是地面中心，shift 0。
 -- 只做正交 45° 从南向北渲染：模型和图片都不做任何拉伸。
-M.PORT_ICON = "__combat-robot-overhaul-tdc__/graphics/icons/crot-drone-port-icon.png"
+M.PORT_ICON = "__combat-robot-legion__/graphics/icons/crot-drone-port-icon.png"
 
 M.PORT_PICTURE = {
-  filename = "__combat-robot-overhaul-tdc__/graphics/entity/drone-port/drone-port.png",
+  filename = "__combat-robot-legion__/graphics/entity/drone-port/drone-port.png",
   width = 160,
   height = 218,
   scale = 0.5,
   shift = { 0, 0 },
 }
 M.PORT_PICTURE_SHADOW = {
-  filename = "__combat-robot-overhaul-tdc__/graphics/entity/drone-port/drone-port-shadow.png",
+  filename = "__combat-robot-legion__/graphics/entity/drone-port/drone-port-shadow.png",
   width = 160,
   height = 96,
   scale = 0.5,
@@ -181,7 +181,7 @@ M.PORT_PICTURE_SHADOW = {
 -- 舱门开合动画：部署无人机落地时由 rendering.draw_animation 播放一次。
 -- 精灵图是 16 帧横向条带，每帧是整个 2×2 建筑（第 1 帧 = 关闭，与静态图一致）。
 M.PORT_HATCH_ANIMATION = "crot-port-hatch"
-M.PORT_HATCH_PICTURE = "__combat-robot-overhaul-tdc__/graphics/entity/drone-port/drone-port-hatch.png"
+M.PORT_HATCH_PICTURE = "__combat-robot-legion__/graphics/entity/drone-port/drone-port-hatch.png"
 M.PORT_HATCH_FRAME_WIDTH = 160
 M.PORT_HATCH_FRAME_HEIGHT = 218
 M.PORT_HATCH_FRAME_COUNT = 16

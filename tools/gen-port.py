@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Render the CRO-TDC drone port with Blender (bpy) and export sprites.
+"""Render the Combat Robot Legion drone port with Blender (bpy) and export sprites.
 
 The bottle-neck of the previous art pass was that the port used a hand-drawn
 Pillow picture.  This script builds a small, deliberately simple 2x2 industrial
@@ -459,7 +459,7 @@ def process_frames():
     sheet = Image.new("RGBA", (cell_w * cols, cell_h * rows + 40), (22, 22, 20, 255))
     d = ImageDraw.Draw(sheet)
     font = ImageFont.load_default()
-    d.text((10, 8), "CRO-TDC drone port - bpy 45deg + sqrt(2) stretch (2x2 @ 0.5)", fill=(220, 215, 200, 255), font=font)
+    d.text((10, 8), "Combat Robot Legion drone port - bpy 45deg + sqrt(2) stretch (2x2 @ 0.5)", fill=(220, 215, 200, 255), font=font)
 
     for i, img in enumerate(stretched):
         col = i % cols

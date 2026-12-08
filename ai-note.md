@@ -126,7 +126,7 @@ because it is null`，行号与实际文件行号对不上。`Get-Content` 里�
 ### 3.1 实际加载哪些 mod 由 `mod-list.json` 决定
 
 - 每个测试脚本都会重写 `.harness/mods/mod-list.json`。`tools/test.ps1` 只启用
-  `base + combat-robot-overhaul-tdc`。
+  `base + combat-robot-legion`。
 - 所以"测试环境始终加载 Space Age"是**错的**（旧 `docs/README.md` 曾这么写，已修正）。
   SA 兼容必须单独跑 `tools/test-space-age.ps1`。
 - Space Age / Quality / Elevated Rails / Recycler 是安装目录 `data/` 里的内置 mod，
@@ -215,3 +215,17 @@ because it is null`，行号与实际文件行号对不上。`Get-Content` 里�
 - SA 的 `electric-weapons-damage-*` 主要加成 `beam`/`tesla`；本模组电弧用 `electric`
   类别，只有 `laser-weapons-damage-6/7` 与 SA `electric-weapons-damage-3+` 会覆盖。
   这是类别设计，不要为了早期吃科技把电弧改成 `beam`（会同时吃原版 beam 加成）。
+
+## 8. 改名 / 命名空间
+
+- Factorio 的 **mod 文件夹名必须与 `info.json` 的 `name` 一致**；资源路径必须用
+  `__<name>__/`，否则 data 阶段报找不到文件。
+- 改 `name` 会让旧存档读不到这个 mod（存档按 mod id 记录）；同时旧蓝图里的实体名如果
+  也跟着改会一起失效。只改 `title` 则存档安全，但文件夹/id/资源路径仍是旧名。
+- 完整改名的同步清单：`info.json`、顶层文件夹、`prototypes/config/models.lua` 的
+  `ICON_ROOT`/港口贴图、`tools/check-assets.ps1` 的 `$prefix`、所有 `tools/test-*.ps1`
+  的 `$modName` 与 `mod-list.json`、`tests/*/info.json` 的 `dependencies`、README/docs
+  里的路径和标题、LICENSE 的修改声明。
+- **不要批量替换内部 `crot-` 前缀**：它已经进入原型名、设置键、locale 键、storage 和
+  蓝图；这些是历史命名空间，对玩家不可见。改名只动对外 `name`/`title`/资源命名空间。
+- 改 `name` 属于破坏性变更，版本号应至少跨到 `1.0.0`，changelog 写清"旧存档不兼容"。

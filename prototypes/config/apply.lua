@@ -94,7 +94,7 @@ end
 
 function A.print_balance()
   if not A.flag("crot-debug-print-balance", false) then return end
-  log("================ CRO-TDC balance ================")
+  log("================ Combat Robot Legion balance ================")
   log(string.format("difficulty-tier=%d  hp=%.2f dmg=%.2f res_offset=%d res_cap=%d",
     tier_index, tier.hp, tier.dmg, res_offset, res_cap))
   for _, model in ipairs(Models.MODELS) do

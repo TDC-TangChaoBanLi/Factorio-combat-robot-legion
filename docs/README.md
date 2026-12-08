@@ -1,7 +1,7 @@
-# Combat Robots Overhaul - TDC · 文档
+# Combat Robot Legion · 文档
 
 Factorio 2.1 模组：把 **Combat Robots Overhaul**（MIT）重做为"可修复的多型号战斗无人机"。
-当前版本 **0.8.0**。
+当前版本 **1.0.0**。
 
 | 文档 | 适合谁 | 内容 |
 |---|---|---|
@@ -15,7 +15,7 @@ Factorio 2.1 模组：把 **Combat Robots Overhaul**（MIT）重做为"可修复
 ## 快速开始
 
 ```powershell
-Set-Location 'D:\Projects\FactorioMods\combat-robot-overhaul-tdc'
+Set-Location 'D:\Projects\FactorioMods\combat-robot-legion'
 Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass -Force
 
 # 推荐用独立版 Factorio（无 Steam 警告；也支持 Steam 版）

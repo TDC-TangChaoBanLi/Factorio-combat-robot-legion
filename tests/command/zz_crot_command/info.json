@@ -1,8 +1,8 @@
 {
   "name": "zz_crot_command",
   "version": "0.1.0",
-  "title": "CRO-TDC command tests",
+  "title": "Combat Robot Legion command tests",
   "author": "test",
   "factorio_version": "2.1",
-  "dependencies": ["base", "combat-robot-overhaul-tdc"]
+  "dependencies": ["base", "combat-robot-legion"]
 }

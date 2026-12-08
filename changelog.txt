@@ -1,4 +1,16 @@
 ---------------------------------------------------------------------------------------------------
+Version: 1.0.0
+Date: 2026-12-09
+  Info:
+    - 模组更名为 **Combat Robot Legion**（不再带 TDC 后缀）。
+    - 内部 id 改为 `combat-robot-legion`；文件夹、资源命名空间 `__combat-robot-legion__/`、
+      测试 mod 依赖和文档路径同步更新。
+    - 旧 `combat-robot-overhaul-tdc` 存档无法直接加载（mod id 已变化）。
+    - 原型/设置/locale 的 `crot` 前缀作为历史命名空间保留，避免蓝图、原型和迁移脚本大迁移。
+  Changes:
+    - chore(rename): Combat Robot Legion, mod id combat-robot-legion, new asset namespace
+
+---------------------------------------------------------------------------------------------------
 Version: 0.8.0
 Date: 2026-12-09
   Info:

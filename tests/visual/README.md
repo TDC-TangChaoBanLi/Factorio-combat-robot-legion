@@ -1,4 +1,4 @@
-# CRO-TDC visual tests
+# Combat Robot Legion visual tests
 
 These tests run the **standalone** Factorio client (no Steam) with graphics and a
 small scenario mod.  They complement the headless integration tests: they catch

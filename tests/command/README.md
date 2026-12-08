@@ -1,4 +1,4 @@
-# CRO-TDC commander / movement test
+# Combat Robot Legion commander / movement test
 
 `zz_crot_command` drives the commander panel and movement modes through the
 mod's test remotes, then checks the resulting drone state.
