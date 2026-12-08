@@ -78,11 +78,11 @@ C.ammo_sweep_queue_limit = 64  -- 待清扫队列上限
 C.player_ammo_sweep_interval = 300 -- 玩家库存扫描间隔（tick）
 C.port_ammo_sweep_interval = 300   -- 港口库存扫描间隔（tick）
 
--- 无人机港：半径默认值与 GUI 步进（默认 24 格内随机部署）
+-- 无人机港：部署/召回半径兜底（优先读 crot-port-deploy-radius）
 C.port_radius_default = 24
-C.port_radius_min = 5
-C.port_radius_max = 100
-C.port_radius_step = 5
+
+-- 指令器召回半径兜底（优先读 crot-commander-recall-radius）
+C.commander_recall_radius = 30
 
 -- 港口"攻击集结数量"覆盖值的范围（与 crot-attack-gather 设置一致）
 C.attack_gather_min = 1

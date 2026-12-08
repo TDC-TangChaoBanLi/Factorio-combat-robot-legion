@@ -17,7 +17,7 @@ local hit_effects = require("__base__/prototypes/entity/hit-effects")
 local port = {
   type = "container",
   name = Models.DRONE_PORT,
-  icons = Models.item_icons("__base__/graphics/icons/roboport.png"),
+  icons = { { icon = Models.PORT_ICON, icon_size = 256 } },
   flags = { "placeable-neutral", "player-creation" },
   minable = { mining_time = 0.5, result = Models.DRONE_PORT },
   max_health = 500,
@@ -29,9 +29,9 @@ local port = {
   open_sound = { filename = "__base__/sound/open-close/roboport-open.ogg", volume = 0.5 },
   close_sound = { filename = "__base__/sound/open-close/roboport-close.ogg", volume = 0.4 },
   impact_category = "metal",
-  inventory_size = 12,
-  -- 可过滤库存（类似货运车厢）：运行时把 12 个槽限制为三种无人机胶囊。
-  inventory_type = "with_filters_and_bar",
+  -- 6 格 = 2 排 × 3 个；每格一种胶囊（可带品质），最多堆叠 100。
+  inventory_size = 6,
+  inventory_type = "normal",
   -- 注意：layers 模式下每个 layer 自己带 scale/shift；不要只在 picture 上写 scale。
   picture = {
     layers = {
@@ -78,7 +78,7 @@ end
 local item = {
   type = "item",
   name = Models.DRONE_PORT,
-  icons = Models.item_icons("__base__/graphics/icons/roboport.png"),
+  icons = { { icon = Models.PORT_ICON, icon_size = 256 } },
   subgroup = "crot-drone",
   order = "c-port",
   place_result = Models.DRONE_PORT,

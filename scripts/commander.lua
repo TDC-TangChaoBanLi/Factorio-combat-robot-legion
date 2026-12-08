@@ -27,7 +27,6 @@
 local Models = require("prototypes/config/models")
 local Deploy = require("scripts/deploy")
 local Capacity = require("scripts/capacity")
-local AI = require("scripts/ai")
 local UI = require("scripts/ui")
 local PatrolView = require("scripts/patrol_view")
 local MoveView = require("scripts/move_view")
@@ -35,6 +34,7 @@ local Targeting = require("scripts/targeting")
 local Markers = require("scripts/markers")
 local Math = require("scripts/ai_math")
 local Runtime = require("scripts/config")
+local Recall = require("scripts/recall")
 
 local M = {}
 
@@ -127,25 +127,27 @@ end
 -- 面板
 -- ============================================================
 
+--- 顶部提示只保留"下一步该做什么"，不再显示已选数量/右键移动。
+--- 返回 nil 表示这一行不需要显示。
 local function hint_caption(state)
   if not (state and #state.units > 0) then
     return { "crot.commander-idle" }
   end
   if state.confirm == "recall" then
-    return { "crot.commander-confirm-recall", #state.units }
+    return { "crot.commander-confirm-recall" }
   end
   local waypoints = total_waypoints(state)
   if state.pending then
     -- 巡逻在连续加航点时优先显示已有航点数，而不是一直提示"请选点"。
     if state.pending == "patrol" and waypoints > 0 then
-      return { "crot.commander-waypoints", #state.units, waypoints }
+      return { "crot.commander-waypoints", waypoints }
     end
-    return { "crot.commander-point", #state.units }
+    return { "crot.commander-point" }
   end
   if waypoints > 0 then
-    return { "crot.commander-waypoints", #state.units, waypoints }
+    return { "crot.commander-waypoints", waypoints }
   end
-  return { "crot.commander-hint", #state.units }
+  return nil
 end
 
 local function mode_counts(state)
@@ -160,16 +162,12 @@ local function mode_counts(state)
   return modes
 end
 
-local function stats_caption(state)
-  return { "crot.commander-stats", state and #state.units or 0, AI.attack_gather(nil) }
-end
-
 local function counts_caption(state)
   local modes = mode_counts(state)
   return {
-    "crot.commander-mode-counts",
-    state and #state.units or 0,
-    modes.follow, modes.defend, modes.attack, modes.patrol, modes.move,
+    "crot.commander-mode-counts-1", modes.follow, modes.defend,
+  }, {
+    "crot.commander-mode-counts-2", modes.attack, modes.patrol,
   }
 end
 
@@ -200,13 +198,17 @@ local function refresh_gui(player)
 
   local header = frame["crot-commander-header"]
   local hint = header and header.valid and header["crot-commander-hint"]
-  if hint and hint.valid then hint.caption = hint_caption(state) end
+  if hint and hint.valid then
+    local caption = hint_caption(state)
+    hint.visible = caption ~= nil
+    if caption then hint.caption = caption end
+  end
 
-  local stats = frame["crot-commander-stats"]
-  if stats and stats.valid then stats.caption = stats_caption(state) end
-
-  local counts = frame["crot-commander-mode-counts"]
-  if counts and counts.valid then counts.caption = counts_caption(state) end
+  local line1 = frame["crot-commander-counts-1"]
+  local line2 = frame["crot-commander-counts-2"]
+  local caption1, caption2 = counts_caption(state)
+  if line1 and line1.valid then line1.caption = caption1 end
+  if line2 and line2.valid then line2.caption = caption2 end
 
   local row = frame[PREFIX .. "row"]
   if row and row.valid then
@@ -238,45 +240,40 @@ local function open_gui(player)
   local has_units = #state.units > 0
   local waypoints = total_waypoints(state)
 
+  local PANEL_WIDTH = 184
+
   local frame = player.gui.screen.add({
     type = "frame",
     name = FRAME,
-    caption = { "crot.commander-title" },
     direction = "vertical",
   })
-  -- 固定宽度，右侧贴边；模式图标纵向排列。
-  frame.style.width = 280
+  frame.style.width = PANEL_WIDTH
+
+  -- 标题栏：帮助图标紧跟在标题后面（不再占第一行提示的位置）。
+  UI.titlebar(frame, { "crot.commander-title" }, {
+    help = {
+      name = HELP,
+      sprite = Models.HELP_SPRITE,
+      tooltip = { "crot.commander-help-tooltip" },
+    },
+  })
 
   local header = frame.add({
     type = "flow",
     name = "crot-commander-header",
     direction = "horizontal",
   })
-  UI.label(header, "crot-commander-hint", hint_caption(state), UI.COLOR.muted)
-  header.add({
-    type = "sprite",
-    name = HELP,
-    sprite = Models.HELP_SPRITE,
-    tooltip = { "crot.commander-help-tooltip" },
-  })
+  local hint_caption_current = hint_caption(state)
+  local hint = UI.label(header, "crot-commander-hint",
+    hint_caption_current or "", UI.COLOR.muted)
+  hint.visible = hint_caption_current ~= nil
 
   UI.separator(frame)
 
-  -- 模式：原版图标，纵向一列；不写文字，只给 tooltip。
-  local modes = frame.add({
-    type = "table",
-    name = PREFIX .. "row",
-    column_count = 1,
-  })
-  for _, mode in ipairs(UI.MODES) do
-    local button = modes.add({
-      type = "sprite-button",
-      name = PREFIX .. mode,
-      sprite = Models.mode_sprite(mode),
-      tooltip = { "crot.mode-" .. mode },
-    })
-    button.enabled = has_units and mode ~= state.pending
-  end
+  -- 模式：原版图标，一排两个，整组在面板内居中。
+  local mode_grid = UI.mode_buttons(frame, PREFIX, state.pending, has_units, nil, 2)
+  mode_grid.style.horizontally_stretchable = true
+  mode_grid.style.horizontal_align = "center"
 
   -- 巡逻操作：仅“选中巡逻模式”或“已选无人机里有巡逻模式”时显示。
   local actions = frame.add({
@@ -302,16 +299,19 @@ local function open_gui(player)
   recall.enabled = has_units
 
   UI.separator(frame)
-  UI.label(frame, "crot-commander-stats", stats_caption(state), UI.COLOR.accent)
-  UI.label(frame, "crot-commander-mode-counts", counts_caption(state), UI.COLOR.muted)
+  local caption1, caption2 = counts_caption(state)
+  UI.label(frame, "crot-commander-counts-1", caption1, UI.COLOR.accent)
+  UI.label(frame, "crot-commander-counts-2", caption2, UI.COLOR.muted)
 
-  -- 固定在屏幕右侧贴边（不是屏幕中心）；面板高度由内容决定。
+  -- 固定在屏幕右侧贴边；纵向避开右上角小地图。
+  -- location 的单位是物理显示像素（不是 display_resolution / display_scale 的 GUI 单位），
+  -- 所以面板宽度要先乘 display_scale，否则 4K + 200% 缩放时会停在屏幕中间。
   local resolution = player.display_resolution
   local scale = player.display_scale or 1
-  local screen_width = resolution.width / scale
-  local panel_width = 280
-  local x = math.max(8, screen_width - panel_width - 8)
-  local y = 80
+  local screen_width = resolution.width
+  local screen_height = resolution.height
+  local x = math.max(8, screen_width - PANEL_WIDTH * scale)
+  local y = math.max(80, math.floor(screen_height * 0.18))
   frame.location = { x = x, y = y }
 end
 
@@ -373,20 +373,13 @@ function M.sync(player)
   end
 end
 
+--- 只召回玩家召回半径内、同一地表的已选无人机；范围外的保持原样。
+--- 胶囊会从无人机当前位置飞回玩家，落地后进入背包。
 local function recall(player, units)
-  local touched = 0
-  for _, unit_number in ipairs(units) do
-    local record = storage.crot.drone[unit_number]
-    local entity = record and entity_of(unit_number, record)
-    if record and entity then
-      player.insert({ name = Models.capsule[record.model], count = 1 })
-      Deploy.clear_ammo(entity)
-      Deploy.unregister(unit_number)
-      entity.destroy()
-      touched = touched + 1
-    end
-  end
-  return touched
+  local setting = player.mod_settings["crot-commander-recall-radius"]
+  local radius = (setting and tonumber(setting.value)) or Runtime.commander_recall_radius
+  local recalled, skipped = Recall.recall_player(player, units, radius)
+  return recalled, skipped, radius
 end
 
 local function slot_point(position, index, count)
@@ -660,17 +653,40 @@ function M.on_gui_click(event)
   end
 
   -- 防御是"就地防御"：不要求选点，直接以每架无人机当前位置为守卫点。
+  -- 但地面上的防御圈只画一个（整批共享），避免几十个圆叠在一起。
   if mode == "defend" then
+    local sum_x, sum_y, positioned = 0, 0, 0
+    for _, unit_number in ipairs(state.units) do
+      local record = storage.crot.drone[unit_number]
+      local entity = record and entity_of(unit_number, record)
+      if entity then
+        sum_x = sum_x + entity.position.x
+        sum_y = sum_y + entity.position.y
+        positioned = positioned + 1
+      end
+    end
+
+    local zone
+    if positioned > 0 then
+      state.defend_seq = (state.defend_seq or 0) + 1
+      zone = {
+        group_key = string.format("squad:%d:%d:%d",
+          player.index, game.tick, state.defend_seq),
+        center = { x = sum_x / positioned, y = sum_y / positioned },
+      }
+    end
+
     local touched = 0
     for _, unit_number in ipairs(state.units) do
       local record = storage.crot.drone[unit_number]
       local entity = record and entity_of(unit_number, record)
       if record and entity then
         local point = { x = entity.position.x, y = entity.position.y }
-        if Deploy.set_mode_at(record, entity, point, "defend", player) then
+        if Deploy.set_mode_at(record, entity, point, "defend", player, nil, zone) then
           touched = touched + 1
           local group = storage.crot.group[record.group_key]
-          if group then group.focus = { x = point.x, y = point.y } end
+          if group then group.focus = { x = zone and zone.center.x or point.x,
+            y = zone and zone.center.y or point.y } end
         end
       end
     end
@@ -691,9 +707,18 @@ function M.on_gui_click(event)
       return true
     end
 
-    local touched = recall(player, state.units)
-    player.print({ "crot.commander-applied", touched, { "crot.mode-recall" } })
-    state.units = {}
+    local touched, skipped, radius = recall(player, state.units)
+    if touched > 0 then
+      player.print({ "crot.commander-recalled", touched, radius })
+    end
+    if skipped > 0 then
+      player.print({ "crot.commander-recall-skipped", skipped, radius })
+    end
+    if touched == 0 and skipped == 0 then
+      player.print({ "crot.commander-recall-none", radius })
+    end
+    -- 半径外的无人机保留在已选批次里，方便靠近后再召回。
+    prune_units(state)
     state.pending = nil
     state.confirm = nil
     state.waypoints = nil

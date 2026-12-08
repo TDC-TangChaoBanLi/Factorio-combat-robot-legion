@@ -46,7 +46,7 @@ B.guns = {
 }
 
 -- mk 伤害倍率（乘在基准伤害上，四舍五入，最小 1）
-B.mk_damage_multiplier = { mk1 = 1.0, mk2 = 1.5, mk3 = 2.25 }
+B.mk_damage_multiplier = { mk1 = 1.0, mk2 = 1.5, mk3 = 2.0 }
 
 -- 机型 → 武器组合（决定挂几把枪；同时开火）
 B.model_guns = {
@@ -68,8 +68,8 @@ B.regen_percent_per_second = {
      由 startup crot-difficulty-tier 选择；抗性不随档位缩放（避免复利） ]]
 B.difficulty = {
   [1] = { hp = 1.0, dmg = 1.0 },
-  [2] = { hp = 1.5, dmg = 2.0 },
-  [3] = { hp = 2.5, dmg = 3.5 },
+  [2] = { hp = 1.5, dmg = 1.5 },
+  [3] = { hp = 2.0, dmg = 2.0 },
 }
 
 --[[ ===== 最大无人机部署数量 =====

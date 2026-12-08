@@ -16,7 +16,7 @@ $mods = Join-Path $harness 'mods'
 $modName = 'combat-robot-overhaul-tdc'
 $modDir = Join-Path $mods $modName
 $exe = $env:FACTORIO_EXE
-if (-not $exe) { $exe = 'e:\games\steam\steamapps\common\Factorio\bin\x64\factorio.exe' }
+if (-not $exe) { $exe = 'D:\lihao\Downloads\factorio-space-age_win_2.1.25\Factorio_2.1.25\bin\x64\factorio.exe' }
 
 if (-not (Test-Path $exe)) { throw "找不到 Factorio: $exe" }
 

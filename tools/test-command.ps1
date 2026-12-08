@@ -13,7 +13,7 @@ $mods = Join-Path $harness 'mods'
 $exe = $env:FACTORIO_EXE
 if (-not $exe) {
   $candidates = @(
-    'e:\games\steam\steamapps\common\Factorio\bin\x64\factorio.exe'
+    'D:\lihao\Downloads\factorio-space-age_win_2.1.25\Factorio_2.1.25\bin\x64\factorio.exe'
   )
   $exe = $candidates | Where-Object { Test-Path $_ } | Select-Object -First 1
 }
@@ -56,7 +56,7 @@ if ($create.code -ne 0 -or -not (Test-Path $save)) {
   throw "command save creation failed"
 }
 
-$run = Invoke-Factorio ($common + @('--benchmark-graphics', $save, '--benchmark-ticks', '500')) 'command-run.out'
+$run = Invoke-Factorio ($common + @('--benchmark-graphics', $save, '--benchmark-ticks', '700')) 'command-run.out'
 Select-String -Path $run.log -Pattern 'CROT-COMMAND' | Select-Object -First 30 | ForEach-Object { $_.Line.Trim() }
 
 $passed = Select-String -Path $run.log -Pattern 'CROT-COMMAND PASS' -Quiet

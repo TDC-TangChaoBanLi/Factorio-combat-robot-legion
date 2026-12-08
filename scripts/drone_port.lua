@@ -1,9 +1,9 @@
 --[[
   无人机港逻辑：
-    - 机械臂 / 物流机器人把三种胶囊送进港口库存
+    - 6 格普通容器库存（2 排 × 3 格），机械臂 / 物流机器人可输入任意品质胶囊
     - 每 crot-port-deploy-interval tick 尝试部署一架（全局轮询，避免所有港同 tick 爆发）
-    - 部署位置在港口周围 radius 内找空位；机型按该势力已研究的最高 mk
-    - GUI：模式四选一、半径、召回；显示已部署数量
+    - 部署位置在全局 crot-port-deploy-radius 内找空位；机型按该势力已研究最高 mk
+    - GUI：6 个容器格、本港部署统计、防御/攻击模式、集结数量输入、召回
 
   性能：
     - 端口之间用 round-robin，每 tick 只处理一个港口
@@ -19,6 +19,7 @@ local AI = require("scripts/ai")
 local UI = require("scripts/ui")
 local Targeting = require("scripts/targeting")
 local Markers = require("scripts/markers")
+local Recall = require("scripts/recall")
 
 local M = {}
 
@@ -30,11 +31,9 @@ end
 local CAPSULE_ORDER = { "defender", "sentry", "destroyer" }
 
 local CAPSULE_SET = {}
-local CAPSULE_CYCLE = {}
 for _, model in ipairs(CAPSULE_ORDER) do
   local capsule = Models.capsule[model]
   CAPSULE_SET[capsule] = true
-  CAPSULE_CYCLE[#CAPSULE_CYCLE + 1] = capsule
 end
 
 local function global_int(name, default)
@@ -49,25 +48,23 @@ local function global_flag(name, default)
   return default
 end
 
--- ============================================================
--- 库存过滤：港口只接受三种无人机胶囊
--- ============================================================
-
---- 过滤槽位只允许三种无人机胶囊（每型 4 槽，12 槽循环）。
-local function apply_filters(entity)
-  if not (entity and entity.valid) then return end
-  local inventory = entity.get_inventory(defines.inventory.chest)
-  if not inventory then return end
-  if not (inventory.supports_filters and inventory.supports_filters()) then return end
-
-  for index = 1, #inventory do
-    local capsule = CAPSULE_CYCLE[((index - 1) % #CAPSULE_CYCLE) + 1]
-    inventory.set_filter(index, { name = capsule })
-  end
+--- 全局部署/召回半径（取代旧版每港半径设置）。
+function M.deploy_radius()
+  return math.max(1, global_int("crot-port-deploy-radius", Runtime.port_radius_default))
 end
+
+-- ============================================================
+-- 库存
+-- ============================================================
 
 local function stack_quality(stack)
   return (stack and stack.quality and stack.quality.name) or "normal"
+end
+
+local function port_inventory(port)
+  local entity = port and port.entity
+  if not (entity and entity.valid) then return nil end
+  return entity.get_inventory(defines.inventory.chest)
 end
 
 --- 把移出的物品还给定玩家 / last_user，失败则丢在港口旁。
@@ -113,12 +110,9 @@ local function return_items(port, player, items)
   end
 end
 
---- 移除非胶囊物品 + 本模组弹药，重新应用过滤器。
+--- 移除非胶囊物品，保持 6 个格子只放无人机胶囊。
 function M.clean_inventory(port, player)
-  local entity = port and port.entity
-  if not (entity and entity.valid) then return 0 end
-
-  local inventory = entity.get_inventory(defines.inventory.chest)
+  local inventory = port_inventory(port)
   if not inventory then return 0 end
 
   local items = {}
@@ -138,29 +132,20 @@ function M.clean_inventory(port, player)
     end
   end
 
-  apply_filters(entity)
   return_items(port, player, items)
   return #items
 end
 
---- 测试/诊断：过滤器和库存能力。
+--- 测试/诊断：库存格数。
 function M.inventory_info(unit_number)
   local port = storage.crot.port[unit_number]
-  local entity = port and port.entity
-  if not (entity and entity.valid) then return nil end
-
-  local inventory = entity.get_inventory(defines.inventory.chest)
+  local inventory = port_inventory(port)
   if not inventory then return nil end
 
-  local filters = {}
-  for index = 1, #inventory do
-    local filter = inventory.get_filter(index)
-    filters[index] = filter and filter.name or nil
-  end
-
   return {
+    slot_count = #inventory,
     supports_filters = inventory.supports_filters and inventory.supports_filters() or false,
-    filters = filters,
+    filters = {},
   }
 end
 
@@ -170,35 +155,30 @@ end
 
 function M.register(entity)
   local unit_number = entity.unit_number
-  if storage.crot.port[unit_number] then
-    apply_filters(entity)
-    return
-  end
+  if storage.crot.port[unit_number] then return end
 
   storage.crot.port[unit_number] = {
     unit_number = unit_number,
     entity = entity,
     mode = "defend",
-    radius = Runtime.port_radius_default,
-    attack_gather = nil,   -- nil = 跟随全局设置 crot-attack-gather
-    auto_deploy = true,    -- 是否自动部署；召回后自动关闭
+    attack_gather = nil,
+    auto_deploy = true,
     deployed = {},
-    pending = 0,           -- 已投出、尚未落地的胶囊
+    pending = 0,
     next_tick = game.tick,
-    sortie = nil,          -- 攻击模式的共享 sortie 缓存
+    sortie = nil,
     sortie_tick = nil,
     filter_tick = game.tick,
     door_tick = nil,
+    stock_sig = nil,
   }
   storage.crot.port_list[#storage.crot.port_list + 1] = unit_number
-  apply_filters(entity)
 end
 
 function M.unregister(unit_number)
   local port = storage.crot.port[unit_number]
   if not port then return end
 
-  -- 港口没了，已部署的无人机保留，转为守卫当前位置
   for drone_unit_number, drone in pairs(port.deployed) do
     local record = storage.crot.drone[drone_unit_number]
     if record then
@@ -208,7 +188,13 @@ function M.unregister(unit_number)
       record.anchor = drone and drone.valid and { x = drone.position.x, y = drone.position.y } or record.anchor
       record.combat_target = nil
       record.last_destination = nil
-      if drone and drone.valid then Deploy.apply_mode(record, drone, nil) end
+      record.port_unit_number = nil
+      record.zone_group = nil
+      record.zone_center = nil
+      if drone and drone.valid then
+        Markers.assign_zone(record, record.anchor, Targeting.aggro_radius(), "defend")
+        Deploy.apply_mode(record, drone, nil)
+      end
     end
   end
 
@@ -225,25 +211,36 @@ end
 -- 部署
 -- ============================================================
 
+--- 从 6 个格子中按数量比例随机挑一个胶囊；品质原样带回。
 local function pick_capsule(inventory)
+  local entries = {}
   local total = 0
-  local counts = {}
-  for _, model in ipairs(CAPSULE_ORDER) do
-    local name = Models.capsule[model]
-    local count = inventory.get_item_count(name)
-    counts[model] = count
-    total = total + count
+
+  for index = 1, #inventory do
+    local stack = inventory[index]
+    if stack and stack.valid_for_read and CAPSULE_SET[stack.name] and stack.count > 0 then
+      local model = CAPSULE_TO_MODEL[stack.name]
+      if model then
+        entries[#entries + 1] = {
+          model = model,
+          capsule = stack.name,
+          quality = stack_quality(stack),
+          count = stack.count,
+        }
+        total = total + stack.count
+      end
+    end
   end
+
   if total <= 0 then return nil end
 
-  -- 按库存比例加权随机
   local roll = math.random(total)
   local acc = 0
-  for _, model in ipairs(CAPSULE_ORDER) do
-    acc = acc + (counts[model] or 0)
-    if roll <= acc then return model end
+  for _, entry in ipairs(entries) do
+    acc = acc + entry.count
+    if roll <= acc then return entry end
   end
-  return CAPSULE_ORDER[1]
+  return entries[1]
 end
 
 local function per_port_cap(port)
@@ -258,7 +255,6 @@ local function count_deployed(port)
     if entity and entity.valid then
       count = count + 1
     else
-      -- 被拆/召回的残留在下一次计数时顺手清理
       port.deployed[unit_number] = nil
     end
   end
@@ -285,7 +281,6 @@ local function has_nearby_drone(surface, position)
 end
 
 --- 在港口周围随机取点（3~radius 格），要求不与已有无人机重叠。
---- 不再用"最近空位"单点，否则多架会挤在同一个位置。
 local function find_deploy_position(surface, port_entity, name, radius)
   local max_radius = math.max(4, math.floor(radius))
   for _ = 1, 20 do
@@ -303,13 +298,85 @@ local function find_deploy_position(surface, port_entity, name, radius)
   return nil
 end
 
+local play_door
+
+local function schedule_launch(port, pick, position)
+  storage.crot.port_launch = storage.crot.port_launch or {}
+  storage.crot.port_launch[#storage.crot.port_launch + 1] = {
+    port = port.unit_number,
+    model = pick.model,
+    capsule = pick.capsule,
+    quality = pick.quality,
+    position = { x = position.x, y = position.y },
+    launch_tick = game.tick + Models.PORT_HATCH_OPEN_TICKS,
+  }
+  port.pending = (port.pending or 0) + 1
+end
+
+--- 舱门动画播到"完全打开"那一帧后，才真正生成投掷物。
+function M.process_launches()
+  local list = storage.crot.port_launch
+  if not list or #list == 0 then return end
+
+  for index = #list, 1, -1 do
+    local launch = list[index]
+    if game.tick >= launch.launch_tick then
+      table.remove(list, index)
+
+      local port = storage.crot.port[launch.port]
+      local entity = port and port.entity
+      local launched = false
+
+      if entity and entity.valid then
+        local inventory = port_inventory(port)
+        local removed = inventory and inventory.remove({
+          name = launch.capsule,
+          count = 1,
+          quality = launch.quality,
+        }) or 0
+
+        if removed >= 1 then
+          local projectile = entity.surface.create_entity({
+            name = launch.capsule,
+            position = entity.position,
+            target = launch.position,
+            force = entity.force,
+            quality = launch.quality,
+          })
+          if projectile then
+            storage.crot.port_deploy[#storage.crot.port_deploy + 1] = {
+              port = port.unit_number,
+              position = launch.position,
+              quality = launch.quality,
+              tick = game.tick,
+            }
+            launched = true
+          else
+            -- 投掷物创建失败：把已扣除的胶囊退回库存。
+            if inventory then
+              inventory.insert({
+                name = launch.capsule,
+                count = 1,
+                quality = launch.quality,
+              })
+            end
+          end
+        end
+      end
+
+      if not launched and port then
+        port.pending = math.max(0, (port.pending or 0) - 1)
+      end
+    end
+  end
+end
+
 local function try_deploy(port)
   if game.tick < port.next_tick then return end
 
   local interval = math.max(30, global_int("crot-port-deploy-interval", 120))
   port.next_tick = game.tick + interval
 
-  -- 清理长时间未落地的投掷物（异常情况）
   local pending_list = storage.crot.port_deploy
   for i = #pending_list, 1, -1 do
     local pending = pending_list[i]
@@ -331,34 +398,28 @@ local function try_deploy(port)
   if not Capacity.has_room(force, surface) then return end
   if count_deployed(port) + (port.pending or 0) >= per_port_cap(port) then return end
 
-  local inventory = entity.get_inventory(defines.inventory.chest)
+  local inventory = port_inventory(port)
   if not inventory then return end
 
-  local model = pick_capsule(inventory)
-  if not model then return end
+  local pick = pick_capsule(inventory)
+  if not pick then return end
 
   local mk = Deploy.highest_mk(force)
-  local name = Models.entity_name(model, mk)
+  local name = Models.entity_name(pick.model, mk)
 
-  local position = find_deploy_position(surface, entity, name, port.radius)
+  local position = find_deploy_position(surface, entity, name, M.deploy_radius())
   if not position then return end
 
-  -- 走真正的胶囊投掷物：飞行 + 落地特效 + trigger_created_entity 注册
-  local projectile = surface.create_entity({
-    name = Models.capsule[model],
-    position = entity.position,
-    target = position,
-    force = force,
-  })
-  if not projectile then return end
+  -- 先开舱门；胶囊在动画播到"完全打开"那一帧时才生成（见 process_launches）。
+  play_door(port)
+  schedule_launch(port, pick, position)
+end
 
-  inventory.remove({ name = Models.capsule[model], count = 1 })
-  storage.crot.port_deploy[#storage.crot.port_deploy + 1] = {
-    port = port.unit_number,
-    position = { x = position.x, y = position.y },
-    tick = game.tick,
-  }
-  port.pending = (port.pending or 0) + 1
+--- 测试/调试：立即尝试部署一次（不等部署间隔）。
+function M.deploy_once(port)
+  if not port then return end
+  port.next_tick = 0
+  try_deploy(port)
 end
 
 --- 投掷物落地：按落点找最近的 pending 港口任务
@@ -399,7 +460,7 @@ local function attack_sortie(port, anchor)
 end
 
 --- 部署落地的舱门开合动画（同一港 30 tick 内只播一次）。
-local function play_door(port)
+function play_door(port)
   local entity = port.entity
   if not (entity and entity.valid) then return end
   if game.tick - (port.door_tick or -100000) < Models.PORT_HATCH_TICKS then return end
@@ -424,23 +485,28 @@ function M.apply_deployment(port, drone)
     local port_position = (port.entity and port.entity.valid) and port.entity.position or drone.position
     local landing = { x = drone.position.x, y = drone.position.y }
 
-    -- 先释放旧的攻击/范围引用（例如换装/重复登记）
     Deploy.rearm_attack(record)
     Markers.release_zone(record)
 
+    record.quality = (drone.quality and drone.quality.name) or record.quality or "normal"
     record.mode = port.mode
-    -- 防御：守在“实际落点”，否则会在 24 格范围内随机落地后又走回港口。
-    -- 攻击：sortie 仍以港口为圆心，方便整港共享目标。
+    if record.mode ~= "attack" then record.mode = "defend" end
+    record.port_unit_number = port.unit_number
     local anchor = (record.mode == "defend") and landing or port_position
     record.anchor = { x = anchor.x, y = anchor.y }
     record.attack_gather = port.attack_gather
 
     if record.mode == "attack" then
+      record.zone_group = nil
+      record.zone_center = nil
       local sortie = attack_sortie(port, anchor)
       if sortie then Targeting.assign(record, sortie) end
       record.gather_start = game.tick
-    elseif record.mode == "defend" then
-      Markers.assign_zone(record, record.anchor, Targeting.aggro_radius(), "defend")
+    else
+      record.zone_group = "port:" .. port.unit_number
+      record.zone_center = { x = port_position.x, y = port_position.y }
+      Markers.assign_zone(record, record.zone_center, Targeting.aggro_radius(),
+        "defend", record.zone_group)
     end
 
     Deploy.apply_mode(record, drone, nil)
@@ -448,10 +514,9 @@ function M.apply_deployment(port, drone)
 
   port.deployed[drone.unit_number] = drone
   port.pending = math.max(0, (port.pending or 0) - 1)
-  play_door(port)
 end
 
---- 周期维护：清理非胶囊物品并重新应用过滤器。
+--- 周期维护：清理非胶囊物品。
 function M.maintain(port)
   if not (port and port.entity and port.entity.valid) then return end
   local now = game.tick
@@ -461,18 +526,28 @@ function M.maintain(port)
   M.clean_inventory(port, nil)
 end
 
---- 配置变化/读档后扫描全图港口：登记、清理历史残留、重设过滤器。
+--- 配置变化/读档后扫描全图港口：登记、清理历史残留、补齐港口归属。
 function M.scan_all_ports()
   for _, surface in pairs(game.surfaces) do
     for _, entity in ipairs(surface.find_entities_filtered({ name = Models.DRONE_PORT })) do
       M.register(entity)
       local port = storage.crot.port[entity.unit_number]
-      if port then M.clean_inventory(port, nil) end
+      if port then
+        M.clean_inventory(port, nil)
+        for unit_number, drone in pairs(port.deployed) do
+          local record = storage.crot.drone[unit_number]
+          if record and drone and drone.valid then
+            record.port_unit_number = port.unit_number
+            record.zone_group = "port:" .. port.unit_number
+            record.zone_center = { x = entity.position.x, y = entity.position.y }
+          end
+        end
+      end
     end
   end
 end
 
---- 玩家把物品丢进港口时清理（配合 AmmoCleanup 的通用弹药清理）。
+--- 玩家把物品丢进港口时清理。
 function M.on_item_dropped_into_entity(event)
   local entity = event.entity
   if not (entity and entity.valid and entity.name == Models.DRONE_PORT) then return end
@@ -491,104 +566,72 @@ end
 -- 召回
 -- ============================================================
 
+--- 只召回部署半径内、由本港部署的无人机。胶囊飞回港口后进库存。
+--- @return recalled, skipped
 function M.recall(port)
-  local entity = port.entity
-  local force = entity and entity.valid and entity.force or nil
+  local entity = port and port.entity
+  if not (entity and entity.valid) then return 0, 0 end
 
-  -- 召回后停止自动部署，避免刚召回又立刻补满
+  local radius = M.deploy_radius()
+  local limit2 = radius * radius
+  local port_position = { x = entity.position.x, y = entity.position.y }
+
   port.auto_deploy = false
   port.sortie = nil
-  if entity and entity.valid then apply_filters(entity) end
+
+  local recalled, skipped = 0, 0
 
   for unit_number, drone in pairs(port.deployed) do
     local record = storage.crot.drone[unit_number]
-    if record then
-      local capsule = Models.capsule[record.model]
-      local inserted = false
-
-      if entity and entity.valid then
-        local inventory = entity.get_inventory(defines.inventory.chest)
-        if inventory then
-          inserted = (inventory.insert({ name = capsule, count = 1 }) or 0) > 0
+    if record and drone and drone.valid then
+      local dx = drone.position.x - port_position.x
+      local dy = drone.position.y - port_position.y
+      if dx * dx + dy * dy <= limit2 then
+        local quality = (drone.quality and drone.quality.name) or record.quality or "normal"
+        if Recall.send(drone, record.model, quality, {
+          kind = "port",
+          unit_number = port.unit_number,
+          position = port_position,
+        }) then
+          recalled = recalled + 1
+          port.deployed[unit_number] = nil
         end
+      else
+        skipped = skipped + 1
       end
-
-      if not inserted and drone and drone.valid then
-        drone.surface.spill_item_stack({
-          position = drone.position,
-          stack = { name = capsule, count = 1 },
-          force = force and force.name or nil,
-          enable_looted = true,
-        })
-      end
-
-      if drone and drone.valid then Deploy.clear_ammo(drone) end
-      Deploy.unregister(unit_number)
-      if drone and drone.valid then drone.destroy() end
+    else
+      port.deployed[unit_number] = nil
     end
-    port.deployed[unit_number] = nil
   end
+
+  return recalled, skipped
 end
 
 -- ============================================================
--- GUI：挂在原版容器窗口右侧（relative）
+-- GUI：居中的屏幕窗口
 -- ============================================================
 
 local FRAME = "crot-port-ui"
 local PREFIX = "crot-port-"
 local MODE_PREFIX = PREFIX .. "mode-"
-local LEGACY_FRAME = "crot-port-frame"   -- 旧版 screen 浮窗，打开时顺手清掉
+local LEGACY_FRAME = "crot-port-frame"
 
-local MODE_SET = {}
-for _, mode in ipairs(UI.MODES) do
-  MODE_SET[mode] = true
-end
+local PORT_MODES = { "defend", "attack" }
+local PORT_MODE_SET = {}
+for _, mode in ipairs(PORT_MODES) do PORT_MODE_SET[mode] = true end
 
--- 打开港口时我们会主动关掉原版容器窗口，用自绘面板隐藏具体槽位；
--- 这个标志用来避免关闭事件把刚打开的面板又关掉。
 local opening = false
 
-local QUALITY_ORDER = { "normal", "uncommon", "rare", "epic", "legendary" }
-local QUALITY_RANK = {}
-for index, quality in ipairs(QUALITY_ORDER) do QUALITY_RANK[quality] = index end
-
---- 按胶囊种类 + 品质聚合库存（不暴露具体槽位）。
-local function collect_stock(port)
-  local entity = port and port.entity
-  if not (entity and entity.valid) then return {} end
-  local inventory = entity.get_inventory
-    and entity.get_inventory(defines.inventory.chest)
-  if not inventory then return {} end
-
-  local counts = {}
-  for index = 1, #inventory do
-    local stack = inventory[index]
-    if stack and stack.valid_for_read and CAPSULE_SET[stack.name] then
-      local quality = stack_quality(stack)
-      local per_quality = counts[stack.name]
-      if not per_quality then
-        per_quality = {}
-        counts[stack.name] = per_quality
-      end
-      per_quality[quality] = (per_quality[quality] or 0) + stack.count
-    end
+local function find_element(root, name)
+  if not (root and root.valid) then return nil end
+  if root[name] then return root[name] end
+  for _, child in ipairs(root.children) do
+    local found = find_element(child, name)
+    if found then return found end
   end
-  return counts
+  return nil
 end
 
---- 品质排序：原版顺序优先，未知品质按名字排在后面。
-local function sorted_qualities(per_quality)
-  local list = {}
-  for quality in pairs(per_quality) do list[#list + 1] = quality end
-  table.sort(list, function(a, b)
-    local ra, rb = QUALITY_RANK[a] or 99, QUALITY_RANK[b] or 99
-    if ra ~= rb then return ra < rb end
-    return a < b
-  end)
-  return list
-end
-
---- 显示用的上限：开启每港上限时用每港配额，否则用全局池
 local function port_limit(port)
   local entity = port.entity
   if not (entity and entity.valid) then return 0 end
@@ -602,7 +645,6 @@ local function clamp(value, low, high)
   return math.max(low, math.min(high, value))
 end
 
---- 集结数量覆盖值：nil = 跟随全局；同时同步本港已部署的无人机
 local function set_attack_gather(port, value)
   port.attack_gather = value
   for unit_number in pairs(port.deployed) do
@@ -611,87 +653,215 @@ local function set_attack_gather(port, value)
   end
 end
 
+local function deployed_stats(port)
+  local counts = { defender = 0, sentry = 0, destroyer = 0, other = 0 }
+  for unit_number, drone in pairs(port.deployed) do
+    if drone and drone.valid then
+      local record = storage.crot.drone[unit_number]
+      local model = record and record.model
+      if counts[model] then
+        counts[model] = counts[model] + 1
+      else
+        counts.other = counts.other + 1
+      end
+    else
+      port.deployed[unit_number] = nil
+    end
+  end
+  return counts
+end
+
+local function stock_signature(port)
+  local inventory = port_inventory(port)
+  if not inventory then return "" end
+  local parts = {}
+  for index = 1, #inventory do
+    local stack = inventory[index]
+    if stack and stack.valid_for_read then
+      parts[#parts + 1] = string.format("%d:%s:%s:%d",
+        index, stack.name, stack_quality(stack), stack.count)
+    else
+      parts[#parts + 1] = index .. ":-"
+    end
+  end
+  return table.concat(parts, "|")
+end
+
+local function used_slot_count(port)
+  local inventory = port_inventory(port)
+  if not inventory then return 0 end
+  local used = 0
+  for index = 1, #inventory do
+    local stack = inventory[index]
+    if stack and stack.valid_for_read then used = used + 1 end
+  end
+  return used
+end
+
+local function slot_tooltip(stack)
+  if not (stack and stack.valid_for_read) then
+    return { "crot.port-slot-empty" }
+  end
+  return {
+    "crot.port-slot-tooltip",
+    { "item-name." .. stack.name },
+    stack.count,
+    { "quality." .. stack_quality(stack) },
+  }
+end
+
+local function add_stock_slots(parent, port)
+  local inventory = port_inventory(port)
+  for index = 1, 6 do
+    local stack = inventory and inventory[index] or nil
+    local spec = {
+      type = "sprite-button",
+      name = PREFIX .. "slot-" .. index,
+      style = "slot_button",
+      tooltip = slot_tooltip(stack),
+    }
+    if stack and stack.valid_for_read then
+      spec.sprite = "item/" .. stack.name
+      spec.number = stack.count
+      spec.quality = stack_quality(stack)
+    end
+    parent.add(spec)
+  end
+end
+
+local function stat_caption(model, count)
+  if model then
+    return {
+      "",
+      "[img=entity/" .. Models.entity_name(model, "mk1") .. "] ×",
+      tostring(count),
+    }
+  end
+  return { "", "[img=virtual-signal/signal-question-mark] ×", tostring(count) }
+end
+
 function M.render(frame, player, port)
   local deployed = count_deployed(port)
   local limit = port_limit(port)
+
+  UI.titlebar(frame, { "crot.port-title" }, {
+    close = { name = PREFIX .. "close" },
+  })
 
   UI.label(frame, PREFIX .. "deployed",
     { "crot.port-deployed", deployed, limit }, UI.COLOR.normal)
   UI.progress(frame, PREFIX .. "bar", limit > 0 and deployed / limit or 0)
 
-  -- 只显示胶囊种类/品质/总数，不显示容器槽位；机械臂/机器人仍可正常输入。
   UI.separator(frame)
-  UI.label(frame, PREFIX .. "stock-heading", { "crot.port-stock-heading" }, UI.COLOR.muted)
-  local stock = collect_stock(port)
-  local any_stock = false
+
+  -- 上半部分左右两栏：左边 6 个容器格，右边本港部署统计。
+  local top = UI.flow(frame)
+  top.style.horizontal_spacing = 16
+  top.style.vertical_align = "top"
+  top.style.horizontally_stretchable = true
+  top.style.horizontal_align = "center"
+
+  local stock_col = top.add({ type = "flow", direction = "vertical" })
+  UI.label(stock_col, PREFIX .. "stock-heading",
+    { "crot.port-stock-heading", used_slot_count(port), 6 }, UI.COLOR.muted)
+  local stock = stock_col.add({
+    type = "table",
+    name = PREFIX .. "stock",
+    column_count = 3,
+  })
+  add_stock_slots(stock, port)
+  port.stock_sig = stock_signature(port)
+
+  local stats_col = top.add({ type = "flow", direction = "vertical" })
+  UI.label(stats_col, PREFIX .. "stats-heading",
+    { "crot.port-stats-heading" }, UI.COLOR.muted)
+  local counts = deployed_stats(port)
+  local stats = stats_col.add({
+    type = "table",
+    name = PREFIX .. "stats",
+    column_count = 2,
+  })
   for _, model in ipairs(CAPSULE_ORDER) do
-    local capsule = Models.capsule[model]
-    local per_quality = stock[capsule]
-    if per_quality then
-      for _, quality in ipairs(sorted_qualities(per_quality)) do
-        local count = per_quality[quality]
-        if count and count > 0 then
-          any_stock = true
-          UI.label(frame, PREFIX .. "stock-" .. model .. "-" .. quality,
-            { "crot.port-stock-row", { "item-name." .. capsule }, count, { "quality." .. quality } },
-            UI.COLOR.normal)
-        end
-      end
-    end
+    UI.label(stats, PREFIX .. "stat-" .. model, stat_caption(model, counts[model]), UI.COLOR.normal)
   end
-  if not any_stock then
-    UI.label(frame, PREFIX .. "stock-empty", { "crot.port-stock-empty" }, UI.COLOR.muted)
-  end
-  local stock_actions = UI.flow(frame)
-  stock_actions.add({ type = "button", name = PREFIX .. "store", caption = { "crot.port-store" } })
-  stock_actions.add({ type = "button", name = PREFIX .. "take", caption = { "crot.port-take" } })
+  UI.label(stats, PREFIX .. "stat-other", stat_caption(nil, counts.other), UI.COLOR.normal)
+  UI.label(stats_col, PREFIX .. "stat-total",
+    { "crot.port-stats-total", deployed }, UI.COLOR.muted)
 
   UI.separator(frame)
-  UI.label(frame, PREFIX .. "mode-heading", { "crot.port-mode-heading" }, UI.COLOR.muted)
-  UI.mode_buttons(frame, MODE_PREFIX, port.mode, true)
+  local mode_row = UI.flow(frame)
+  mode_row.style.horizontal_spacing = 8
+  mode_row.style.horizontally_stretchable = true
+  mode_row.style.horizontal_align = "center"
+  UI.label(mode_row, PREFIX .. "mode-heading", { "crot.port-mode-heading" }, UI.COLOR.muted)
+  UI.mode_buttons(mode_row, MODE_PREFIX, port.mode, true, PORT_MODES, 2)
 
   UI.separator(frame)
   local global_gather = AI.attack_gather(nil)
-  local gather_caption
-  if port.attack_gather then
-    gather_caption = { "crot.port-gather-value-port", port.attack_gather }
-  else
-    gather_caption = { "crot.port-gather-value-global", global_gather }
-  end
+  local gather_value = port.attack_gather or global_gather
+  UI.label(frame, PREFIX .. "gather-heading",
+    { "crot.port-gather-heading", gather_value }, UI.COLOR.muted)
 
-  UI.label(frame, PREFIX .. "gather-heading", { "crot.port-gather-heading" }, UI.COLOR.muted)
-  local gather_row = UI.stepper(frame, PREFIX .. "gather-value",
-    PREFIX .. "gather-dec", PREFIX .. "gather-inc", gather_caption)
-  gather_row.add({
+  local gather_row = UI.flow(frame)
+  gather_row.style.horizontal_spacing = 4
+  gather_row.style.horizontally_stretchable = true
+  gather_row.style.horizontal_align = "center"
+  local input = gather_row.add({
+    type = "textfield",
+    name = PREFIX .. "gather-input",
+    text = tostring(gather_value),
+    numeric = true,
+    allow_decimal = false,
+    allow_negative = false,
+  })
+  input.style.width = 44
+  local confirm = gather_row.add({
     type = "button",
-    name = PREFIX .. "gather-global",
-    caption = { "crot.port-gather-follow" },
+    name = PREFIX .. "gather-confirm",
+    caption = { "crot.port-gather-confirm" },
+    enabled = false,
+  })
+  confirm.style.width = 68
+  local default = gather_row.add({
+    type = "button",
+    name = PREFIX .. "gather-default",
+    caption = { "crot.port-gather-default" },
     enabled = port.attack_gather ~= nil,
   })
-
-  UI.label(frame, PREFIX .. "radius-heading", { "crot.port-radius-heading" }, UI.COLOR.muted)
-  UI.stepper(frame, PREFIX .. "radius-value", PREFIX .. "radius-dec", PREFIX .. "radius-inc",
-    { "crot.port-radius-value", port.radius })
+  default.style.width = 68
 
   UI.separator(frame)
-  frame.add({
+  local actions = UI.flow(frame)
+  actions.style.horizontal_spacing = 8
+  actions.style.horizontally_stretchable = true
+  actions.style.horizontal_align = "center"
+  local auto = actions.add({
     type = "button",
     name = PREFIX .. "auto",
     caption = port.auto_deploy and { "crot.port-auto-on" } or { "crot.port-auto-off" },
   })
-  frame.add({ type = "button", name = PREFIX .. "recall", caption = { "crot.port-recall" } })
-  frame.add({ type = "button", name = PREFIX .. "close", caption = { "crot.ui-close" } })
-  UI.label(frame, PREFIX .. "filter-hint", { "crot.port-filter-hint" }, UI.COLOR.muted)
-  UI.label(frame, PREFIX .. "hint", { "crot.port-hint" }, UI.COLOR.muted)
+  auto.style.width = 118
+  local recall = actions.add({
+    type = "button",
+    name = PREFIX .. "recall",
+    caption = { "crot.port-recall" },
+    tooltip = { "crot.port-recall-tooltip", M.deploy_radius() },
+  })
+  recall.style.width = 118
 end
 
 local function close(player)
+  local open_state = storage.crot.ui[player.index]
+  if open_state and open_state.kind == "port" then storage.crot.ui[player.index] = nil end
+
+  local frame = player.gui.screen[FRAME]
+  if frame and player.opened == frame then
+    player.opened = nil
+  end
+
   UI.close(player, FRAME)
   local legacy = player.gui.screen[LEGACY_FRAME]
   if legacy then legacy.destroy() end
-
-  local open_state = storage.crot.ui[player.index]
-  if open_state and open_state.kind == "port" then storage.crot.ui[player.index] = nil end
 end
 
 local function open(player, port)
@@ -699,24 +869,17 @@ local function open(player, port)
   local frame = player.gui.screen.add({
     type = "frame",
     name = FRAME,
-    caption = { "crot.port-title" },
     direction = "vertical",
   })
+  frame.style.width = 280
   storage.crot.ui[player.index] = { kind = "port", unit_number = port.unit_number }
   port.open_tick = game.tick
   M.render(frame, player, port)
 
-  -- 自绘面板放屏幕左侧、工具栏上方；不要 force_auto_center。
-  local resolution = player.display_resolution
-  local scale = player.display_scale or 1
-  frame.location = {
-    x = 16,
-    y = math.max(80, resolution.height / scale - 560),
-  }
-  player.opened = frame
+  -- 显示在屏幕正中间。
+  frame.force_auto_center()
 end
 
---- 重建当前面板（模式/集结/半径变化后调用）
 function M.refresh(player)
   local open_state = storage.crot.ui[player.index]
   if not (open_state and open_state.kind == "port") then return end
@@ -732,60 +895,98 @@ function M.refresh(player)
   M.render(frame, player, port)
 end
 
---- 把光标上的胶囊存进港口（替代被隐藏的原版容器槽位）。
-local function store_cursor(player, port)
-  local stack = player.cursor_stack
-  if not (stack and stack.valid_for_read and CAPSULE_SET[stack.name]) then
-    player.print({ "crot.port-store-empty" })
-    return
-  end
-
-  local entity = port.entity
-  local inventory = entity and entity.valid and entity.get_inventory(defines.inventory.chest)
+--- 容器格点击：左键取/放，右键取一半/放一个，Shift 快速转移。
+local function on_slot_click(player, port, index, event)
+  local inventory = port_inventory(port)
   if not inventory then return end
 
-  local count = stack.count
-  local quality = stack_quality(stack)
-  local inserted = inventory.insert({ name = stack.name, count = count, quality = quality }) or 0
-  if inserted >= count then
-    stack.clear()
-  else
-    stack.count = count - inserted
+  local slot = inventory[index]
+  local cursor = player.cursor_stack
+  if not cursor then return end
+
+  local function same_stack(a, b)
+    return a.valid_for_read and b.valid_for_read
+      and a.name == b.name
+      and stack_quality(a) == stack_quality(b)
   end
 
-  M.clean_inventory(port, player)
-  player.print({ "crot.port-stored", inserted })
-end
-
---- 取出港口里的全部胶囊；玩家背包满时掉在港口旁。
-local function take_all(player, port)
-  local entity = port.entity
-  if not (entity and entity.valid) then return end
-  local inventory = entity.get_inventory(defines.inventory.chest)
-  if not inventory then return end
-
-  local taken = 0
-  for index = #inventory, 1, -1 do
-    local stack = inventory[index]
-    if stack and stack.valid_for_read and CAPSULE_SET[stack.name] then
-      local count = stack.count
-      local quality = stack_quality(stack)
-      local inserted = player.insert({ name = stack.name, count = count, quality = quality }) or 0
-      local left = count - inserted
-      if left > 0 then
-        entity.surface.spill_item_stack({
-          position = entity.position,
-          stack = { name = stack.name, count = left, quality = quality },
-          enable_looted = true,
-        })
+  if event.shift then
+    if slot and slot.valid_for_read then
+      local main = player.get_inventory(defines.inventory.character_main)
+      if main then main.transfer_from_stack(slot) end
+    elseif cursor.valid_for_read and CAPSULE_SET[cursor.name] then
+      inventory.transfer_from_stack(cursor)
+    end
+  elseif event.button == defines.mouse_button_type.right then
+    if slot and slot.valid_for_read then
+      if cursor.valid_for_read then
+        if same_stack(slot, cursor) then
+          slot.transfer_stack(cursor, 1)
+        end
+      else
+        local half = math.ceil(slot.count / 2)
+        if half > 0 and cursor.set_stack({
+          name = slot.name,
+          count = half,
+          quality = stack_quality(slot),
+        }) then
+          inventory.remove({
+            name = slot.name,
+            count = half,
+            quality = stack_quality(slot),
+          })
+        end
       end
-      inventory.remove({ name = stack.name, count = count, quality = quality })
-      taken = taken + count
+    elseif cursor.valid_for_read and CAPSULE_SET[cursor.name] then
+      slot.transfer_stack(cursor, 1)
+    end
+  else
+    if cursor.valid_for_read then
+      if not CAPSULE_SET[cursor.name] then
+        player.print({ "crot.port-store-empty" })
+        return
+      end
+      local moved = slot.transfer_stack(cursor)
+      if moved == 0 then cursor.swap_stack(slot) end
+    else
+      cursor.swap_stack(slot)
     end
   end
 
   M.clean_inventory(port, player)
-  player.print({ "crot.port-taken", taken })
+  M.refresh(player)
+end
+
+local function update_gather_confirm(player, port, text)
+  local frame = player.gui.screen[FRAME]
+  local confirm = frame and find_element(frame, PREFIX .. "gather-confirm")
+  if not confirm then return end
+
+  local value = tonumber(text)
+  local current = port.attack_gather or AI.attack_gather(nil)
+  if value == nil then
+    confirm.enabled = false
+    return
+  end
+
+  local clamped = clamp(math.floor(value + 0.5),
+    Runtime.attack_gather_min, Runtime.attack_gather_max)
+  confirm.enabled = clamped ~= current
+end
+
+function M.on_gui_text_changed(event)
+  local element = event.element
+  if not (element and element.valid) then return false end
+  if element.name ~= PREFIX .. "gather-input" then return false end
+
+  local player = game.get_player(event.player_index)
+  if not (player and player.valid) then return true end
+
+  local open_state = storage.crot.ui[player.index]
+  local port = open_state and open_state.kind == "port"
+    and storage.crot.port[open_state.unit_number]
+  if port then update_gather_confirm(player, port, element.text) end
+  return true
 end
 
 function M.on_gui_opened(event)
@@ -803,7 +1004,6 @@ function M.on_gui_opened(event)
 
   if port then
     M.clean_inventory(port, player)
-    -- 主动关掉原版容器窗口：内容物槽位不暴露给玩家，只显示自绘的胶囊汇总。
     opening = true
     player.opened = nil
     opening = false
@@ -830,53 +1030,58 @@ function M.on_gui_click(event)
     return true
   end
 
-  if name == PREFIX .. "store" then
-    store_cursor(player, port)
-    M.refresh(player)
-    return true
-  end
-
-  if name == PREFIX .. "take" then
-    take_all(player, port)
-    M.refresh(player)
-    return true
-  end
-
   if name == PREFIX .. "close" then
     close(player)
     return true
   end
 
-  if name == PREFIX .. "recall" then
-    M.recall(port)
-    player.print({ "crot.port-recalled" })
+  if name:sub(1, #(PREFIX .. "slot-")) == PREFIX .. "slot-" then
+    local index = tonumber(name:sub(#(PREFIX .. "slot-") + 1))
+    if index then on_slot_click(player, port, index, event) end
+    return true
+  end
+
+  if name == PREFIX .. "auto" then
+    port.auto_deploy = not port.auto_deploy
     M.refresh(player)
     return true
   end
 
-  if name == PREFIX .. "gather-global" then
-    set_attack_gather(port, nil)
-  elseif name == PREFIX .. "auto" then
-    port.auto_deploy = not port.auto_deploy
-  elseif name == PREFIX .. "gather-inc" or name == PREFIX .. "gather-dec" then
-    local delta = (name == PREFIX .. "gather-inc") and 1 or -1
-    local base = port.attack_gather or AI.attack_gather(nil)
-    set_attack_gather(port, clamp(base + delta,
-      Runtime.attack_gather_min, Runtime.attack_gather_max))
-  elseif name == PREFIX .. "radius-inc" or name == PREFIX .. "radius-dec" then
-    local delta = (name == PREFIX .. "radius-inc") and Runtime.port_radius_step
-      or -Runtime.port_radius_step
-    port.radius = clamp(port.radius + delta,
-      Runtime.port_radius_min, Runtime.port_radius_max)
-  else
-    local mode = name:sub(#MODE_PREFIX + 1)
-    if not MODE_SET[mode] then return true end
-    port.mode = mode
-    port.sortie = nil -- 模式变化后下一次部署重新标记
-    player.print({ "crot.port-mode-set", { "crot.mode-" .. mode } })
+  if name == PREFIX .. "recall" then
+    local recalled, skipped = M.recall(port)
+    player.print({ "crot.port-recalled", recalled, skipped })
+    M.refresh(player)
+    return true
   end
 
-  M.refresh(player)
+  if name == PREFIX .. "gather-confirm" then
+    local frame = player.gui.screen[FRAME]
+    local input = frame and find_element(frame, PREFIX .. "gather-input")
+    local value = input and tonumber(input.text)
+    if value then
+      set_attack_gather(port, clamp(math.floor(value + 0.5),
+        Runtime.attack_gather_min, Runtime.attack_gather_max))
+      M.refresh(player)
+    end
+    return true
+  end
+
+  if name == PREFIX .. "gather-default" then
+    set_attack_gather(port, nil)
+    M.refresh(player)
+    return true
+  end
+
+  if name:sub(1, #MODE_PREFIX) == MODE_PREFIX then
+    local mode = name:sub(#MODE_PREFIX + 1)
+    if not PORT_MODE_SET[mode] then return true end
+    port.mode = mode
+    port.sortie = nil
+    player.print({ "crot.port-mode-set", { "crot.mode-" .. mode } })
+    M.refresh(player)
+    return true
+  end
+
   return true
 end
 
@@ -889,28 +1094,26 @@ function M.on_gui_closed(event)
   local open_state = storage.crot.ui[player.index]
   if not (open_state and open_state.kind == "port") then return end
 
-  -- 打开港口时我们会主动关掉原版容器窗口；这个关闭事件可能晚一个 tick 到达，
-  -- 不能让它把刚打开的自绘面板又关掉。
   local port = storage.crot.port[open_state.unit_number]
   if port and port.open_tick and (game.tick - port.open_tick) <= 1 then return end
 
   local element = event.element
-  if element and element.valid and element.name == FRAME then
-    local port = storage.crot.port[open_state.unit_number]
-    if port then M.clean_inventory(port, player) end
+  if element and element.valid and (element.name == FRAME
+    or element.name == PREFIX .. "close") then
+    local current = storage.crot.port[open_state.unit_number]
+    if current then M.clean_inventory(current, player) end
     close(player)
     return
   end
 
   local entity = event.entity
   if entity and entity.unit_number == open_state.unit_number then
-    local port = storage.crot.port[open_state.unit_number]
-    if port then M.clean_inventory(port, player) end
+    local current = storage.crot.port[open_state.unit_number]
+    if current then M.clean_inventory(current, player) end
     close(player)
   end
 end
 
---- 周期刷新（部署数/进度条）
 local function update_dynamic(player, open_state)
   local frame = player.gui.screen[FRAME]
   local port = storage.crot.port[open_state.unit_number]
@@ -926,6 +1129,45 @@ local function update_dynamic(player, open_state)
   if label then label.caption = { "crot.port-deployed", deployed, limit } end
   local bar = frame[PREFIX .. "bar"]
   if bar then bar.value = limit > 0 and deployed / limit or 0 end
+
+  local counts = deployed_stats(port)
+  for _, model in ipairs(CAPSULE_ORDER) do
+    local stat = frame[PREFIX .. "stat-" .. model]
+    if stat then stat.caption = stat_caption(model, counts[model]) end
+  end
+  local other = frame[PREFIX .. "stat-other"]
+  if other then other.caption = stat_caption(nil, counts.other) end
+  local total = frame[PREFIX .. "stat-total"]
+  if total then total.caption = { "crot.port-stats-total", deployed } end
+
+  local heading = frame[PREFIX .. "stock-heading"]
+  if heading then
+    heading.caption = { "crot.port-stock-heading", used_slot_count(port), 6 }
+  end
+
+  local sig = stock_signature(port)
+  if sig ~= port.stock_sig then
+    port.stock_sig = sig
+    local stock = frame[PREFIX .. "stock"]
+    if stock then
+      stock.clear()
+      add_stock_slots(stock, port)
+    end
+  end
+
+  local global_gather = AI.attack_gather(nil)
+  local gather_heading = frame[PREFIX .. "gather-heading"]
+  if gather_heading then
+    gather_heading.caption = {
+      "crot.port-gather-heading",
+      port.attack_gather or global_gather,
+    }
+  end
+
+  local auto = frame[PREFIX .. "auto"]
+  if auto then
+    auto.caption = port.auto_deploy and { "crot.port-auto-on" } or { "crot.port-auto-off" }
+  end
 end
 
 function M.refresh_ui()
@@ -940,18 +1182,14 @@ function M.refresh_ui()
 end
 
 M.close = close
---- 测试/调试用：直接打开港口自绘面板（不依赖点击事件）。
 M.open = open
 
--- ============================================================
--- 主循环：round-robin，每个 tick 只推进一个港口
--- ============================================================
-
 function M.tick()
+  M.process_launches()
+
   local list = storage.crot.port_list
   if #list == 0 then return end
 
-  -- 每个 tick 只推进一个港口（round-robin），避免大量港口同 tick 爆兵
   local cursor = (storage.crot.port_cursor % #list) + 1
   storage.crot.port_cursor = cursor
 

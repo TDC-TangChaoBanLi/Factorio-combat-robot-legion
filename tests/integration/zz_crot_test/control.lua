@@ -2,14 +2,14 @@
   CRO-TDC 集成测试（独立测试 mod，通过 remote interface 驱动被测模组）。
 
   覆盖：
-    - 原型：height=0.02 / 机体自碰撞层 / 港口过滤库存
+    - 原型：height=0.02 / 机体自碰撞层 / 港口 6 格普通库存
     - 生成 / 换装 / 弹药 / 品质
     - 攻击：集结 -> 共享 sortie -> 最近建筑 -> 击杀后切下一个 -> 全部清除后回右键点
     - 防御：范围内敌人 -> 接近/交战 -> 击杀后回守卫点
     - 移动：到达后自动转防御
     - 巡逻：模式/航点设置
     - 弹药：死亡后不生成 item-on-ground；chest/地面清扫
-    - 港口：过滤器 + 非胶囊物品被清出
+    - 港口：6 格容器 + 非胶囊物品被清出 + 品质部署 + 半径召回
 
   状态全部放 storage（--create 与 --benchmark 是两次执行）。
   失败 = error()（退出码非 0）；成功 = 打印 "CROT-TEST PASS"。
@@ -116,8 +116,8 @@ script.on_init(function()
 
   local port_proto = prototypes.entity["crot-drone-port"]
   check(port_proto ~= nil, "missing crot-drone-port prototype")
-  check(port_proto.inventory_type == "with_filters_and_bar",
-    "drone port inventory_type should be with_filters_and_bar")
+  check(port_proto.inventory_type == "normal",
+    "drone port inventory_type should be normal (6-slot container)")
   -- picture/layers 也不在 LuaEntityPrototype 的运行时字段里；尺寸由
   -- tools/check-assets.ps1 和 data 阶段负责，集成测试只验证库存契约。
 
@@ -283,7 +283,24 @@ script.on_init(function()
   check(port ~= nil, "create_port returned nil")
   check(remote.call("crot", "port_insert", port, "defender-unit-capsule", 3), "port insert failed")
   check(remote.call("crot", "port_insert", port, "sentry-unit-capsule", 2), "port insert failed")
-  storage.port = { unit = port, stage = "check_filters" }
+
+  local quality_pos = land_position("crot-drone-port", { x = 720, y = 90 })
+  check(quality_pos ~= nil, "cannot find quality port position")
+  local quality_port = remote.call("crot", "create_port", quality_pos)
+  check(quality_port ~= nil, "quality create_port returned nil")
+  check(remote.call("crot", "port_insert", quality_port, "sentry-unit-capsule", 1, "rare"),
+    "quality port insert failed")
+  check(remote.call("crot", "port_deploy_once", quality_port), "quality port deploy_once failed")
+
+  storage.port = {
+    unit = port,
+    stage = "check_container",
+    quality = {
+      unit = quality_port,
+      stage = "wait_hatch",
+      drone = nil,
+    },
+  }
 
   log("[CROT-TEST] on_init ok: attack/defend/move/patrol/ammo/port scenarios ready")
 end)
@@ -454,35 +471,74 @@ script.on_nth_tick(10, function()
   -- ============================================================
   local port_state = storage.port
   if port_state then
-    if port_state.stage == "check_filters" and tick >= 300 then
+    if port_state.stage == "check_container" and tick >= 300 then
       local info = remote.call("crot", "port_inventory_info", port_state.unit)
       check(info ~= nil, "port inventory info missing")
-      check(info.supports_filters, "port inventory should support filters")
-      local allowed = {
-        ["defender-unit-capsule"] = true,
-        ["sentry-unit-capsule"] = true,
-        ["destroyer-unit-capsule"] = true,
-      }
-      for index = 1, 12 do
-        check(allowed[info.filters[index]] == true,
-          "port slot " .. index .. " filter is not a drone capsule")
-      end
+      check(info.slot_count == 6, "port should have exactly 6 slots")
+      check(not info.supports_filters, "port should be a plain 6-slot container")
 
       local entity = remote.call("crot", "port_entity", port_state.unit)
       local inv = entity.get_inventory(defines.inventory.chest)
-      inv.set_filter(12, nil)
       inv.insert({ name = "iron-plate", count = 5 })
       port_state.stage = "wait_clean"
-      log(string.format("[CROT-TEST] port filters verified, inserted iron plate at tick %d", tick))
+      log(string.format("[CROT-TEST] port 6-slot container verified, inserted iron plate at tick %d", tick))
 
     elseif port_state.stage == "wait_clean" and tick >= 700 then
       local entity = remote.call("crot", "port_entity", port_state.unit)
       local inv = entity.get_inventory(defines.inventory.chest)
       check(inv.get_item_count("iron-plate") == 0, "port did not clean up non-capsule item")
-      local filter = inv.get_filter(12)
-      check(filter and filter.name ~= nil, "port filter was not restored")
       port_state.stage = "done"
       log(string.format("[CROT-TEST] port cleanup verified at tick %d", tick))
+    end
+
+    local quality = port_state.quality
+    if quality then
+      if quality.stage == "wait_hatch" and tick >= 10 then
+        local state = remote.call("crot", "port_state", quality.unit)
+        check(state ~= nil, "quality port state missing")
+        check(state.launch_pending == 1,
+          "port should hold the capsule until the hatch opens")
+        check(state.deployed_count == 0,
+          "port deployed a drone before the hatch animation opened")
+        quality.stage = "wait_deploy"
+        log(string.format("[CROT-TEST] port hatch delay verified at tick %d", tick))
+
+      elseif quality.stage == "wait_deploy" and tick >= 330 then
+        local state = remote.call("crot", "port_state", quality.unit)
+        check(state ~= nil, "quality port state missing")
+        if state.deployed_count >= 1 then
+          local unit = state.deployed[1]
+          quality.drone = unit
+          local drone = ammo_state(unit)
+          check(drone and drone.quality == "rare",
+            "ported drone did not inherit capsule quality (got "
+            .. tostring(drone and drone.quality) .. ")")
+          local recalled, skipped = remote.call("crot", "port_recall", quality.unit)
+          check(recalled == 1 and skipped == 0,
+            "port recall expected 1/0, got " .. tostring(recalled) .. "/" .. tostring(skipped))
+          quality.stage = "wait_recall"
+          quality.recall_tick = tick
+          log(string.format("[CROT-TEST] quality port deployed rare drone, recall started at tick %d", tick))
+        elseif tick > 700 then
+          error("[CROT-TEST FAIL] quality port never deployed a drone")
+        end
+
+      elseif quality.stage == "wait_recall" and tick >= (quality.recall_tick or 0) + 180 then
+        local state = remote.call("crot", "port_state", quality.unit)
+        check(state and state.deployed_count == 0, "port recall left drones deployed")
+        check(remote.call("crot", "entity", quality.drone) == nil,
+          "recalled drone entity still exists")
+
+        local entity = remote.call("crot", "port_entity", quality.unit)
+        local inv = entity.get_inventory(defines.inventory.chest)
+        local returned = inv.get_item_count({
+          name = "sentry-unit-capsule",
+          quality = "rare",
+        })
+        check(returned >= 1, "recalled rare capsule was not returned to the port")
+        quality.stage = "done"
+        log(string.format("[CROT-TEST] quality port recall verified at tick %d", tick))
+      end
     end
   end
 
@@ -495,6 +551,8 @@ script.on_nth_tick(10, function()
     check(move and move.stage == "done", "move scenario not done")
     check(ammo and ammo.checked and ammo.chest_checked and ammo.ground_checked, "ammo scenario not done")
     check(port_state and port_state.stage == "done", "port scenario not done")
+    check(port_state and port_state.quality and port_state.quality.stage == "done",
+      "port quality/recall scenario not done")
 
     local state = remote.call("crot", "state")
     check(state.drones >= 3, "drone count self-check failed")

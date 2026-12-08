@@ -302,7 +302,8 @@ local function update_follow(entity, record, group, now)
 end
 
 local function update_defend(entity, record, group, now)
-  Markers.assign_zone(record, record.anchor, Targeting.aggro_radius(), "defend")
+  Markers.assign_zone(record, record.zone_center or record.anchor,
+    Targeting.aggro_radius(), "defend", record.zone_group)
   defend_like(entity, record, group, now)
 end
 

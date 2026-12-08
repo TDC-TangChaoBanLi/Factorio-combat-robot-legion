@@ -35,6 +35,7 @@ local Targeting = require("scripts/targeting")
 local Markers = require("scripts/markers")
 local PatrolView = require("scripts/patrol_view")
 local MoveView = require("scripts/move_view")
+local Recall = require("scripts/recall")
 
 -- ============================================================
 -- 集成接口（供其它模组 / 自动化测试调用）
@@ -79,14 +80,71 @@ remote.add_interface("crot", {
     return entity.unit_number
   end,
 
-  --- 往港口塞胶囊
-  port_insert = function(unit_number, capsule, count)
+  --- 往港口塞胶囊（可选品质）
+  port_insert = function(unit_number, capsule, count, quality)
     local port = storage.crot.port[unit_number]
     if not (port and port.entity and port.entity.valid) then return false end
     local inventory = port.entity.get_inventory(defines.inventory.chest)
     if not inventory then return false end
-    inventory.insert({ name = capsule, count = count or 1 })
+    return (inventory.insert({
+      name = capsule,
+      count = count or 1,
+      quality = quality or "normal",
+    }) or 0) > 0
+  end,
+
+  --- 测试/调试：立即尝试部署一次（不等部署间隔）
+  port_deploy_once = function(unit_number)
+    local port = storage.crot.port[unit_number]
+    if not (port and port.entity and port.entity.valid) then return false end
+    DronePort.deploy_once(port)
     return true
+  end,
+
+  --- 测试/调试：召回港口部署半径内的无人机
+  port_recall = function(unit_number)
+    local port = storage.crot.port[unit_number]
+    if not port then return 0, 0 end
+    return DronePort.recall(port)
+  end,
+
+  --- 测试/调试：港口部署数量/统计/召回中的投掷物
+  port_state = function(unit_number)
+    local port = storage.crot.port[unit_number]
+    if not port then return nil end
+
+    local deployed = {}
+    local by_model = { defender = 0, sentry = 0, destroyer = 0, other = 0 }
+    for unit, entity in pairs(port.deployed) do
+      if entity and entity.valid then
+        deployed[#deployed + 1] = unit
+        local record = storage.crot.drone[unit]
+        local model = record and record.model
+        if by_model[model] then
+          by_model[model] = by_model[model] + 1
+        else
+          by_model.other = by_model.other + 1
+        end
+      end
+    end
+
+    local launches = 0
+    for _, launch in ipairs(storage.crot.port_launch or {}) do
+      if launch.port == unit_number then launches = launches + 1 end
+    end
+
+    return {
+      unit_number = unit_number,
+      mode = port.mode,
+      auto_deploy = port.auto_deploy,
+      attack_gather = port.attack_gather,
+      deploy_radius = DronePort.deploy_radius(),
+      deployed = deployed,
+      deployed_count = #deployed,
+      by_model = by_model,
+      launch_pending = launches,
+      recall_pending = Recall.pending_count(),
+    }
   end,
 
   set_mode = function(unit_number, mode, x, y)
@@ -440,8 +498,8 @@ remote.add_interface("crot", {
       panel = frame ~= nil and frame.valid or false,
       location = frame and frame.location or nil,
       screen_width = player.display_resolution.width / (player.display_scale or 1),
-      stats = frame and frame["crot-commander-mode-counts"]
-        and frame["crot-commander-mode-counts"].caption or nil,
+      stats = frame and frame["crot-commander-counts-1"]
+        and frame["crot-commander-counts-1"].caption or nil,
     }
   end,
 
@@ -502,6 +560,8 @@ local function setup_storage()
   s.swap_queue = s.swap_queue or {}   -- [force_name] = { target_mk, list, index }
   s.sp_dock = s.sp_dock or {}         -- [unit_number] = SpidertronPatrols dock（禁止我方无人机停靠）
   s.port_deploy = s.port_deploy or {} -- 港口投掷中的胶囊（数组，按落点匹配）
+  s.port_launch = s.port_launch or {} -- 舱门打开后待发射的胶囊（数组）
+  s.recall_projectile = s.recall_projectile or {} -- 召回胶囊投掷物
 
   -- 攻击 sortie / 扫描缓存 / 地面标记
   s.sortie = s.sortie or {}           -- [id] = sortie
@@ -575,6 +635,10 @@ local function migrate_records()
     record.attack_ready = record.attack_ready or false
     record.attack_committed = record.attack_committed or false
     record.attack_done = record.attack_done or false
+    record.quality = record.quality or "normal"
+    record.port_unit_number = record.port_unit_number or nil
+    record.zone_group = record.zone_group or nil
+    record.zone_center = record.zone_center or nil
     record.threat = nil
     record.threat_target = nil
     record.engaged_until = 0
@@ -601,6 +665,21 @@ local function on_configuration_changed()
   CompatSP.exclude_from_spidertron_patrols()
   CompatSP.scan_docks()
   DronePort.scan_all_ports()
+
+  -- 旧版港口有每港半径 / 四模式 / 过滤器；2.7 统一改成全局部署半径、
+  -- 防御/攻击两种模式、6 格普通容器。
+  for _, port in pairs(storage.crot.port) do
+    port.radius = nil
+    port.stock_sig = nil
+    port.pending = 0
+    if port.mode ~= "defend" and port.mode ~= "attack" then port.mode = "defend" end
+  end
+
+  -- 舱门打开期间等待发射的胶囊还没从库存扣除，直接清空队列即可。
+  storage.crot.port_launch = {}
+
+  -- 投掷物在配置变化后可能失效：把未完成的召回胶囊直接结算，避免丢失。
+  Recall.recover()
 end
 
 script.on_init(on_init)
@@ -640,6 +719,9 @@ end)
 
 -- 胶囊投掷物落地时由 projectile 的 create-entity 触发：注册 + 按科技升级到最高 mk
 script.on_event(defines.events.on_trigger_created_entity, function(event)
+  -- 召回投掷物：引擎也会 create-entity 出一架临时无人机，这里先销毁并投递胶囊。
+  if Recall.consume(event) then return end
+
   local source = event.source
   local pending = DronePort.take_pending_deploy(source and source.position or event.entity.position)
 
@@ -770,6 +852,7 @@ script.on_event(defines.events.on_tick, function()
   Deploy.tick()
   Upgrade.tick()
   DronePort.tick()
+  Recall.tick()
   AmmoCleanup.tick()
 
   -- SpidertronPatrols 的 dock 不允许停靠我方无人机（发现即强制离站）
@@ -801,6 +884,10 @@ script.on_event(defines.events.on_gui_click, function(event)
   if DronePanel.on_gui_click(event) then return end
   if UI.on_gui_click(event) then return end
   Commander.on_gui_click(event)
+end)
+
+script.on_event(defines.events.on_gui_text_changed, function(event)
+  if DronePort.on_gui_text_changed(event) then return end
 end)
 
 script.on_event(defines.events.on_gui_closed, function(event)
@@ -836,7 +923,8 @@ commands.add_command("crot-dump-config", "打印 CRO-TDC 当前生效的设置�
     "crot-ai-update-interval", "crot-aggro-radius",
     "crot-dormant-timeout", "crot-regeneration-multiplier",
     "crot-attack-delay", "crot-attack-gather", "crot-attack-radius",
-    "crot-port-deploy-interval", "crot-port-cap-limit-switch", "crot-global-deploy-budget",
+    "crot-port-deploy-radius", "crot-port-deploy-interval",
+    "crot-port-cap-limit-switch", "crot-global-deploy-budget",
     "crot-swap-batch-size", "crot-patrol-wait-seconds",
   }
   for _, name in ipairs(global_names) do

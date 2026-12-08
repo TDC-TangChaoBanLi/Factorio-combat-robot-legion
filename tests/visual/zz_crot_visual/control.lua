@@ -19,6 +19,7 @@ script.on_init(function()
   port = remote.call("crot", "create_port", { x = 0, y = 0 })
   remote.call("crot", "port_insert", port, "defender-unit-capsule", 5)
   remote.call("crot", "port_insert", port, "sentry-unit-capsule", 2)
+  remote.call("crot", "port_insert", port, "destroyer-unit-capsule", 1, "rare")
   for i = 1, 5 do
     local unit = remote.call("crot", "spawn", "defender", "mk1", { x = -4 + i, y = 6 }, 0)
     local entity = remote.call("crot", "entity", unit)

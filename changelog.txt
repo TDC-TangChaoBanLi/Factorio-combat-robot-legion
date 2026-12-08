@@ -1,4 +1,26 @@
 ---------------------------------------------------------------------------------------------------
+Version: 0.7.0
+Date: 2026-12-08
+  Info:
+    - 无人机港改为屏幕正中的 6 格普通容器（2 排 × 3 格）：真实槽位、品质图标、左键/右键/Shift
+      与普通容器一致；移除“存入光标胶囊 / 取出全部胶囊”和底部提示。
+    - 港口只保留防御/攻击两种新部署模式；攻击集结改为“标题显示当前值 + 数字输入 + 确认/默认”，
+      输入变化后才允许确认；移除每港部署半径，改用全局 crot-port-deploy-radius。
+    - “召回无人机”只召回本港部署且位于部署半径内的无人机；改为胶囊投掷飞回港口，落地进库存。
+    - 港口面板新增本港 2×2 部署统计（机型图标 × 数量），右上角 × 关闭；物品/建筑图标改用港口渲染图。
+    - 港口部署改为“先开舱门、完全打开后释放胶囊、再关闭”；胶囊不再在舱门关闭后才飞出。
+    - 指令器面板改为右侧贴边（宽 184），问号移到标题后，模式图标一排两个；去掉第一行
+      “已选 N 架 / 右键地面移动”和“已选择 N 架 · 攻击集结”，底部改为两行模式计数。
+    - 指令器召回只收回玩家召回半径（crot-commander-recall-radius）内的无人机，并让胶囊飞回玩家。
+    - 防御范围圆按“港口 / 批量防御命令”语义组合并，并保留引用计数/懒重建缓存；旧存档自动回填港口归属。
+  Changes:
+    - feat(port): 6-slot plain container UI, quality deploy, global radius, capsule recall, stats
+    - feat(commander): 184px right-edge titlebar UI, 2-column modes, radius recall, two-line counts
+    - feat(markers): merge defense circles per port / defend squad
+    - feat(art): rendered drone-port icon
+    - test: 6-slot port, rare-quality deploy, port/commander recall
+
+---------------------------------------------------------------------------------------------------
 Version: 0.6.0
 Date: 2026-12-07
   Info:

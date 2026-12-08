@@ -160,6 +160,8 @@ end
 -- 2×2 港口：160×218 @ 0.5。中间的 128px 是 2×2 地面投影（宽度方向），
 -- 左右各 16px 透明边给四角液压臂，顶部给舱门/尾部机械；相机 target 是地面中心，shift 0。
 -- 只做正交 45° 从南向北渲染：模型和图片都不做任何拉伸。
+M.PORT_ICON = "__combat-robot-overhaul-tdc__/graphics/icons/crot-drone-port-icon.png"
+
 M.PORT_PICTURE = {
   filename = "__combat-robot-overhaul-tdc__/graphics/entity/drone-port/drone-port.png",
   width = 160,
@@ -186,6 +188,9 @@ M.PORT_HATCH_FRAME_COUNT = 16
 M.PORT_HATCH_SCALE = 0.5
 M.PORT_HATCH_SHIFT = { 0, 0 }
 M.PORT_HATCH_TICKS = 30
+-- 16 帧、run_mode = forward-then-backward：第 16 帧舱门完全打开。
+-- 港口在这之后才真正生成投掷物，避免"舱门还没开胶囊就飞出去"。
+M.PORT_HATCH_OPEN_TICKS = 15
 -- 新增科技
 M.TECH = {
   port     = "crot-drone-port",

@@ -309,8 +309,68 @@ script.on_nth_tick(10, function()
     check(min_pair_distance(targets) >= 2.4,
       "move targets overlap: " .. string.format("%.2f", min_pair_distance(targets)))
     check(cmd_state().pending == nil, "move should not leave pending mode")
-    storage.stage = "done"
+    storage.stage = "recall_open"
     log("[CROT-COMMAND] move command/formation ok at tick " .. tick)
+
+  elseif stage == "recall_open" then
+    -- 指令器召回：只收回半径内的无人机，半径外的保持部署
+    local base = player.position or { x = -55, y = 12 }
+    local near = {}
+    for i = 1, 3 do
+      local pos = land("defender-unit", { x = base.x + i * 2, y = base.y + 6 })
+      check(pos ~= nil, "cannot place recall drone " .. i)
+      local unit = remote.call("crot", "spawn", "defender", "mk1", pos, 0)
+      check(unit ~= nil, "recall drone spawn failed")
+      near[#near + 1] = unit
+    end
+    local far_pos = land("defender-unit", { x = base.x + 120, y = base.y + 80 })
+    check(far_pos ~= nil, "cannot place far recall drone")
+    local far = remote.call("crot", "spawn", "defender", "mk1", far_pos, 0)
+    check(far ~= nil, "far recall drone spawn failed")
+
+    local all = {}
+    for _, unit in ipairs(near) do all[#all + 1] = unit end
+    all[#all + 1] = far
+    check(remote.call("crot", "commander_select", all), "recall select failed")
+    log(string.format("[CROT-COMMAND] recall selection=%d player=(%.1f,%.1f) nearD=%.1f farD=%.1f",
+      cmd_state().units,
+      player.position.x, player.position.y,
+      distance(state(near[1]).position, player.position),
+      distance(state(far).position, player.position)))
+    check(remote.call("crot", "commander_click", "recall"), "recall click failed")
+    -- 召回二次确认是逐用户设置：默认开时第一次只进入确认态，再点一次才执行。
+    if remote.call("crot", "entity", near[1]) ~= nil then
+      check(remote.call("crot", "commander_click", "recall"), "recall confirm click failed")
+    end
+    log(string.format("[CROT-COMMAND] recall state units=%d pending=%s",
+      cmd_state() and cmd_state().units or -1,
+      tostring(cmd_state() and cmd_state().pending)))
+
+    for _, unit in ipairs(near) do
+      check(remote.call("crot", "entity", unit) == nil,
+        "near drone was not recalled")
+    end
+    check(remote.call("crot", "entity", far) ~= nil,
+      "far drone should stay deployed outside recall radius")
+
+    storage.recall = {
+      near = near,
+      far = far,
+      tick = tick,
+    }
+    storage.stage = "recall_wait"
+    log("[CROT-COMMAND] recall radius filtering ok at tick " .. tick)
+
+  elseif stage == "recall_wait" and tick >= storage.recall.tick + 120 then
+    check(remote.call("crot", "entity", storage.recall.far) ~= nil,
+      "far drone disappeared after recall")
+    if player.character then
+      local inv = player.get_inventory(defines.inventory.character_main)
+      local returned = inv and inv.get_item_count("defender-unit-capsule") or 0
+      check(returned >= 3, "recalled capsules did not reach the player inventory")
+    end
+    storage.stage = "done"
+    log("[CROT-COMMAND] recall capsule delivery ok at tick " .. tick)
   end
 
   -- ============================================================
@@ -360,7 +420,7 @@ script.on_nth_tick(10, function()
     end
   end
 
-  if tick >= 450 and not storage.reported then
+  if tick >= 650 and not storage.reported then
     check(storage.stage == "done", "commander scenario not done at tick " .. tick)
     check(combat and combat.stage == "done", "combat scenario not done")
     check(storage.attack_turret and storage.attack_turret.valid, "attack turret disappeared")

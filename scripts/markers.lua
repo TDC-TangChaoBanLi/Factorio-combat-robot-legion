@@ -72,11 +72,21 @@ local function draw_zone(key, zone)
   zone.render.visible = visible
 end
 
---- 给 record 绑定一个防御/攻击范围圆（同 anchor + 同半径共享）。
-function M.assign_zone(record, center, radius, kind)
+--- 给 record 绑定一个防御/攻击范围圆。
+--- group_key 非空时按"语义组"合并：一个港口/一次批量防御只画一个圆，
+--- 即使每架无人机仍各自按自己的 anchor 行动。group 圆的圆心取第一个成员，
+--- 后续成员只增加引用计数。
+function M.assign_zone(record, center, radius, kind, group_key)
   if not record or not center or not radius or radius <= 0 then return end
 
-  local key = Math.zone_key(record.surface_index, center, radius, 8)
+  local key
+  if group_key then
+    key = string.format("g:%d:%s:%.0f",
+      record.surface_index or 0, group_key, radius)
+  else
+    key = Math.zone_key(record.surface_index, center, radius, 8)
+  end
+
   if record.zone_key == key then
     local zone = zone_table()[key]
     if zone then
@@ -104,6 +114,7 @@ function M.assign_zone(record, center, radius, kind)
       player_index = record.player_index or 0,
       force_name = record.force_name,
       kind = kind or "defend",
+      group = group_key or nil,
       render = nil,
     }
     zones[key] = zone

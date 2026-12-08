@@ -174,6 +174,7 @@ function M.register(entity, player, model, mk)
     unit_number = unit_number,
     model = model,
     mk = mk,
+    quality = (entity.quality and entity.quality.name) or "normal",
     player_index = player.index,
     force_name = player.force.name,
     surface_index = surface.index,
@@ -184,6 +185,11 @@ function M.register(entity, player, model, mk)
     waypoint_index = 1,
     arrived_tick = nil,
     last_destination = nil,
+
+    -- 港口归属 / 防御范围圈合并 key（仅标记渲染用，AI 仍按自己的 anchor 行动）
+    port_unit_number = nil,
+    zone_group = nil,
+    zone_center = nil,
 
     -- 攻击：共享 sortie + 集结/出击状态
     sortie = nil,
@@ -272,6 +278,9 @@ end
 function M.prepare_mode(record, entity)
   Targeting.release(record)
   Markers.release_zone(record)
+  record.zone_group = nil
+  record.zone_center = nil
+  record.port_unit_number = nil
   clear_move(record)
   record.arrived_tick = nil
   record.last_destination = nil
@@ -289,7 +298,9 @@ end
 
 --- 在某个坐标给单架无人机下达模式指令（指令器 / 无人机面板 / 港口 / remote 共用）。
 --- shared_sortie：同一批攻击命令共享一个 sortie，避免每架都扫描一次。
-function M.set_mode_at(record, entity, position, mode, player, shared_sortie)
+--- zone：防御范围圈的合并信息 { group_key = "squad:...", center = {x,y} }；
+---       批量防御时共用同一个圆，避免几十架各画一个。
+function M.set_mode_at(record, entity, position, mode, player, shared_sortie, zone)
   if not (record and entity and entity.valid) then return false end
 
   -- 任何模式切换都先释放旧攻击 sortie / 防御范围引用
@@ -310,7 +321,12 @@ function M.set_mode_at(record, entity, position, mode, player, shared_sortie)
   elseif mode == "defend" then
     record.mode = "defend"
     record.anchor = { x = position.x, y = position.y }
-    Markers.assign_zone(record, record.anchor, Targeting.aggro_radius(), "defend")
+    if zone then
+      record.zone_group = zone.group_key
+      record.zone_center = zone.center
+    end
+    Markers.assign_zone(record, record.zone_center or record.anchor,
+      Targeting.aggro_radius(), "defend", record.zone_group)
     M.apply_mode(record, entity, player)
 
   elseif mode == "attack" then
@@ -404,6 +420,7 @@ function M.register_no_side_effects(entity, old_record, mk)
     unit_number = unit_number,
     model = old_record.model,
     mk = mk,
+    quality = (entity.quality and entity.quality.name) or old_record.quality or "normal",
     player_index = old_record.player_index,
     force_name = old_record.force_name,
     surface_index = old_record.surface_index,
@@ -414,6 +431,10 @@ function M.register_no_side_effects(entity, old_record, mk)
     waypoint_index = old_record.waypoint_index,
     arrived_tick = old_record.arrived_tick,
     last_destination = nil,
+
+    port_unit_number = old_record.port_unit_number,
+    zone_group = old_record.zone_group,
+    zone_center = old_record.zone_center,
 
     -- 换装不打断进行中的攻击：sortie / 目标 / 集结计数与出击状态原样继承
     sortie = old_record.sortie,

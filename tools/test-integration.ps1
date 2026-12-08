@@ -10,7 +10,7 @@ $root = Split-Path $PSScriptRoot -Parent
 $harness = Join-Path $root '.harness'
 $mods = Join-Path $harness 'mods'
 $exe = $env:FACTORIO_EXE
-if (-not $exe) { $exe = 'e:\games\steam\steamapps\common\Factorio\bin\x64\factorio.exe' }
+if (-not $exe) { $exe = 'D:\lihao\Downloads\factorio-space-age_win_2.1.25\Factorio_2.1.25\bin\x64\factorio.exe' }
 $modName = 'combat-robot-overhaul-tdc'
 $logRoot = $harness
 

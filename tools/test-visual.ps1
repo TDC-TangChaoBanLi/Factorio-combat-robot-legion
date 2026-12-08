@@ -19,7 +19,7 @@ $out = Join-Path $harness 'art-preview'
 $exe = $env:FACTORIO_EXE
 if (-not $exe) {
   $candidates = @(
-    'e:\games\steam\steamapps\common\Factorio\bin\x64\factorio.exe'
+    'D:\lihao\Downloads\factorio-space-age_win_2.1.25\Factorio_2.1.25\bin\x64\factorio.exe'
   )
   $exe = $candidates | Where-Object { Test-Path $_ } | Select-Object -First 1
 }

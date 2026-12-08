@@ -68,6 +68,50 @@ function UI.anchor(gui_type, position, name, names)
   return anchor
 end
 
+--- 自绘窗口标题栏（与原版观感一致）：标题 + 可选帮助/关闭按钮 + 可拖动留白。
+--- 用 caption 的原生 frame 无法放按钮，所以窗口本身不要设 caption，改用这里。
+--- @param opts table { help = { sprite=, tooltip=, name= }, close = { name= } }
+function UI.titlebar(frame, caption, opts)
+  opts = opts or {}
+  local bar = frame.add({ type = "flow" })
+  bar.drag_target = frame
+  bar.add({
+    type = "label",
+    style = "frame_title",
+    caption = caption,
+    ignored_by_interaction = true,
+  })
+
+  if opts.help then
+    bar.add({
+      type = "sprite",
+      name = opts.help.name,
+      sprite = opts.help.sprite,
+      tooltip = opts.help.tooltip,
+    })
+  end
+
+  local filler = bar.add({
+    type = "empty-widget",
+    style = "draggable_space",
+    ignored_by_interaction = true,
+  })
+  filler.style.height = 24
+  filler.style.horizontally_stretchable = true
+
+  if opts.close then
+    bar.add({
+      type = "sprite-button",
+      name = opts.close.name,
+      style = "frame_action_button",
+      sprite = "utility/close",
+      tooltip = { "gui.close-instruction" },
+    })
+  end
+
+  return bar
+end
+
 --- 在相对原生窗口的位置建面板；先清掉同名的旧元素
 function UI.relative_frame(player, name, caption, anchor)
   UI.close(player, name)
@@ -91,11 +135,21 @@ end
 
 --- 模式图标按钮组；元素名为 prefix .. mode（on_gui_click 靠它分派）
 --- current_mode 的按钮灰显；enabled == false 表示该玩家无权操作
-function UI.mode_buttons(parent, prefix, current_mode, enabled)
-  -- 行也命名，面板刷新时可重新计算每个按钮的 enabled（无需销毁重建）。
-  local row = parent.add({ type = "flow", name = prefix .. "row", direction = "horizontal" })
+--- modes 可只显示子集；per_row > 1 时用 table 排成多列。
+function UI.mode_buttons(parent, prefix, current_mode, enabled, modes, per_row)
+  local list = modes or UI.MODES
+  local row
+  if per_row and per_row > 1 then
+    row = parent.add({
+      type = "table",
+      name = prefix .. "row",
+      column_count = per_row,
+    })
+  else
+    row = parent.add({ type = "flow", name = prefix .. "row", direction = "horizontal" })
+  end
 
-  for _, mode in ipairs(UI.MODES) do
+  for _, mode in ipairs(list) do
     row.add({
       type = "sprite-button",
       name = prefix .. mode,

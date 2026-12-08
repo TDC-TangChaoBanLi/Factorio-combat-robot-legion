@@ -106,14 +106,31 @@ function M.run()
     maximum_following_robot_count = 0,
   }
 
+  -- 港口 6 格普通容器（2 排 × 3 格）
+  local inventory = {}
+  for i = 1, 6 do inventory[i] = { valid_for_read = false } end
+  inventory.supports_filters = function() return false end
+  inventory.get_filter = function() return nil end
+  inventory.insert = function() return 0 end
+  inventory.remove = function() return 0 end
+
   local port = {
     unit_number = 99,
-    entity = { valid = true, force = force, unit_number = 99, name = "crot-drone-port" },
+    entity = {
+      valid = true,
+      force = force,
+      unit_number = 99,
+      name = "crot-drone-port",
+      position = { x = 0, y = 0 },
+      surface = { index = 1 },
+      get_inventory = function() return inventory end,
+    },
     mode = "defend",
-    radius = 20,
     attack_gather = 7,
+    auto_deploy = true,
     deployed = {},
     next_tick = 0,
+    stock_sig = nil,
   }
 
   -- 保存并替换全局环境（模块在函数体内通过全局名访问它们）
@@ -197,17 +214,35 @@ function M.run()
     T:truthy(find(frame_move, "crot-droneui-move"), "move mode label")
     record.mode = "attack"
 
-    -- 港口面板
+    -- 港口面板：6 格容器、部署统计、两种模式、集结输入、标题栏关闭
     local port_frame = new_element("frame")
     DronePort.render(port_frame, player, port)
     T:truthy(find(port_frame, "crot-port-deployed"), "port deployed label")
     T:truthy(find(port_frame, "crot-port-bar"), "port progress bar")
-    T:truthy(find(port_frame, "crot-port-gather-value"), "port gather value")
-    T:truthy(find(port_frame, "crot-port-gather-global"), "port gather global button")
-    T:truthy(find(port_frame, "crot-port-radius-value"), "port radius value")
+    T:truthy(find(port_frame, "crot-port-stock"), "port stock grid")
+    for i = 1, 6 do
+      T:truthy(find(port_frame, "crot-port-slot-" .. i), "port slot " .. i)
+    end
+    T:eq(#find(port_frame, "crot-port-stock").children, 6, "port has exactly 6 stock slots")
+    T:truthy(find(port_frame, "crot-port-stats"), "port deployed stats")
+    T:truthy(find(port_frame, "crot-port-stat-defender"), "port defender stat")
+    T:truthy(find(port_frame, "crot-port-stat-sentry"), "port sentry stat")
+    T:truthy(find(port_frame, "crot-port-stat-destroyer"), "port destroyer stat")
+    T:truthy(find(port_frame, "crot-port-stat-other"), "port other stat")
+    T:truthy(find(port_frame, "crot-port-gather-heading"), "port gather heading")
+    T:truthy(find(port_frame, "crot-port-gather-input"), "port gather input")
+    T:truthy(find(port_frame, "crot-port-gather-confirm"), "port gather confirm")
+    T:truthy(find(port_frame, "crot-port-gather-default"), "port gather default")
     T:truthy(find(port_frame, "crot-port-recall"), "port recall button")
-    T:truthy(find(port_frame, "crot-port-filter-hint"), "port filter hint")
+    T:truthy(find(port_frame, "crot-port-close"), "port titlebar close button")
+    T:eq(find(port_frame, "crot-port-store"), nil, "port store button removed")
+    T:eq(find(port_frame, "crot-port-take"), nil, "port take button removed")
+    T:eq(find(port_frame, "crot-port-radius-value"), nil, "port radius setting removed")
+    T:eq(find(port_frame, "crot-port-filter-hint"), nil, "port filter hint removed")
+    T:eq(find(port_frame, "crot-port-mode-follow"), nil, "port only offers defend/attack")
+    T:eq(find(port_frame, "crot-port-mode-patrol"), nil, "port has no patrol mode")
     T:eq(find(port_frame, "crot-port-mode-defend").spec.enabled, false, "port current mode disabled")
+    T:eq(find(port_frame, "crot-port-mode-attack").spec.enabled, true, "port attack mode enabled")
 
     -- /crot-ui-selftest 构件
     T:truthy(UI.selftest(player), "UI selftest runs")
