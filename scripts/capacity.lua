@@ -51,7 +51,7 @@ M.limit = M.deploy_limit
 
 --- 已部署数量（按势力 + 地表）
 function M.count(force_name, surface_index)
-  local by_force = storage.crot.count[force_name]
+  local by_force = storage.crot.count and storage.crot.count[force_name]
   if not by_force then return 0 end
   return by_force[surface_index] or 0
 end

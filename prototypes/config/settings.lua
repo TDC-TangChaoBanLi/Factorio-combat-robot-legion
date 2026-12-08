@@ -113,16 +113,6 @@ S[#S + 1] = {
   maximum_value = 64,
   order = "a3",
 }
--- 无敌人后多久进入休眠（秒）；默认 60。
-S[#S + 1] = {
-  type = "int-setting",
-  name = "crot-dormant-timeout",
-  setting_type = "runtime-global",
-  default_value = 60,
-  minimum_value = 0,
-  maximum_value = 600,
-  order = "a5",
-}
 -- 回血倍率；默认 1.0。按“最大生命 × 机型百分比 × 本值”结算。
 S[#S + 1] = {
   type = "double-setting",
@@ -169,8 +159,8 @@ S[#S + 1] = {
   name = "crot-port-deploy-radius",
   setting_type = "runtime-global",
   default_value = 24,
-  minimum_value = 4,
-  maximum_value = 48,
+  minimum_value = 5,
+  maximum_value = 200,
   order = "c0",
 }
 -- 港口部署间隔（tick）；默认 120（2 秒），最小 30。越大部署越慢。
@@ -183,23 +173,16 @@ S[#S + 1] = {
   maximum_value = 1200,
   order = "c1",
 }
--- 港口是否按“每港独立上限”而不是全局池；默认关（共享最大部署数量）。
-S[#S + 1] = {
-  type = "bool-setting",
-  name = "crot-port-cap-limit-switch",
-  setting_type = "runtime-global",
-  default_value = false,
-  order = "c2",
-}
--- 全局每轮最多部署数；默认 5。多港口时限制瞬时部署峰值。
+-- 每个港口最多自动部署多少架；默认 0（不限，只受全局最大部署数量限制）。
+-- 多港口基地可设成 20~50，避免第一个港口把全局名额吃光；面板会显示本港 N / 上限。
 S[#S + 1] = {
   type = "int-setting",
-  name = "crot-global-deploy-budget",
+  name = "crot-port-deploy-cap",
   setting_type = "runtime-global",
-  default_value = 5,
-  minimum_value = 1,
-  maximum_value = 60,
-  order = "c3",
+  default_value = 0,
+  minimum_value = 0,
+  maximum_value = 500,
+  order = "c2",
 }
 -- 每 tick 最多换装多少架；默认 20。1000 架约 50 tick 完成。
 S[#S + 1] = {
@@ -221,29 +204,10 @@ S[#S + 1] = {
   maximum_value = 60,
   order = "d1",
 }
--- 防御模式排除清单（实体名，逗号分隔）；默认排除港口/炮塔/墙/门/原版蜘蛛。 --! 这是啥
-S[#S + 1] = {
-  type = "string-setting",
-  name = "crot-defence-exclude-list",
-  setting_type = "runtime-global",
-  default_value = "crot-drone-port,crot-drone-commander,gun-turret,laser-turret,stone-wall,gate,spidertron",
-  allow_blank = true,
-  order = "e1",
-}
 
 -- ============================================================
 -- 每用户运行设置（每个玩家各自一份）
 -- ============================================================
--- 历史遗留的跟随间距；当前 AI 使用 scripts/config.lua 的 follow_formation_min/max。  --! 还有用吗？
-S[#S + 1] = {
-  type = "double-setting",
-  name = "crot-defender-distance",
-  setting_type = "runtime-per-user",
-  default_value = 0,
-  minimum_value = 0,
-  maximum_value = 100,
-  order = "a2",
-}
 -- 新部署无人机的默认模式；默认 follow。跟随名额满时自动改 defend。
 S[#S + 1] = {
   type = "string-setting",
@@ -252,14 +216,6 @@ S[#S + 1] = {
   default_value = "follow",
   allowed_values = { "follow", "defend", "attack", "patrol" },
   order = "a3",
-}
--- 地图上是否绘制模式图标；默认开。
-S[#S + 1] = {
-  type = "bool-setting",
-  name = "crot-show-mode-icons",
-  setting_type = "runtime-per-user",
-  default_value = true,
-  order = "a5",
 }
 -- 指令器召回是否需要二次确认；默认开。
 S[#S + 1] = {
@@ -274,9 +230,9 @@ S[#S + 1] = {
   type = "int-setting",
   name = "crot-commander-recall-radius",
   setting_type = "runtime-per-user",
-  default_value = 16,
-  minimum_value = 4,
-  maximum_value = 48,
+  default_value = 30,
+  minimum_value = 5,
+  maximum_value = 200,
   order = "a7",
 }
 -- 是否绘制防御范围圆；默认开。

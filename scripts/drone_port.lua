@@ -7,7 +7,7 @@
 
   性能：
     - 端口之间用 round-robin，每 tick 只处理一个港口
-    - 全局部署预算 crot-global-deploy-budget 限制每 tick 最多生成几架
+    - 部署间隔按 crot-port-deploy-interval；每港上限按 crot-port-deploy-cap（0 = 不限）
     - 换装 / 部署都不会在同一 tick 处理上千架
 ]]
 
@@ -39,12 +39,6 @@ end
 local function global_int(name, default)
   local setting = settings.global[name]
   if setting and type(setting.value) == "number" then return math.floor(setting.value) end
-  return default
-end
-
-local function global_flag(name, default)
-  local setting = settings.global[name]
-  if setting and type(setting.value) == "boolean" then return setting.value end
   return default
 end
 
@@ -243,10 +237,13 @@ local function pick_capsule(inventory)
   return entries[1]
 end
 
-local function per_port_cap(port)
-  if not global_flag("crot-port-cap-limit-switch", false) then return math.huge end
-  local ports = math.max(1, #storage.crot.port_list)
-  return math.max(1, math.ceil(Capacity.deploy_limit(port.entity.force) / ports))
+--- 本港自动部署上限；0 = 不限（只受全局最大部署数量限制）。
+--- 取代旧的 crot-port-cap-limit-switch：那个开关把全局上限均分给所有港口，
+--- 数值随港口数量浮动且面板上看不出来，实际很难用。
+local function per_port_cap()
+  local cap = global_int("crot-port-deploy-cap", 0)
+  if cap <= 0 then return math.huge end
+  return cap
 end
 
 local function count_deployed(port)
@@ -395,8 +392,11 @@ local function try_deploy(port)
   local force = entity.force
   local surface = entity.surface
 
+  -- 太空平台/零重力表面不部署（港口本体也带 gravity 条件；这里防旧存档/脚本放置）。
+  if surface.platform then return end
+
   if not Capacity.has_room(force, surface) then return end
-  if count_deployed(port) + (port.pending or 0) >= per_port_cap(port) then return end
+  if count_deployed(port) + (port.pending or 0) >= per_port_cap() then return end
 
   local inventory = port_inventory(port)
   if not inventory then return end
@@ -635,9 +635,6 @@ end
 local function port_limit(port)
   local entity = port.entity
   if not (entity and entity.valid) then return 0 end
-
-  local cap = per_port_cap(port)
-  if cap ~= math.huge then return cap end
   return Capacity.deploy_limit(entity.force)
 end
 
@@ -741,16 +738,20 @@ local function stat_caption(model, count)
 end
 
 function M.render(frame, player, port)
-  local deployed = count_deployed(port)
+  local port_deployed = count_deployed(port)
+  local entity = port.entity
+  local global_deployed = (entity and entity.valid)
+    and Capacity.count(entity.force.name, entity.surface.index) or 0
   local limit = port_limit(port)
 
   UI.titlebar(frame, { "crot.port-title" }, {
     close = { name = PREFIX .. "close" },
   })
 
+  -- 顶部显示势力/地表级别的总部署量；本港数量在右侧统计里。
   UI.label(frame, PREFIX .. "deployed",
-    { "crot.port-deployed", deployed, limit }, UI.COLOR.normal)
-  UI.progress(frame, PREFIX .. "bar", limit > 0 and deployed / limit or 0)
+    { "crot.port-deployed", global_deployed, limit }, UI.COLOR.normal)
+  UI.progress(frame, PREFIX .. "bar", limit > 0 and global_deployed / limit or 0)
 
   UI.separator(frame)
 
@@ -786,7 +787,11 @@ function M.render(frame, player, port)
   end
   UI.label(stats, PREFIX .. "stat-other", stat_caption(nil, counts.other), UI.COLOR.normal)
   UI.label(stats_col, PREFIX .. "stat-total",
-    { "crot.port-stats-total", deployed }, UI.COLOR.muted)
+    { "crot.port-stats-total", port_deployed }, UI.COLOR.muted)
+  local cap = per_port_cap()
+  UI.label(stats_col, PREFIX .. "stats-cap",
+    cap == math.huge and { "crot.port-stats-cap-none" }
+      or { "crot.port-stats-cap", cap }, UI.COLOR.muted)
 
   UI.separator(frame)
   local mode_row = UI.flow(frame)
@@ -1122,13 +1127,16 @@ local function update_dynamic(player, open_state)
     return
   end
 
-  local deployed = count_deployed(port)
+  local port_deployed = count_deployed(port)
+  local entity = port.entity
+  local global_deployed = (entity and entity.valid)
+    and Capacity.count(entity.force.name, entity.surface.index) or 0
   local limit = port_limit(port)
 
   local label = frame[PREFIX .. "deployed"]
-  if label then label.caption = { "crot.port-deployed", deployed, limit } end
+  if label then label.caption = { "crot.port-deployed", global_deployed, limit } end
   local bar = frame[PREFIX .. "bar"]
-  if bar then bar.value = limit > 0 and deployed / limit or 0 end
+  if bar then bar.value = limit > 0 and global_deployed / limit or 0 end
 
   local counts = deployed_stats(port)
   for _, model in ipairs(CAPSULE_ORDER) do
@@ -1138,7 +1146,14 @@ local function update_dynamic(player, open_state)
   local other = frame[PREFIX .. "stat-other"]
   if other then other.caption = stat_caption(nil, counts.other) end
   local total = frame[PREFIX .. "stat-total"]
-  if total then total.caption = { "crot.port-stats-total", deployed } end
+  if total then total.caption = { "crot.port-stats-total", port_deployed } end
+
+  local cap_label = frame[PREFIX .. "stats-cap"]
+  if cap_label then
+    local cap = per_port_cap()
+    cap_label.caption = cap == math.huge and { "crot.port-stats-cap-none" }
+      or { "crot.port-stats-cap", cap }
+  end
 
   local heading = frame[PREFIX .. "stock-heading"]
   if heading then

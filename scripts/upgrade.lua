@@ -15,6 +15,7 @@
 ]]
 
 local Models = require("prototypes/config/models")
+local Runtime = require("scripts/config")
 local Deploy = require("scripts/deploy")
 local PatrolView = require("scripts/patrol_view")
 
@@ -25,7 +26,7 @@ local ENTITY_INDEX = Models.entity_index()
 local function batch_size()
   local setting = settings.global["crot-swap-batch-size"]
   if setting and type(setting.value) == "number" then return math.max(1, setting.value) end
-  return 20
+  return Runtime.swap_per_tick
 end
 
 --- 该势力已研究的最高 mk

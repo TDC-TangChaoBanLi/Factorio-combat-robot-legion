@@ -51,9 +51,9 @@ with_settings({}, function()
   local T = Spec.new("balance/health-damage")
 
   local health = {
-    defender  = { mk1 = 80,   mk2 = 160, mk3 = 320 },
-    sentry    = { mk1 = 180,  mk2 = 360, mk3 = 720 },
-    destroyer = { mk1 = 300,  mk2 = 600, mk3 = 1200 },
+    defender  = { mk1 = 40,  mk2 = 60,  mk3 = 100 },
+    sentry    = { mk1 = 80,  mk2 = 120, mk3 = 200 },
+    destroyer = { mk1 = 120, mk2 = 180, mk3 = 300 },
   }
   for model, by_mk in pairs(health) do
     for mk, expected in pairs(by_mk) do
@@ -62,9 +62,9 @@ with_settings({}, function()
   end
 
   local damage = {
-    mg    = { mk1 = 8,  mk2 = 12, mk3 = 18 },
-    laser = { mk1 = 12, mk2 = 18, mk3 = 27 },
-    arc   = { mk1 = 30, mk2 = 45, mk3 = 68 },
+    mg    = { mk1 = 4,  mk2 = 6,  mk3 = 10 },
+    laser = { mk1 = 8,  mk2 = 12, mk3 = 20 },
+    arc   = { mk1 = 12, mk2 = 18, mk3 = 30 },
   }
   for weapon, by_mk in pairs(damage) do
     for mk, expected in pairs(by_mk) do
@@ -72,10 +72,10 @@ with_settings({}, function()
     end
   end
 
-  T:eq(A.resistance_percent("fire", "mk1"), 80, "resist fire mk1")
-  T:eq(A.resistance_percent("physical", "mk3"), 45, "resist physical mk3")
-  T:eq(A.resistance_percent("poison", "mk2"), 40, "resist poison mk2")
-  T:eq(A.resistance_percent("electric", "mk3"), 70, "resist electric mk3")
+  T:eq(A.resistance_percent("fire", "mk1"), 45, "resist fire mk1")
+  T:eq(A.resistance_percent("physical", "mk3"), 50, "resist physical mk3")
+  T:eq(A.resistance_percent("poison", "mk2"), 85, "resist poison mk2")
+  T:eq(A.resistance_percent("electric", "mk3"), 80, "resist electric mk3")
 
   T:eq(A.recipe_amount(3), 3, "recipe amount default")
 
@@ -93,14 +93,14 @@ with_settings({
   local A = require("apply")
   local T = Spec.new("balance/tier3-multipliers")
 
-  -- 300 × 2.5(档) × 2.0(玩家) = 1500
-  T:eq(A.health("destroyer", "mk1"), 1500, "tier3 destroyer mk1 health")
-  -- 1200 × 2.5 × 2.0 = 6000
-  T:eq(A.health("destroyer", "mk3"), 6000, "tier3 destroyer mk3 health")
-  -- 8 × 1.0(mk1) × 3.5(档) × 0.5(玩家) = 14
-  T:eq(A.gun_damage("mg", "mk1"), 14, "tier3 mg with 0.5 player multiplier")
+  -- 120 × 2.0(档) × 2.0(玩家) = 480
+  T:eq(A.health("destroyer", "mk1"), 480, "tier3 destroyer mk1 health")
+  -- 300 × 2.0 × 2.0 = 1200
+  T:eq(A.health("destroyer", "mk3"), 1200, "tier3 destroyer mk3 health")
+  -- 4 × 1.0(mk1) × 2.0(档) × 0.5(玩家) = 4
+  T:eq(A.gun_damage("mg", "mk1"), 4, "tier3 mg with 0.5 player multiplier")
   -- 抗性不随难度档缩放
-  T:eq(A.resistance_percent("fire", "mk1"), 80, "resist not scaled by tier")
+  T:eq(A.resistance_percent("fire", "mk1"), 45, "resist not scaled by tier")
 
   total_failed = total_failed + T:report()
 end)
@@ -109,16 +109,16 @@ end)
 -- 3. 抗性偏移 / 上限夹取
 -- ============================================================
 with_settings({
-  ["crot-resistance-offset"] = 10,
+  ["crot-resistance-offset"] = 50,
   ["crot-resistance-cap"] = 95,
 }, function()
   local A = require("apply")
   local T = Spec.new("balance/resistance-clamp")
 
-  T:eq(A.resistance_percent("fire", "mk1"), 90, "fire 80 + 10")
-  T:eq(A.resistance_percent("fire", "mk3"), 95, "fire 90 + 10 capped at 95")
-  T:eq(A.resistance_percent("acid", "mk3"), 95, "acid 85 + 10 capped at 95")
-  T:eq(A.resistance_percent("physical", "mk1"), 35, "physical 25 + 10")
+  T:eq(A.resistance_percent("fire", "mk1"), 95, "fire 45 + 50 capped at 95")
+  T:eq(A.resistance_percent("fire", "mk3"), 95, "fire 70 + 50 capped at 95")
+  T:eq(A.resistance_percent("acid", "mk3"), 95, "acid 60 + 50 capped at 95")
+  T:eq(A.resistance_percent("physical", "mk1"), 75, "physical 25 + 50")
 
   total_failed = total_failed + T:report()
 end)
@@ -127,7 +127,7 @@ with_settings({ ["crot-resistance-offset"] = -50 }, function()
   local A = require("apply")
   local T = Spec.new("balance/resistance-floor")
   T:eq(A.resistance_percent("physical", "mk1"), 0, "negative offset floors at 0")
-  T:eq(A.resistance_percent("fire", "mk1"), 30, "fire 80 - 50")
+  T:eq(A.resistance_percent("poison", "mk3"), 40, "poison 90 - 50")
   total_failed = total_failed + T:report()
 end)
 
@@ -139,10 +139,10 @@ end)
 -- ============================================================
 local B = require("balance")
 local T = Spec.new("balance/capacity")
-T:eq(B.deploy.base, 20, "deploy limit base")
-T:eq(B.deploy.follower[1], 55, "follower tech 1 bonus")
-T:eq(B.deploy.follower[4], 500, "follower tech 4 bonus")
-T:eq(B.deploy.follower_infinite_step, 1000, "follower infinite step")
+T:eq(B.deploy.base, 10, "deploy limit base")
+T:eq(B.deploy.follower[1], 20, "follower tech 1 bonus")
+T:eq(B.deploy.follower[4], 50, "follower tech 4 bonus")
+T:eq(B.deploy.follower_infinite_step, 50, "follower infinite step")
 
 local Capacity = require("capacity")
 local force = { technologies = {
@@ -150,7 +150,7 @@ local force = { technologies = {
   ["follower-robot-count-4"] = { researched = true },
   ["follower-robot-count-5"] = { level = 2 },
 } }
-T:eq(Capacity.tech_value(force), 2575, "20 + 55 + 500 + 2×1000")
+T:eq(Capacity.tech_value(force), 180, "10 + 20 + 50 + 2×50")
 
 local old_storage = storage
 storage = { crot = { drone = {

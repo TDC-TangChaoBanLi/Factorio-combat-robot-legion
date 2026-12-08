@@ -56,6 +56,20 @@ local function apply_spawn_mode(record, entity, user)
   record.mode = mode
 end
 
+--- 太空平台/零重力表面不能放无人机（无人机靠腿行走）。
+--- 港口本体在原型上带 gravity 条件；这里兜底手抛胶囊 / 蓝图 / 旧存档：
+--- 销毁刚生成的实体，并把胶囊还给投掷者。
+local function reject_on_platform(entity, info, user)
+  local surface = entity and entity.surface
+  if not (surface and surface.platform) then return false end
+
+  entity.destroy()
+  if info and user and user.valid then
+    user.insert({ name = Models.capsule[info.model], count = 1 })
+  end
+  return true
+end
+
 --- 投掷物落地时由 on_trigger_created_entity 调用：
 --- 归属判定 -> 最大部署数量检查 -> 注册 -> 返回目标 mk（由 control.lua 决定是否换装）
 function M.on_trigger_created(event)
@@ -72,6 +86,9 @@ function M.on_trigger_created(event)
     local source = event.source
     if source and source.valid then user = source.last_user end
   end
+
+  if reject_on_platform(entity, info, user) then return nil end
+
   if not Capacity.has_room(entity.force, entity.surface) then
     local capsule = Models.capsule[info.model]
     entity.destroy()
@@ -109,6 +126,8 @@ function M.on_built(event)
   if storage.crot.drone[entity.unit_number] then return nil end
 
   local user = entity.last_user
+  if reject_on_platform(entity, info, user) then return nil end
+
   local owner
   if user and user.valid then
     owner = { index = user.index, force = user.force, valid = true, character = user.character }

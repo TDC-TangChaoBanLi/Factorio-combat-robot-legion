@@ -2,7 +2,7 @@
 
 Factorio 2.1 模组：把 **Combat Robots Overhaul**（MIT）重做为可修复、可编组、可升级的**多型号战斗无人机**。
 
-当前版本 **0.7.0** · 不依赖 Space Age / Quality。
+当前版本 **0.8.0** · 不依赖 Space Age / Quality（启用 SA 时港口会拒绝建在太空平台）。
 
 ## 特点
 
@@ -19,7 +19,8 @@ Factorio 2.1 模组：把 **Combat Robots Overhaul**（MIT）重做为可修复�
 - 机体启用**自碰撞**（启动设置可关），不再重叠；枪口高度修正到机体中心
 - 无人机港：2×2 **bpy 渲染**的工业风建筑（正交 45° 从南向北，不做任何拉伸）+ 舱门开合动画；
   **6 格普通容器**（2 排 × 3 格，品质图标、左键/右键/Shift 操作）、品质部署、存量统计、
-  全局部署半径、半径召回（胶囊飞回港口）/ 自动部署 / 电路读库存；物品与建筑图标也用同一张渲染图
+  全局部署半径、半径召回（胶囊飞回港口）/ 自动部署 / 电路读库存；
+  物品与建筑图标只用建筑渲染图本身（透明背景）
 - 指令器是**快捷栏工具**：光标选中即出现面板，取消即消失；左键只点选/框选无人机，
   右键才是选点（未点模式 = 移动；攻击/巡逻再右键选点）；批量移动/集结/航点按固定间距阵列展开，
   不再叠在同一个坐标；巡逻只画一条带序号航线；移动时显示每架路径和目的地；
@@ -56,7 +57,7 @@ Set-Location 'D:\Projects\FactorioMods\combat-robot-overhaul-tdc'
 Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass -Force
 
 $env:FACTORIO_EXE = 'D:\lihao\Downloads\factorio-space-age_win_2.1.25\Factorio_2.1.25\bin\x64\factorio.exe'
-powershell -ExecutionPolicy Bypass -File tools\test-all.ps1   # 五层全绿才算完成
+powershell -ExecutionPolicy Bypass -File tools\test-all.ps1   # 全部测试层通过才算完成
 ```
 
 | 层 | 命令 | 内容 |
@@ -66,6 +67,7 @@ powershell -ExecutionPolicy Bypass -File tools\test-all.ps1   # 五层全绿才�
 | 单测 | `tools\unittest.ps1` | 数值 + AI 数学 + 弹药 + UI 渲染契约 |
 | 冒烟 | `tools\test.ps1` | data 阶段 + `on_init` |
 | 集成 | `tools\test-integration.ps1` | 攻击标记/集结/返回、防御、移动、弹药、港口 6 格容器/品质/召回 |
+| 太空时代 | `tools\test-space-age.ps1` | 启用 SA/Quality 等官方 DLC 后 data + `on_init` 冒烟 |
 | 指令器/运动 | `tools\test-command.ps1` | 图形客户端：面板按钮/选点、各模式、交战盘旋/返回、召回半径 |
 | 视觉（可选） | `tools\test-visual.ps1` | 面板构建 + 截图 |
 | 性能（可选） | `tools\test-perf.ps1` | 1000 架 AI 开/关 benchmark 差值 |

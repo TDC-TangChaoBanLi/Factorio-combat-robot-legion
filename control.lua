@@ -498,6 +498,7 @@ remote.add_interface("crot", {
       panel = frame ~= nil and frame.valid or false,
       location = frame and frame.location or nil,
       screen_width = player.display_resolution.width / (player.display_scale or 1),
+      screen_height = player.display_resolution.height,
       stats = frame and frame["crot-commander-counts-1"]
         and frame["crot-commander-counts-1"].caption or nil,
     }
@@ -921,10 +922,9 @@ commands.add_command("crot-dump-config", "打印 CRO-TDC 当前生效的设置�
 
   local global_names = {
     "crot-ai-update-interval", "crot-aggro-radius",
-    "crot-dormant-timeout", "crot-regeneration-multiplier",
+    "crot-regeneration-multiplier",
     "crot-attack-delay", "crot-attack-gather", "crot-attack-radius",
-    "crot-port-deploy-radius", "crot-port-deploy-interval",
-    "crot-port-cap-limit-switch", "crot-global-deploy-budget",
+    "crot-port-deploy-radius", "crot-port-deploy-interval", "crot-port-deploy-cap",
     "crot-swap-batch-size", "crot-patrol-wait-seconds",
   }
   for _, name in ipairs(global_names) do

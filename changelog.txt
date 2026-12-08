@@ -1,4 +1,29 @@
 ---------------------------------------------------------------------------------------------------
+Version: 0.8.0
+Date: 2026-12-09
+  Info:
+    - 按 docs/数值对照 重平衡：生命 40/60/100、80/120/200、120/180/300（mk2×1.5、mk3×2.5）；
+      抗性改为 impact 100 / poison 80~90 / laser/electric 55~80 / fire 45~70 / acid 35~60；
+      机枪 4/6/10（20 tick）、激光 8/12/20（30 tick）、电弧 12/18/30（40 tick）；
+      部署上限基础 10，follower-robot-count-1..4 分别 +20/+30/+40/+50，无限科技每级 +50；
+      体型改为 1.0/1.5/2.0。DPS 表与结论同步重算。
+    - 港口物品/实体图标只保留建筑渲染图，背景透明（不再套圆角图标底板）。
+    - 指令器右侧贴边面板从屏幕 18% 高度下移到约 30%，不再顶到右上角小地图。
+    - 设置清理：删除 crot-dormant-timeout、crot-global-deploy-budget、
+      crot-port-cap-limit-switch、crot-defence-exclude-list、crot-defender-distance、
+      crot-show-mode-icons；新增 crot-port-deploy-cap（每港部署上限，0 = 不限，港口面板显示）。
+      港口面板顶部改为"全局已部署 / 全局上限"，本港统计新增"本港上限"。
+    - Space Age：港口原型加 gravity >= 1 surface_conditions，禁止建在太空平台；
+      手抛胶囊/蓝图/旧存档在 space platform 上会被销毁并把胶囊退回。
+    - 指令器召回半径默认值改为 30（5~200），港口部署半径范围改为 5~200。
+  Changes:
+    - balance: health, resistances, weapons, deploy caps, body size
+    - feat(art): transparent drone-port icon from the bpy render
+    - fix(ui): lower commander panel; global/port deploy counters
+    - feat(settings): remove 6 dead settings, add crot-port-deploy-cap
+    - feat(compat): reject drone deploy on space platforms
+
+---------------------------------------------------------------------------------------------------
 Version: 0.7.0
 Date: 2026-12-08
   Info:

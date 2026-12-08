@@ -26,6 +26,9 @@ local port = {
   collision_box = { { -0.9, -0.9 }, { 0.9, 0.9 } },
   selection_box = { { -1, -1 }, { 1, 1 } },
   damaged_trigger_effect = hit_effects.entity(),
+  -- 无人机靠腿行走，不能在太空平台/零重力表面部署；港口本身也不允许建在那里。
+  -- gravity 是 base 的 surface-property（无 Space Age 也存在），不会引入 DLC 依赖。
+  surface_conditions = { { property = "gravity", min = 1 } },
   open_sound = { filename = "__base__/sound/open-close/roboport-open.ogg", volume = 0.5 },
   close_sound = { filename = "__base__/sound/open-close/roboport-close.ogg", volume = 0.4 },
   impact_category = "metal",

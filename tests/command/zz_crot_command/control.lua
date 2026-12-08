@@ -134,6 +134,8 @@ script.on_nth_tick(10, function()
     check(help ~= nil and help.type == "sprite", "commander panel should have a help sprite")
     check(cs.location and cs.location.x > cs.screen_width - 400,
       "commander panel should be anchored to the right edge")
+    check(cs.location and cs.location.y >= cs.screen_height * 0.25,
+      "commander panel should sit lower than the top minimap")
     check(find_gui(frame, "crot-commander-actions").visible == false,
       "patrol action group should be hidden outside patrol")
     check(button_enabled("crot-mode-follow") == false,

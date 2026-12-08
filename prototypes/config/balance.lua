@@ -9,13 +9,13 @@
 local B = {}
 
 --[[ ===== 生命 =====
-     未乘难度档，已含 mk 成长（相对 mk1 基准 ×2 / ×4）
+     显式写出每个 mk 的值（mk2 = mk1 ×1.5，mk3 = mk1 ×2.5），与 docs/数值对照 1.1 一致。
      最终值 = 本表 × difficulty[tier].hp × startup crot-hp-multiplier
      取整：四舍五入，最小 1 ]]
 B.health = {
-  defender  = { mk1 =   80, mk2 =  160, mk3 =  320 },
-  sentry    = { mk1 =  180, mk2 =  360, mk3 =  720 },
-  destroyer = { mk1 =  300, mk2 =  600, mk3 = 1200 },
+  defender  = { mk1 =  40, mk2 =  60, mk3 = 100 },
+  sentry    = { mk1 =  80, mk2 = 120, mk3 = 200 },
+  destroyer = { mk1 = 120, mk2 = 180, mk3 = 300 },
 }
 
 --[[ ===== 原生抗性 =====
@@ -24,9 +24,9 @@ B.health = {
      三种机型共用同一套 mk 抗性；机型差异体现在生命 / 武器 / 回血。
      未在此列出的伤害类型（含其它模组新增的）使用下面的兜底值。 ]]
 B.resistances = {
-  mk1 = { physical = 25, impact = 60, explosion = 25, fire = 80, acid = 75, laser = 50, electric = 50, poison = 30 },
-  mk2 = { physical = 35, impact = 70, explosion = 35, fire = 85, acid = 80, laser = 60, electric = 60, poison = 40 },
-  mk3 = { physical = 45, impact = 80, explosion = 45, fire = 90, acid = 85, laser = 70, electric = 70, poison = 50 },
+  mk1 = { physical = 25, impact = 100, explosion = 25, fire = 45, acid = 35, laser = 55, electric = 55, poison = 80 },
+  mk2 = { physical = 35, impact = 100, explosion = 35, fire = 55, acid = 45, laser = 65, electric = 65, poison = 85 },
+  mk3 = { physical = 50, impact = 100, explosion = 45, fire = 70, acid = 60, laser = 80, electric = 80, poison = 90 },
 }
 
 -- 未列出伤害类型的兜底抗性（0 = 无抗性）
@@ -40,13 +40,13 @@ B.unlisted_damage_resistance = 0
      kind = "beam"      ：弹药 action 为 beam 交付（伤害在 beam 原型里）
      cooldown 单位 tick；range 单位格 ]]
 B.guns = {
-  mg    = { kind = "projectile", damage =  8, damage_type = "physical", cooldown = 20, range = 15, ammo_category = "bullet" },
-  laser = { kind = "beam",       damage = 12, damage_type = "laser",    cooldown = 20, range = 15, ammo_category = "laser"  },
-  arc   = { kind = "beam",       damage = 30, damage_type = "electric", cooldown = 20, range = 20, ammo_category = "electric" },
+  mg    = { kind = "projectile", damage =  4, damage_type = "physical", cooldown = 20, range = 15, ammo_category = "bullet" },
+  laser = { kind = "beam",       damage =  8, damage_type = "laser",    cooldown = 30, range = 15, ammo_category = "laser"  },
+  arc   = { kind = "beam",       damage = 12, damage_type = "electric", cooldown = 40, range = 20, ammo_category = "electric" },
 }
 
--- mk 伤害倍率（乘在基准伤害上，四舍五入，最小 1）
-B.mk_damage_multiplier = { mk1 = 1.0, mk2 = 1.5, mk3 = 2.0 }
+-- mk 伤害倍率（乘在基准伤害上，四舍五入，最小 1）：mk2 = ×1.5，mk3 = ×2.5
+B.mk_damage_multiplier = { mk1 = 1.0, mk2 = 1.5, mk3 = 2.5 }
 
 -- 机型 → 武器组合（决定挂几把枪；同时开火）
 B.model_guns = {
@@ -76,11 +76,11 @@ B.difficulty = {
      这是独立于 follow 名额的"可部署上限"。
      最终值 = floor((base + 已研究档位加成 + 无限档等级 × 每级加成) × crot-capacity-multiplier)
      原版 follower-robot-count-1..4 各给一次加成；第 5 档（无限）每级给 follower_infinite_step。
-     1000 架目标在 follower-robot-count-4 达成，2000 架在无限 1 级达成。 ]]
+     累计：10 / 30 / 60 / 100 / 150，无限 1 级 200。 ]]
 B.deploy = {
-  base = 20,
-  follower = { 55, 125, 300, 500 }, -- follower-robot-count-1..4 的额外部署数
-  follower_infinite_step = 1000,    -- follower-robot-count-5 每级
+  base = 10,
+  follower = { 20, 30, 40, 50 }, -- follower-robot-count-1..4 的额外部署数
+  follower_infinite_step = 50,   -- follower-robot-count-5 每级
 }
 
 --[[ ===== AI / 行为阈值 =====

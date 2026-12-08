@@ -6,7 +6,8 @@ $layers = @(
   @{ name = 'assets';      file = 'tools\check-assets.ps1' },
   @{ name = 'unit';        file = 'tools\unittest.ps1' },
   @{ name = 'smoke';       file = 'tools\test.ps1' },
-  @{ name = 'integration'; file = 'tools\test-integration.ps1' }
+  @{ name = 'integration'; file = 'tools\test-integration.ps1' },
+  @{ name = 'space-age';   file = 'tools\test-space-age.ps1' }
 )
 
 foreach ($layer in $layers) {

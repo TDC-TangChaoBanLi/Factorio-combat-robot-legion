@@ -1,7 +1,7 @@
 # Combat Robots Overhaul - TDC · 文档
 
 Factorio 2.1 模组：把 **Combat Robots Overhaul**（MIT）重做为"可修复的多型号战斗无人机"。
-当前版本 **0.7.0**。
+当前版本 **0.8.0**。
 
 | 文档 | 适合谁 | 内容 |
 |---|---|---|
@@ -20,7 +20,7 @@ Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass -Force
 # 推荐用独立版 Factorio（无 Steam 警告；也支持 Steam 版）
 $env:FACTORIO_EXE = 'D:\lihao\Downloads\factorio-space-age_win_2.1.25\Factorio_2.1.25\bin\x64\factorio.exe'
 
-# 五层测试（语法 → 资源 → 数值/AI/UI → data+on_init → 集成）
+# 全部测试层（语法 → 资源 → 数值/AI/UI → data+on_init → 集成 → Space Age）
 powershell -ExecutionPolicy Bypass -File tools\test-all.ps1
 
 # 单独跑某一层
@@ -29,6 +29,7 @@ powershell -ExecutionPolicy Bypass -File tools\check-assets.ps1
 powershell -ExecutionPolicy Bypass -File tools\unittest.ps1
 powershell -ExecutionPolicy Bypass -File tools\test.ps1
 powershell -ExecutionPolicy Bypass -File tools\test-integration.ps1
+powershell -ExecutionPolicy Bypass -File tools\test-space-age.ps1
 
 # 1000 架性能基准（可选，耗时；会重建 mods 目录）
 powershell -ExecutionPolicy Bypass -File tools\test-perf.ps1
@@ -52,8 +53,11 @@ powershell -ExecutionPolicy Bypass -File tools\gen-port.ps1
 
 ## 版本与依赖
 
-- 目标 Factorio **2.1**；测试环境为本机 2.1.25（始终加载 Space Age / Quality 等官方 DLC）
-- 本模组**不依赖** Space Age / Quality：没有 SA 专用原型、图标或数据引用
+- 目标 Factorio **2.1**；默认测试只加载 base + 本模组（验证无 DLC 也能跑）；
+  `tools\test-space-age.ps1` 额外启用 space-age / quality / elevated-rails / recycler，
+  验证 SA 下 data 阶段与 `on_init` 正常
+- 本模组**不依赖** Space Age / Quality：没有 SA 专用原型、图标或数据引用；
+  仅使用 base 的 `surface_conditions`（gravity）禁止在太空平台部署
 - 与 **SpidertronEnhancements / SpidertronPatrols** 主动隔离（`allow_passengers=false`、
   `allow_remote_driving=false`、SP 白名单/dock 兜底）
 - **UnminableBots** 有兼容补丁；与 CRO 旧存档不兼容（storage 按 mod 隔离，旧版 sentry-unit 类型不同）
@@ -66,7 +70,7 @@ prototypes/config/*                                  数值/命名/配方/科技
 prototypes/*                                         items / beams / ui-sprites / entities / projectiles / …
 scripts/*                                            capacity / deploy / ai / ai_math / targeting / markers /
                                                      ammo / ammo_cleanup / commander / drone_port / …
-tests/unit, tests/integration, tests/perf            五层测试 + 1000 架性能场景
+tests/unit, tests/integration, tests/perf            测试层 + 1000 架性能场景
 tools/                                               测试脚本 + Pillow/bpy 美术管线
 graphics/                                            自产角标/模式图标/小地图/港口贴图
 ```

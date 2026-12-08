@@ -225,6 +225,7 @@ function M.run()
     end
     T:eq(#find(port_frame, "crot-port-stock").children, 6, "port has exactly 6 stock slots")
     T:truthy(find(port_frame, "crot-port-stats"), "port deployed stats")
+    T:truthy(find(port_frame, "crot-port-stats-cap"), "port deploy cap label")
     T:truthy(find(port_frame, "crot-port-stat-defender"), "port defender stat")
     T:truthy(find(port_frame, "crot-port-stat-sentry"), "port sentry stat")
     T:truthy(find(port_frame, "crot-port-stat-destroyer"), "port destroyer stat")

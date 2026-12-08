@@ -77,7 +77,8 @@ local REMNANTS = {
 }
 
 -- 机型视觉尺寸：哨兵 / 歼灭者依次更大（撞击箱、选框、躯干高度与贴图同步放大）
-local MODEL_SCALE = { defender = 1.0, sentry = 1.3, destroyer = 1.6 }
+-- 与 docs/数值对照 1.1 的“体型”一致：1.0 / 1.5 / 2.0
+local MODEL_SCALE = { defender = 1.0, sentry = 1.5, destroyer = 2.0 }
 
 -- 递归把 graphics_set 里所有层的 scale / shift 按比例放大
 local function scale_graphics(value, k)

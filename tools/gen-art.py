@@ -95,6 +95,31 @@ def save_entity(name, img, size):
     GENERATED.append(f"graphics/entity/drone-port/{name}")
 
 
+def port_icon(size=256, margin=8):
+    """Item / entity icon: only the bpy port render, on a transparent background.
+
+    The render already has an alpha channel; crop to its content so the building
+    fills the icon, then center it on a transparent square canvas.
+    """
+    render = ENTITY_DIR / "drone-port.png"
+    if not render.exists():
+        print(f"[gen-art] skip port icon: {render} missing (run tools/gen-port.ps1 first)")
+        return None
+
+    src = Image.open(render).convert("RGBA")
+    bbox = src.getchannel("A").getbbox()
+    art = src.crop(bbox) if bbox else src
+
+    max_side = size - margin * 2
+    scale = min(max_side / art.width, max_side / art.height)
+    art = art.resize((max(1, round(art.width * scale)),
+                      max(1, round(art.height * scale))), LANCZOS)
+
+    icon = Image.new("RGBA", (size, size), (0, 0, 0, 0))
+    icon.alpha_composite(art, ((size - art.width) // 2, (size - art.height) // 2))
+    return icon
+
+
 # ---------------------------------------------------------------- badges
 def _drone_silhouette(d, s, c, radius, body_color, core_color, outline=OUTLINE):
     """Top-down drone glyph: hex chassis, six legs, accent core."""
@@ -418,8 +443,18 @@ def build_all():
     GENERATED.append("graphics/entity/drone-port/drone-port-shadow.png")
     GENERATED.append("graphics/entity/drone-port/drone-port-hatch.png")
 
+    # Item / entity icon = the port render on a transparent background.
+    icon = port_icon()
+    if icon is not None:
+        ICON_DIR.mkdir(parents=True, exist_ok=True)
+        icon.save(ICON_DIR / "crot-drone-port-icon.png")
+        GENERATED.append("graphics/icons/crot-drone-port-icon.png")
+        preview.append(("port-icon", icon, 256))
+
     MANIFEST.parent.mkdir(parents=True, exist_ok=True)
-    MANIFEST.write_text("\n".join(GENERATED) + "\n", encoding="utf-8")
+    # 固定 LF：工作区里其它生成文件也是 LF，避免整份 manifest 因 CRLF 变成全文件 diff。
+    with MANIFEST.open("w", encoding="utf-8", newline="\n") as f:
+        f.write("\n".join(GENERATED) + "\n")
 
     PREVIEW_DIR.mkdir(parents=True, exist_ok=True)
     sheet = build_sheet(preview)

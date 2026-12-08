@@ -11,9 +11,6 @@ C.ai_update_interval = 20
 -- 防御模式防御半径（格）；对应 crot-aggro-radius
 C.aggro_radius = 32
 
--- 无敌人多久后休眠（tick）；对应 crot-dormant-timeout（秒 × 60）
-C.dormant_timeout_ticks = 3600
-
 C.attack_radius = 120   -- 攻击模式最大交战距离（格）：范围外不再远征
 C.orbit_radius = 12     -- 接敌后保持的目标距离（格）：必须小于最短枪射程（mg/laser = 15），否则打不到
 C.orbit_tangent_step = 0.45  -- 盘旋时每个 AI 轮次沿圆周前进的角度（弧度）：0.45 ≈ 26°
@@ -49,7 +46,7 @@ C.follow_formation_min = 3
 C.follow_formation_max = 6
 
 -- 指令器批量命令的阵列间距（格）：中心到相邻槽位的距离。
--- 取大于最大机型（歼灭者 1.6 格）的碰撞箱，保证展开后不会互相推挤。
+-- 取大于最大机型（歼灭者 2.0 格）的碰撞箱，保证展开后不会互相推挤。
 C.formation_spacing = 2.5
 
 -- ============================================================
@@ -100,8 +97,7 @@ C.regen_buckets = 60
 -- 每组建制（组级 AI 的粒度）
 C.group_size = 50
 
--- 部署与换装节流
-C.deploy_global_per_tick = 5
+-- 部署与换装节流兜底（对应 crot-swap-batch-size；港口部署间隔在主循环里按设置读取）
 C.swap_per_tick = 20
 
 -- 巡逻默认停留（tick）；对应 crot-patrol-wait-seconds
