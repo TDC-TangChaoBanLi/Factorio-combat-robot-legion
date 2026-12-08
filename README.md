@@ -43,6 +43,7 @@ Factorio 2.1 模组：把 **Combat Robots Overhaul**（MIT）重做为可修复�
 | [docs/程序架构.md](docs/程序架构.md) | 目录、模块、事件、storage、数据流、测试、性能 |
 | [docs/设计约束.md](docs/设计约束.md) | 必须遵守的规则与已确认设计（武器效果、图标、UI、编码…） |
 | [docs/开发文章.md](docs/开发文章.md) | 开发流程、关键实现、bpy 美术生成、测试 |
+| [ai-note.md](ai-note.md) | AI 智能体：截图/缩放、PowerShell 编码、测试 harness、设置审计的踩坑记录 |
 
 ## 安装
 
