@@ -1,0 +1,216 @@
+# 发布 GitHub Release 时，自动把当前 tag 的模组打包并发布/更新到 Factorio Mod Portal。
+#
+# 需要的 GitHub Secret：
+#   FACTORIO_TOKEN = 具有 ModPortal: Publish Mods + ModPortal: Upload Mods 权限的 API key
+#
+# 本地 API key 放在 .keystore/ 里（已在 .gitignore），CI 不会读取它。
+# 第一次发布时 Mod Portal 上还没有这个 mod，脚本会自动从 init_upload 回退到 init_publish；
+# 之后每次 Release 只走 init_upload 上传新版本。
+
+name: Publish to Factorio Mod Portal
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "要发布的 tag（例如 v1.0.0）"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: factorio-mod-portal-publish
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    # GitHub 的 pre-release 不自动发到 Mod Portal；需要时用 workflow_dispatch 手动指定 tag。
+    if: github.event_name == 'workflow_dispatch' || github.event.release.prerelease != true
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      MOD_NAME: combat-robot-legion
+      MOD_PORTAL: https://mods.factorio.com
+      FACTORIO_TOKEN: ${{ secrets.FACTORIO_TOKEN }}
+    steps:
+      - name: Checkout release tag
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.release.tag_name || inputs.tag }}
+
+      - name: Read and validate metadata
+        id: meta
+        env:
+          TAG: ${{ github.event.release.tag_name || inputs.tag }}
+        run: |
+          set -euo pipefail
+
+          if [ -z "${TAG:-}" ]; then
+            echo "::error::没有 tag：请从 Release 触发，或手动运行并填写 tag。"
+            exit 1
+          fi
+
+          TAG_VERSION="${TAG#v}"
+          NAME=$(python3 -c "import json;print(json.load(open('info.json',encoding='utf-8'))['name'])")
+          VERSION=$(python3 -c "import json;print(json.load(open('info.json',encoding='utf-8'))['version'])")
+          FACTORIO_VERSION=$(python3 -c "import json;print(json.load(open('info.json',encoding='utf-8'))['factorio_version'])")
+
+          echo "tag=$TAG name=$NAME version=$VERSION factorio_version=$FACTORIO_VERSION"
+
+          if [ "$NAME" != "$MOD_NAME" ]; then
+            echo "::error::info.json 的 name '$NAME' 与预期 '$MOD_NAME' 不一致。"
+            exit 1
+          fi
+
+          if [ "$TAG_VERSION" != "$VERSION" ]; then
+            echo "::error::tag '$TAG' 对应版本 '$TAG_VERSION'，但 info.json 是 '$VERSION'。"
+            echo "::error::请先改 info.json / changelog.txt 的版本再打 tag。"
+            exit 1
+          fi
+
+          if [ "$FACTORIO_VERSION" != "2.1" ]; then
+            echo "::error::factorio_version 必须是 2.1，当前是 '$FACTORIO_VERSION'。"
+            exit 1
+          fi
+
+          if ! grep -q "^Version: ${VERSION}$" changelog.txt; then
+            echo "::error::changelog.txt 里没有 'Version: ${VERSION}'，请先补 changelog。"
+            exit 1
+          fi
+
+          echo "name=$NAME" >> "$GITHUB_OUTPUT"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+
+      - name: Build release zip
+        id: build
+        env:
+          NAME: ${{ steps.meta.outputs.name }}
+          VERSION: ${{ steps.meta.outputs.version }}
+        run: |
+          set -euo pipefail
+
+          STAGE="$RUNNER_TEMP/mod-stage/$NAME"
+          ZIP="$RUNNER_TEMP/${NAME}_${VERSION}.zip"
+          rm -rf "$RUNNER_TEMP/mod-stage" "$ZIP"
+          mkdir -p "$STAGE"
+
+          # 只带运行期文件；docs/tools/tests/.keystore 和 Markdown 都不进 zip。
+          rsync -a \
+            --exclude '.git' \
+            --exclude '.github' \
+            --exclude '.harness' \
+            --exclude '.keystore' \
+            --exclude '.gitignore' \
+            --exclude '.gitattributes' \
+            --exclude 'tests' \
+            --exclude 'tools' \
+            --exclude 'docs' \
+            --exclude '*.md' \
+            --exclude '*.zip' \
+            --exclude '*.log' \
+            ./ "$STAGE/"
+
+          (cd "$RUNNER_TEMP/mod-stage" && zip -r "$ZIP" "$NAME")
+
+          unzip -Z1 "$ZIP" > "$RUNNER_TEMP/zip-list.txt"
+          echo "zip contents (first 30):"
+          head -30 "$RUNNER_TEMP/zip-list.txt"
+          grep -qx "${NAME}/info.json" "$RUNNER_TEMP/zip-list.txt" || {
+            echo "::error::zip 内缺少 ${NAME}/info.json"
+            exit 1
+          }
+          if grep -qE '(^|/)\.keystore(/|$)' "$RUNNER_TEMP/zip-list.txt"; then
+            echo "::error::.keystore 不能进发布 zip"
+            exit 1
+          fi
+
+          echo "zip=$ZIP" >> "$GITHUB_OUTPUT"
+
+      - name: Publish or update on Mod Portal
+        env:
+          NAME: ${{ steps.meta.outputs.name }}
+          VERSION: ${{ steps.meta.outputs.version }}
+          ZIP: ${{ steps.build.outputs.zip }}
+        run: |
+          set -euo pipefail
+
+          if [ -z "${FACTORIO_TOKEN:-}" ]; then
+            echo "::error::GitHub Secret FACTORIO_TOKEN 没有设置。"
+            exit 1
+          fi
+
+          api_post() {
+            curl -sS --retry 3 --retry-delay 2 -X POST "$1" \
+              -H "Authorization: Bearer $FACTORIO_TOKEN" \
+              -F "mod=$NAME"
+          }
+          json_field() {
+            printf '%s' "$1" | jq -r "$2 // empty" 2>/dev/null || true
+          }
+          normalize_url() {
+            case "$1" in
+              http*) printf '%s' "$1" ;;
+              *) printf '%s%s' "$MOD_PORTAL" "$1" ;;
+            esac
+          }
+
+          INIT=$(api_post "$MOD_PORTAL/api/v2/mods/releases/init_upload")
+          ERR=$(json_field "$INIT" '.error')
+
+          if [ "$ERR" = "UnknownMod" ]; then
+            echo "::notice::Mod Portal 上还没有这个 mod，改用 init_publish 首次发布。"
+            PUB=$(api_post "$MOD_PORTAL/api/v2/mods/init_publish")
+            PERR=$(json_field "$PUB" '.error')
+            if [ -n "$PERR" ]; then
+              echo "::error::init_publish 失败：$PUB"
+              exit 1
+            fi
+            echo "init_publish: ok"
+
+            UPLOAD_URL=$(json_field "$PUB" '.upload_url')
+            if [ -z "$UPLOAD_URL" ]; then
+              echo "::error::init_publish 没有返回 upload_url"
+              exit 1
+            fi
+            UPLOAD_URL=$(normalize_url "$UPLOAD_URL")
+
+            DESC=$(python3 -c "import json;print(json.load(open('info.json',encoding='utf-8'))['description'])")
+            RESP=$(curl -sS --retry 3 --retry-delay 2 -X POST "$UPLOAD_URL" \
+              -F "file=@${ZIP}" \
+              --form-string "description=${DESC}" \
+              --form-string "category=content" \
+              --form-string "license=default_mit" \
+              --form-string "source_url=${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}")
+          elif [ -n "$ERR" ]; then
+            echo "::error::init_upload 失败：$INIT"
+            exit 1
+          else
+            echo "init_upload: ok"
+            UPLOAD_URL=$(json_field "$INIT" '.upload_url')
+            if [ -z "$UPLOAD_URL" ]; then
+              echo "::error::init_upload 没有返回 upload_url"
+              exit 1
+            fi
+            UPLOAD_URL=$(normalize_url "$UPLOAD_URL")
+
+            RESP=$(curl -sS --retry 3 --retry-delay 2 -X POST "$UPLOAD_URL" \
+              -F "file=@${ZIP}")
+          fi
+
+          echo "upload: $RESP"
+          if ! printf '%s' "$RESP" | jq -e '.success == true' >/dev/null 2>&1; then
+            echo "::error::Mod Portal 上传失败：$RESP"
+            exit 1
+          fi
+
+          echo "已发布 ${NAME} ${VERSION} 到 ${MOD_PORTAL}/mod/${NAME}"
+          {
+            echo "## Published ${NAME} ${VERSION}"
+            echo
+            echo "- Mod Portal: ${MOD_PORTAL}/mod/${NAME}"
+            echo "- Zip: \`$(basename "$ZIP")\`"
+          } >> "$GITHUB_STEP_SUMMARY"
