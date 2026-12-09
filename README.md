@@ -6,9 +6,13 @@
 
 当前版本 **1.0.0** · 需要 Factorio **2.1.7+**
 
-![三种机型：防御者 / 哨兵 / 歼灭者](docs/images/hero.png)
+[English version ↓](#english)
+
+![三种机型：防御者 / 哨兵 / 歼灭者 / Defender, Sentry and Destroyer](docs/images/hero.png)
 
 *图 1：三种机型同场（占位图，替换说明见 [docs/images/README.md](docs/images/README.md)）。*
+
+*Fig. 1: the three chassis side by side (placeholder; see [docs/images/README.md](docs/images/README.md)).*
 
 把原版三种一次性战斗机器人，重做成 **9 种可以长期部署的战斗无人机**：
 三种机型 × 三个等级，四种可切换行为 + 一个隐藏移动模式，配上 **无人机港** 和 **无人机指令器**。
@@ -36,6 +40,45 @@
 - **研究 mk2/mk3 后全场自动换装**，保留血量比例、品质、模式、锚点、航点和攻击状态
 - **部署上限** 由原版 `follower-robot-count` 科技提供；`follow` 名额仍走原版按玩家限制
 - **隐藏弹药全套清扫**：死亡、残骸、地面、容器、拾取、港口库存都不会漏；`/crot-clean-ammo` 手动兜底
+
+---
+
+## English
+
+> English version of the introduction above. The rest of this README currently documents the mod in Chinese;
+> the in-game UI is localized in both English and Chinese.
+
+**Factorio 2.1 · Permanent combat drones · Repairable / commandable / upgradeable**
+
+`Factorio 2.1` · `Single-player / multiplayer` · `No Space Age / Quality required` · `MIT`
+
+Version **1.0.0** · Requires Factorio **2.1.7+**
+
+Rebuild the three one-shot vanilla combat robots into **9 permanent combat drones**:
+three chassis × three tiers, four switchable behaviors plus a hidden Move mode, with a **Drone Port** and a **Drone Commander**.
+Inspired by Combat Robots Overhaul (CRO); this is an independent rewrite — chassis, weapons, UI and balance are all new.
+
+### What This Mod Does
+
+Vanilla combat robots (`defender` / `distractor` / `destroyer`) live for 45–120 seconds and then vanish;
+they cannot be repaired, grouped or upgraded.
+This mod replaces them with **`spider-vehicle` drones that have no lifetime timer**:
+
+- **9 chassis**: Defender / Sentry / Destroyer × mk1 / mk2 / mk3
+- **All three weapons use vanilla gun mechanics**: machine gun, laser and arc are auto-targeted and fired by the engine; the hidden ammo is never consumed
+- **Four modes**: Follow / Defend / Attack / Patrol, plus a hidden **Move** mode triggered by right-clicking the ground with the commander
+- **Full attack flow**: a command marks enemy buildings → the squad gathers → everyone shares the nearest target → targets are cleared one by one → the squad returns to the command point
+- **Defend with a range circle**: enemies inside the radius are approached/orbited; drones return to their guard point when the area is clear
+- **Patrol with a shared route**: one numbered ground route, not one line per drone
+- **Combat weaving in every mode**: keep following / advancing / patrolling while weaving and firing
+- **Drone Port**: 2×2 building, 6-slot plain container, quality deployment, auto-deploy, radius recall, circuit-readable inventory
+- **Drone Commander**: spawn from the shortcut bar, box-select drones, batch formation commands, movement path preview
+- **Click a drone** to open a read-only panel: mode, health, weapon damage/range, internal ammo, attack/defense state
+- **Repairable / recyclable / blueprintable**: construction bots can repair them; mining returns the matching capsule; hidden blueprint items can spawn them again
+- **Drone-vs-drone collision**: drones collide with each other instead of overlapping; can be disabled in startup settings for extreme UPS
+- **Automatic refit after mk2/mk3 research**, preserving health ratio, quality, mode, anchor, waypoints and attack state
+- **Deploy cap** comes from vanilla `follower-robot-count` technologies; the `follow` slot limit is still the vanilla per-player cap
+- **Full hidden-ammo cleanup**: death, corpses, ground, containers, pickups and port inventory; `/crot-clean-ammo` as a manual fallback
 
 ---
 

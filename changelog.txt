@@ -11,6 +11,7 @@ Date: 2026-12-09
       Auto Combat Robots、Auto deploy combat robots、Reusable Robots）；
       移除 `UnminableBots`、`IndustrialRevolution`、`jetpack` 三个无可选加载顺序需求/不适用的依赖。
     - 文档：新增玩家向 README、兼容性说明、README 图片位与 GitHub/Mod Portal 发布指南。
+    - README 顶部与 `info.json` 描述增加英文版本（`info.json` 中英文用空行分隔）。
     - 默认值调整：`crot-aggro-radius` 48→32 格，`crot-port-deploy-radius` 24→16 格，
       `crot-port-deploy-interval` 120→300 tick（2→5 秒）。
   Changes:

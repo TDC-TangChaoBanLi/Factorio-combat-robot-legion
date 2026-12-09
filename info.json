@@ -2,8 +2,8 @@
   "name": "combat-robot-legion",
   "version": "1.0.0",
   "title": "Combat Robot Legion",
-  "author": "TDC (forked from Combat Robots Overhaul by Wannie)",
-  "homepage": "",
+  "author": "TDC",
+  "homepage": "https://github.com/TDC-TangChaoBanLi/Factorio-combat-robot-legion",
   "factorio_version": "2.1",
   "dependencies": [
     "base >= 2.1.7",
@@ -18,5 +18,5 @@
     "! auto-deploy-combat-robots",
     "! Reusable_Robots"
   ],
-  "description": "把原版三种一次性战斗机器人重做成 9 种永久战斗无人机（防御者/哨兵/歼灭者 × mk1/mk2/mk3）：跟随、防御、攻击、巡逻四种模式 + 隐藏移动模式；无人机指令器可框选编组，无人机港可用 6 格容器自动部署/召回；武器走原版 gun 机制且弹药不消耗。需要 Factorio 2.1，不依赖 Space Age / Quality。不兼容 Combat Robots Overhaul 及其它替换原版战斗机器人的 mod。"
+  "description": "把原版三种一次性战斗机器人重做成 9 种永久战斗无人机（防御者/哨兵/歼灭者 × mk1/mk2/mk3）：跟随、防御、攻击、巡逻四种模式 + 隐藏移动模式；无人机指令器可框选编组，无人机港可用 6 格容器自动部署/召回；武器走原版 gun 机制且弹药不消耗。需要 Factorio 2.1，不依赖 Space Age / Quality。不兼容 Combat Robots Overhaul 及其它替换原版战斗机器人的 mod。\n\nRebuild the three one-shot vanilla combat robots into nine permanent combat drones (Defender / Sentry / Destroyer × mk1 / mk2 / mk3): Follow, Defend, Attack and Patrol modes plus a hidden Move mode; the Drone Commander box-selects and groups drones, and the Drone Port auto-deploys/recalls from a 6-slot container; weapons use vanilla gun mechanics with non-consumed ammo. Requires Factorio 2.1; Space Age / Quality not required. Incompatible with Combat Robots Overhaul and other mods that replace vanilla combat robots."
 }
