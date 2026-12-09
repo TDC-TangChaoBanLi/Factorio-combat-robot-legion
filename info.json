@@ -3,16 +3,20 @@
   "version": "1.0.0",
   "title": "Combat Robot Legion",
   "author": "TDC (forked from Combat Robots Overhaul by Wannie)",
-  "homepage": "https://github.com/Wannie91/Combat-Robots-Overhaul",
+  "homepage": "",
   "factorio_version": "2.1",
   "dependencies": [
     "base >= 2.1.7",
     "(?) space-age",
+    "(?) quality",
     "(?) SpidertronEnhancements",
     "(?) SpidertronPatrols",
-    "(?) UnminableBots",
-    "(?) IndustrialRevolution",
-    "(?) jetpack"
+    "! CombatRobotsOverhaul",
+    "! rework-combat-bots",
+    "! Pacifist",
+    "! auto-combat-robots",
+    "! auto-deploy-combat-robots",
+    "! Reusable_Robots"
   ],
-  "description": "1.0.0：模组更名为 Combat Robot Legion；内部 id 改为 combat-robot-legion，文件夹与资源命名空间改为 __combat-robot-legion__，不再使用 TDC 后缀。旧的 combat-robot-overhaul-tdc 存档无法直接加载（mod id 已变化）；内部原型/设置/locale 的 crot 前缀按历史命名空间保留。0.8.0：按 docs/数值对照 重平衡（生命 40/80/120 起、mk2×1.5/mk3×2.5，抗性改为 impact/poison 高、fire/acid 低，武器伤害与冷却重排，部署上限 10 起、follower 科技 +20/+30/+40/+50、无限 +50/级）；港口图标改为透明背景的建筑渲染图；指令器面板下移到屏幕约 30% 高度；设置清理：删除 6 个无效/重复项并新增“每港部署上限”，港口面板顶部改为全局部署数/上限；Space Age 兼容：港口带 gravity 条件，无人机与手抛胶囊不能在太空平台部署。0.7.0：无人机港改为屏幕正中 6 格普通容器（2×3，品质图标、左键/右键/Shift 操作），防御/攻击两模式、集结数字输入+确认/默认、全局部署半径、半径召回（胶囊飞回港口）、本港 2×2 部署统计、右上角 × 关闭、渲染图作为物品/建筑图标；指令器右侧贴边收窄到 184、标题后问号、模式一排两个、底部两行计数、召回半径限制与胶囊飞回玩家；港口/批量防御的防御圈按语义组合并。战斗无人机强化改造：三种可修复的战斗无人机（mk1/mk2/mk3），原生抗性、多武器叠加、跟随/防御/攻击/固定航点巡逻/隐藏移动五种行为、无人机港与数量池。0.6.0：指令器右侧贴边 UI、原版模式图标纵向排列、条件巡逻按钮、移动路径预览；港口部署更慢、24 格随机落点、防御以落点为守卫点。0.5.0：指令器改用 spidertron-remote 原型，左键引擎选机、右键使用遥控器事件；脚本覆盖引擎临时 autopilot，与 SpidertronPatrols 同一机制。0.4.0：防御范围/巡逻航线/攻击标记可逐用户开关，并可选仅在使用指令器时显示；巡逻航线改为共享一条线并显示航点序号；指令器面板贴底、帮助改为原版问号图标。0.3.3：每 tick 无条件把本模组无人机从任何蜘蛛遥控器选择集剔除（原版/SP/其它 mod），不再按物品名判断。0.3.2：修复指令器右键选点（改用 reverse_select）；面板不再按 E 关闭、移除关闭按钮，按 Q 取消时自动关闭；长帮助文字改为 ? 悬停 tooltip。0.3.1：指令器光标选中即开面板、取消即关；左键只选无人机、右键才选点；批量移动/攻击集结/巡逻航点按阵列展开，不再叠在同一点。0.3.0：数量池改由原版 follower-robot-count 科技提供，删除自定义容量科技；follow 模式按玩家受原版跟随上限限制。0.2.2：攻击标记补 worm 炮台；港口隐藏容器槽位改为胶囊种类/品质/数量汇总；指令器防御就地生效、左/右键选点、面板下移并显示模式数量；原版/SP 遥控器无法再选中本模组无人机。0.2.1：修复投掷胶囊生成时的腿部 NaN 闪退；港口按 45° 正交从南向北重渲染（不做拉伸）并修正 2×2 比例。0.2.0：攻击标记+集结出击、共享目标与返回、防御范围标记、过远转防御、机体碰撞、港口过滤库存与 bpy 舱门动画、弹药清扫。基于 Combat Robots Overhaul 2.1.32 的 MIT 许可二次开发。"
+  "description": "把原版三种一次性战斗机器人重做成 9 种永久战斗无人机（防御者/哨兵/歼灭者 × mk1/mk2/mk3）：跟随、防御、攻击、巡逻四种模式 + 隐藏移动模式；无人机指令器可框选编组，无人机港可用 6 格容器自动部署/召回；武器走原版 gun 机制且弹药不消耗。需要 Factorio 2.1，不依赖 Space Age / Quality。不兼容 Combat Robots Overhaul 及其它替换原版战斗机器人的 mod。"
 }

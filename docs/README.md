@@ -10,6 +10,7 @@ Factorio 2.1 模组：把 **Combat Robots Overhaul**（MIT）重做为"可修复
 | [程序架构](程序架构.md) | 开发者 | 目录结构、data / runtime 模块、事件表、storage、关键数据流、测试体系、性能设计 |
 | [设计约束](设计约束.md) | 开发者 | 必须遵守的硬规则与已确认设计：数值单一来源、武器效果、sortie/扫描预算、图标原版优先、UI、编码、测试 |
 | [开发文章](开发文章.md) | 开发者 | 开发流程、关键实现、bpy 材质生成、测试分层与独立版 CLI |
+| [发布指南](发布指南.md) | 维护者 | 开源到 GitHub、打包、Mod Portal API / GitHub Actions 发布 |
 | [AI 开发笔记](../ai-note.md) | AI / 开发者 | 截图与缩放、PowerShell 编码、测试 harness、数值/设置审计等踩坑记录 |
 
 ## 快速开始
@@ -61,7 +62,12 @@ powershell -ExecutionPolicy Bypass -File tools\gen-port.ps1
   仅使用 base 的 `surface_conditions`（gravity）禁止在太空平台部署
 - 与 **SpidertronEnhancements / SpidertronPatrols** 主动隔离（`allow_passengers=false`、
   `allow_remote_driving=false`、SP 白名单/dock 兜底）
-- **UnminableBots** 有兼容补丁；与 CRO 旧存档不兼容（storage 按 mod 隔离，旧版 sentry-unit 类型不同）
+- **Jetpack** 兼容（只加角色装备）；**UnminableBots** 原版只到 1.1（2.x 的
+  `UnminableBotsContinued` 只处理物流/建造机器人，与本模组无交集）；
+  **IndustrialRevolution / IndustrialRevolution3** 只到 1.1，不适用
+- `info.json` 用 `!` 声明硬冲突：CRO（原型名冲突）、Rework Combat Bots、Pacifist、
+  Auto Combat Robots、Auto deploy combat robots、Reusable Robots；旧 CRO 存档不支持迁移
+  （storage 按 mod 隔离，旧版 sentry-unit 类型不同）
 
 ## 目录速览
 

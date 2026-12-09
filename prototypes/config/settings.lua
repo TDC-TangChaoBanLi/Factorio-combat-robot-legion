@@ -103,12 +103,12 @@ S[#S + 1] = {
   maximum_value = 120,
   order = "a2",
 }
--- 防御范围半径（格）；默认 48。防御圆/防御扫描/回防判定都用它。
+-- 防御范围半径（格）；默认 32。防御圆/防御扫描/回防判定都用它。
 S[#S + 1] = {
   type = "double-setting",
   name = "crot-aggro-radius",
   setting_type = "runtime-global",
-  default_value = 48,
+  default_value = 32,
   minimum_value = 16,
   maximum_value = 64,
   order = "a3",
@@ -153,24 +153,24 @@ S[#S + 1] = {
   maximum_value = 512,
   order = "b4",
 }
--- 港口部署半径（格）；默认 24。部署随机落点与"召回无人机"都用它。
+-- 港口部署半径（格）；默认 16。部署随机落点与"召回无人机"都用它。
 S[#S + 1] = {
   type = "int-setting",
   name = "crot-port-deploy-radius",
   setting_type = "runtime-global",
-  default_value = 24,
+  default_value = 16,
   minimum_value = 5,
   maximum_value = 200,
   order = "c0",
 }
--- 港口部署间隔（tick）；默认 120（2 秒），最小 30。越大部署越慢。
+-- 港口部署间隔（tick）；默认 300（5 秒），最小 30。越大部署越慢。
 S[#S + 1] = {
   type = "int-setting",
   name = "crot-port-deploy-interval",
   setting_type = "runtime-global",
-  default_value = 120,
+  default_value = 300,
   minimum_value = 30,
-  maximum_value = 1200,
+  maximum_value = 3600,
   order = "c1",
 }
 -- 每个港口最多自动部署多少架；默认 0（不限，只受全局最大部署数量限制）。

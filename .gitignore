@@ -11,3 +11,6 @@ pip-*.log
 .vscode/
 .idea/
 __pycache__/
+
+# api key
+.keystore

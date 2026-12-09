@@ -7,8 +7,15 @@ Date: 2026-12-09
       测试 mod 依赖和文档路径同步更新。
     - 旧 `combat-robot-overhaul-tdc` 存档无法直接加载（mod id 已变化）。
     - 原型/设置/locale 的 `crot` 前缀作为历史命名空间保留，避免蓝图、原型和迁移脚本大迁移。
+    - 兼容性：`info.json` 用 `!` 声明硬冲突（CRO、Rework Combat Bots、Pacifist、
+      Auto Combat Robots、Auto deploy combat robots、Reusable Robots）；
+      移除 `UnminableBots`、`IndustrialRevolution`、`jetpack` 三个无可选加载顺序需求/不适用的依赖。
+    - 文档：新增玩家向 README、兼容性说明、README 图片位与 GitHub/Mod Portal 发布指南。
+    - 默认值调整：`crot-aggro-radius` 48→32 格，`crot-port-deploy-radius` 24→16 格，
+      `crot-port-deploy-interval` 120→300 tick（2→5 秒）。
   Changes:
     - chore(rename): Combat Robot Legion, mod id combat-robot-legion, new asset namespace
+    - docs(compat): declare hard conflicts and document verified compatibility
 
 ---------------------------------------------------------------------------------------------------
 Version: 0.8.0

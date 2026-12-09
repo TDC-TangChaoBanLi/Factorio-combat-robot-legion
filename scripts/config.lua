@@ -76,7 +76,7 @@ C.player_ammo_sweep_interval = 300 -- 玩家库存扫描间隔（tick）
 C.port_ammo_sweep_interval = 300   -- 港口库存扫描间隔（tick）
 
 -- 无人机港：部署/召回半径兜底（优先读 crot-port-deploy-radius）
-C.port_radius_default = 24
+C.port_radius_default = 16
 
 -- 指令器召回半径兜底（优先读 crot-commander-recall-radius）
 C.commander_recall_radius = 30
