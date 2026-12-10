@@ -26,12 +26,15 @@ for _, mode in ipairs(MODE_NAMES) do
   }
 end
 
--- 指令器鼠标光标：系统十字光标。手持物品本身显示原版蜘蛛遥控器图标，
+-- 指令器鼠标光标：十字准星。手持物品本身显示原版蜘蛛遥控器图标，
 -- 两者组合成"十字 + 遥控器图标"，与原版蜘蛛机甲遥控器一致。
+-- 不要用 system_cursor：它在本机表现为系统箭头，必须用图像光标。
 sprites[#sprites + 1] = {
   type = "mouse-cursor",
   name = "crot-commander-cursor",
-  system_cursor = "crosshair",
+  filename = "__core__/graphics/cross-select-x32.png",
+  hot_pixel_x = 16,
+  hot_pixel_y = 16,
 }
 
 -- 原版 question-mark 信号图标（120×64 的 mip 条带，第一格 64×64）。

@@ -122,7 +122,7 @@ prototypes[#prototypes + 1] = {
   type = "spidertron-remote",
   name = Models.COMMANDER,
   -- 光标里显示原版蜘蛛机甲遥控器图标；快捷栏图标才是歼灭者剪影。
-  -- mouse_cursor = 系统十字光标，组合成原版遥控器的"十字 + 遥控器图标"。
+  -- mouse_cursor = 十字准星图像光标，组合成原版遥控器的"十字 + 遥控器图标"。
   icons = Models.item_icons("__base__/graphics/icons/spidertron-remote.png"),
   mouse_cursor = "crot-commander-cursor",
   subgroup = "crot-drone",
