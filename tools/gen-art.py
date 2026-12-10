@@ -18,7 +18,7 @@ graphics/icons/crot-badge-*.png       drone / mk2 / mk3 overlays (32px)
 graphics/icons/crot-badge-big.png     overlay for 256px technology icons
 graphics/icons/crot-mode-*.png        transparent GUI glyphs (32px)
 graphics/icons/<model>-icon.png       minimap silhouettes (64px)
-graphics/icons/crot-commander-icon.png shortcut icon: destroyer-derived red silhouette (64px)
+graphics/icons/crot-commander-icon.png shortcut icon: destroyer-derived grayscale silhouette (64px)
 graphics/icons/ammo-*.png             grayscale ammo glyphs (64px)
 graphics/icons/weapon-*.png           colored weapon glyphs (64px)
 graphics/generated-manifest.txt       checked by tools/check-assets.ps1
@@ -300,7 +300,7 @@ def minimap_icon(model, accent, size=64):
     return img
 
 
-# The commander shortcut icon is a committed red silhouette derived from
+# The commander shortcut icon is a committed grayscale silhouette derived from
 # __base__/graphics/icons/destroyer.png.  It is intentionally not redrawn here:
 # Factorio installs vary, and the shortcut/item now use the vanilla remote icon
 # in the cursor while this PNG is only the shortcut glyph.
