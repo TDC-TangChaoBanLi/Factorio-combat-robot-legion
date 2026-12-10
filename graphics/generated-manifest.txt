@@ -18,7 +18,6 @@ graphics/icons/defender-icon.png
 graphics/icons/sentry-icon.png
 graphics/icons/destroyer-icon.png
 graphics/icons/crot-commander-icon.png
-graphics/icons/crot-commander-cursor.png
 graphics/entity/drone-port/drone-port.png
 graphics/entity/drone-port/drone-port-shadow.png
 graphics/entity/drone-port/drone-port-hatch.png

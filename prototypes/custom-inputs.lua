@@ -1,6 +1,7 @@
 --[[
   指令器默认快捷键：Shift+Alt+A。
-  和快捷栏按钮一样，只在研究 defender 后由 on_lua_shortcut 发放到光标。
+  只在研究 defender 后发放到光标。action="lua" 会触发同名 CustomInputEvent，
+  由 control.lua 的 script.on_event("give-crot-drone-commander") 处理。
   不设为 spawn-item：那样会绕过科技门槛，也无法复用发放逻辑。
 ]]
 

@@ -705,11 +705,11 @@ script.on_configuration_changed(on_configuration_changed)
 script.on_event(defines.events.on_player_used_spidertron_remote, Commander.on_player_used_spidertron_remote)
 
 -- 快捷栏按钮 / 默认快捷键（Shift+Alt+A）：把指令器放进光标。
--- 快捷栏与 custom-input 共用同一个 prototype_name；科技门槛在这里统一判断。
-script.on_event(defines.events.on_lua_shortcut, function(event)
-  if event.prototype_name ~= "give-crot-drone-commander" then return end
-
-  local player = game.get_player(event.player_index)
+-- 注意：custom-input 的 action="lua" 触发的是同名 CustomInputEvent
+-- （script.on_event("give-crot-drone-commander")），不是 on_lua_shortcut；
+-- 快捷栏按钮才走 on_lua_shortcut。两个入口共用下面的发放逻辑。
+local function give_commander(player_index)
+  local player = game.get_player(player_index)
   if not (player and player.valid) then return end
 
   local tech = player.force.technologies["defender"]
@@ -719,6 +719,15 @@ script.on_event(defines.events.on_lua_shortcut, function(event)
   if not cursor then return end
   if cursor.valid_for_read and cursor.name == Models.COMMANDER then return end
   cursor.set_stack({ name = Models.COMMANDER, count = 1 })
+end
+
+script.on_event(defines.events.on_lua_shortcut, function(event)
+  if event.prototype_name ~= "give-crot-drone-commander" then return end
+  give_commander(event.player_index)
+end)
+
+script.on_event("give-crot-drone-commander", function(event)
+  give_commander(event.player_index)
 end)
 
 script.on_event(defines.events.on_player_cursor_stack_changed, function(event)

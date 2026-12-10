@@ -12,7 +12,8 @@ data:extend({
     name = "give-crot-drone-commander",
     order = "e[crot-drone-commander]",
     -- 用 lua 而不是 spawn-item：避免原版给 spidertron-remote 物品自动拼接
-    -- 一长串"手持时"蜘蛛机甲操作提示；点击/快捷键都由 on_lua_shortcut 发放。
+    -- 一长串"手持时"蜘蛛机甲操作提示；按钮由 on_lua_shortcut 发放，
+    -- Shift+Alt+A 由同名 custom-input 的 CustomInputEvent 发放。
     action = "lua",
     localised_name = { "shortcut.crot-drone-commander" },
     localised_description = { "shortcut-description.crot-drone-commander" },
