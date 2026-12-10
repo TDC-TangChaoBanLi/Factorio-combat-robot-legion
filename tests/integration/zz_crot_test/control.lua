@@ -2,14 +2,15 @@
   Combat Robot Legion 集成测试（独立测试 mod，通过 remote interface 驱动被测模组）。
 
   覆盖：
-    - 原型：height=0.02 / 机体自碰撞层 / 港口 6 格普通库存
+    - 原型：height=0.02 / 机体自碰撞层 / 港口 6 格可过滤库存
     - 生成 / 换装 / 弹药 / 品质
     - 攻击：集结 -> 共享 sortie -> 最近建筑 -> 击杀后切下一个 -> 全部清除后回右键点
     - 防御：范围内敌人 -> 接近/交战 -> 击杀后回守卫点
     - 移动：到达后自动转防御
     - 巡逻：模式/航点设置
     - 弹药：死亡后不生成 item-on-ground；chest/地面清扫
-    - 港口：6 格容器 + 非胶囊物品被清出 + 品质部署 + 半径召回
+    - 港口：6 格任意混放三种胶囊（>2 格同型）+ 非胶囊引擎拒绝 + 动态过滤器 +
+      换装后本港统计/召回仍正确 + 品质部署 + 半径内多机全部召回 + 召回不留复制无人机
 
   状态全部放 storage（--create 与 --benchmark 是两次执行）。
   失败 = error()（退出码非 0）；成功 = 打印 "CROT-TEST PASS"。
@@ -27,6 +28,12 @@ local function distance(a, b)
 end
 
 local surface
+
+local CAPSULES = {
+  ["defender-unit-capsule"] = true,
+  ["sentry-unit-capsule"] = true,
+  ["destroyer-unit-capsule"] = true,
+}
 
 local function land_position(name, near, radius)
   local r = radius or 200
@@ -116,8 +123,8 @@ script.on_init(function()
 
   local port_proto = prototypes.entity["crot-drone-port"]
   check(port_proto ~= nil, "missing crot-drone-port prototype")
-  check(port_proto.inventory_type == "normal",
-    "drone port inventory_type should be normal (6-slot container)")
+  check(port_proto.inventory_type == "with_filters_and_bar",
+    "drone port inventory_type should be filterable (with_filters_and_bar)")
   -- picture/layers 也不在 LuaEntityPrototype 的运行时字段里；尺寸由
   -- tools/check-assets.ps1 和 data 阶段负责，集成测试只验证库存契约。
 
@@ -284,6 +291,28 @@ script.on_init(function()
   check(remote.call("crot", "port_insert", port, "defender-unit-capsule", 3), "port insert failed")
   check(remote.call("crot", "port_insert", port, "sentry-unit-capsule", 2), "port insert failed")
 
+  -- 动态过滤器：6 格必须都能放任意胶囊。300 个 defender 需要占用 4 格
+  -- （3 个已有 + 300 = 303），旧的“每型 2 格”会在这里失败。
+  check(remote.call("crot", "port_insert", port, "defender-unit-capsule", 300),
+    "bulk defender insert failed")
+  local port_entity = remote.call("crot", "port_entity", port)
+  local port_inventory = port_entity.get_inventory(defines.inventory.chest)
+  check(port_inventory.get_item_count("defender-unit-capsule") == 303,
+    "port should hold 303 defender capsules (any-slot filtering)")
+  check(port_inventory.get_item_count("sentry-unit-capsule") == 2,
+    "port should keep the 2 sentry capsules")
+
+  local port_info = remote.call("crot", "port_inventory_info", port)
+  check(port_info and port_info.slot_count == 6, "port should have exactly 6 slots")
+  check(port_info.supports_filters == true, "port should support filters")
+  for index = 1, 6 do
+    check(CAPSULES[port_info.filters[index]],
+      "port slot " .. index .. " filter should be a drone capsule")
+  end
+  -- 第一个港口只用于过滤器/容量断言；关掉自动部署，避免它在召回窗口里
+  -- 新增无人机，干扰“召回不留下复制机”的全局计数断言。
+  check(remote.call("crot", "port_set_auto", port, false), "port_set_auto failed")
+
   local quality_pos = land_position("crot-drone-port", { x = 720, y = 90 })
   check(quality_pos ~= nil, "cannot find quality port position")
   local quality_port = remote.call("crot", "create_port", quality_pos)
@@ -291,6 +320,19 @@ script.on_init(function()
   check(remote.call("crot", "port_insert", quality_port, "sentry-unit-capsule", 1, "rare"),
     "quality port insert failed")
   check(remote.call("crot", "port_deploy_once", quality_port), "quality port deploy_once failed")
+
+  -- 多机召回：连排 3 架，召回前把它们拉到港口旁边（半径内），
+  -- 验证"召回半径内全部无人机"而不是只召回其中一架。
+  local multi_pos = land_position("crot-drone-port", { x = 780, y = 0 })
+  check(multi_pos ~= nil, "cannot find multi-recall port position")
+  local multi_port = remote.call("crot", "create_port", multi_pos)
+  check(multi_port ~= nil, "multi-recall create_port returned nil")
+  check(remote.call("crot", "port_insert", multi_port, "defender-unit-capsule", 10),
+    "multi-recall port insert failed")
+  for _ = 1, 10 do
+    check(remote.call("crot", "port_deploy_once", multi_port),
+      "multi-recall port deploy_once failed")
+  end
 
   storage.port = {
     unit = port,
@@ -300,8 +342,16 @@ script.on_init(function()
       stage = "wait_hatch",
       drone = nil,
     },
+    multi = {
+      unit = multi_port,
+      position = multi_pos,
+      stage = "wait_deploy",
+    },
   }
 
+  local init_state = remote.call("crot", "state")
+  log(string.format("[CROT-TEST] on_init state: drones=%d deployed=%d limit=%d",
+    init_state.drones, init_state.deployed, init_state.limit))
   log("[CROT-TEST] on_init ok: attack/defend/move/patrol/ammo/port scenarios ready")
 end)
 
@@ -475,20 +525,24 @@ script.on_nth_tick(10, function()
       local info = remote.call("crot", "port_inventory_info", port_state.unit)
       check(info ~= nil, "port inventory info missing")
       check(info.slot_count == 6, "port should have exactly 6 slots")
-      check(not info.supports_filters, "port should be a plain 6-slot container")
+      check(info.supports_filters == true, "port should be a filterable container")
+      for index = 1, 6 do
+        check(CAPSULES[info.filters[index]],
+          "port slot " .. index .. " filter should be a drone capsule")
+      end
 
       local entity = remote.call("crot", "port_entity", port_state.unit)
       local inv = entity.get_inventory(defines.inventory.chest)
-      inv.insert({ name = "iron-plate", count = 5 })
-      port_state.stage = "wait_clean"
-      log(string.format("[CROT-TEST] port 6-slot container verified, inserted iron plate at tick %d", tick))
-
-    elseif port_state.stage == "wait_clean" and tick >= 700 then
-      local entity = remote.call("crot", "port_entity", port_state.unit)
-      local inv = entity.get_inventory(defines.inventory.chest)
-      check(inv.get_item_count("iron-plate") == 0, "port did not clean up non-capsule item")
+      check(not inv.can_insert({ name = "iron-plate", count = 5 }),
+        "port should reject non-capsule items at insert time")
+      check(inv.insert({ name = "iron-plate", count = 5 }) == 0,
+        "port insert should reject non-capsule items")
+      check(inv.get_item_count("iron-plate") == 0,
+        "port should never store non-capsule items")
+      check(not remote.call("crot", "port_insert", port_state.unit, "iron-plate", 5),
+        "port_insert should reject non-capsule items")
       port_state.stage = "done"
-      log(string.format("[CROT-TEST] port cleanup verified at tick %d", tick))
+      log(string.format("[CROT-TEST] port filter rejection verified at tick %d", tick))
     end
 
     local quality = port_state.quality
@@ -507,18 +561,57 @@ script.on_nth_tick(10, function()
         local state = remote.call("crot", "port_state", quality.unit)
         check(state ~= nil, "quality port state missing")
         if state.deployed_count >= 1 then
-          local unit = state.deployed[1]
-          quality.drone = unit
-          local drone = ammo_state(unit)
+          local old_unit = state.deployed[1]
+          quality.drone = old_unit
+          local drone = ammo_state(old_unit)
           check(drone and drone.quality == "rare",
             "ported drone did not inherit capsule quality (got "
             .. tostring(drone and drone.quality) .. ")")
+          check(drone.zone_group == nil and drone.zone_center == nil,
+            "port-deployed defend drone should use its own landing-based circle")
+          local expected_zone = string.format("%d:%d:%d:%d",
+            surface.index,
+            math.floor(drone.anchor.x / 8),
+            math.floor(drone.anchor.y / 8),
+            math.floor(drone.defend_radius + 0.5))
+          check(drone.zone_key == expected_zone,
+            "port drone zone key should be anchored at its landing point, got "
+            .. tostring(drone.zone_key) .. " expected " .. expected_zone)
+
+          -- 换装会改 unit_number：港口部署表必须随之 rekey，
+          -- 否则本港统计归零、召回找不到无人机。
+          local swapped = remote.call("crot", "swap", old_unit, "mk2")
+          check(type(swapped) == "number", "mk2 swap failed")
+          check(remote.call("crot", "entity", old_unit) == nil,
+            "old unit_number should be gone after swap")
+          local after_swap = remote.call("crot", "port_state", quality.unit)
+          check(after_swap and after_swap.deployed_count == 1,
+            "port deployed count lost after mk2 swap")
+          check(after_swap.deployed[1] == swapped,
+            "port deployed table not rekeyed after mk2 swap")
+          local swapped_state = ammo_state(swapped)
+          check(swapped_state and swapped_state.quality == "rare",
+            "swapped port drone lost rare quality")
+          check(swapped_state.port_unit_number == quality.unit,
+            "swapped port drone lost its port association")
+          quality.drone = swapped
+          quality.drones_before = remote.call("crot", "state").drones
+
+          -- 拉回港口旁边，保证它在召回半径内（测试运行时它可能已经追敌走远）。
+          local port_entity_for_recall = remote.call("crot", "port_entity", quality.unit)
+          local swapped_entity = remote.call("crot", "entity", swapped)
+          check(swapped_entity ~= nil, "swapped drone entity missing")
+          swapped_entity.teleport({
+            x = port_entity_for_recall.position.x + 4,
+            y = port_entity_for_recall.position.y + 4,
+          })
+
           local recalled, skipped = remote.call("crot", "port_recall", quality.unit)
           check(recalled == 1 and skipped == 0,
             "port recall expected 1/0, got " .. tostring(recalled) .. "/" .. tostring(skipped))
           quality.stage = "wait_recall"
           quality.recall_tick = tick
-          log(string.format("[CROT-TEST] quality port deployed rare drone, recall started at tick %d", tick))
+          log(string.format("[CROT-TEST] quality port deployed+swapped rare drone, recall started at tick %d", tick))
         elseif tick > 700 then
           error("[CROT-TEST FAIL] quality port never deployed a drone")
         end
@@ -536,8 +629,73 @@ script.on_nth_tick(10, function()
           quality = "rare",
         })
         check(returned >= 1, "recalled rare capsule was not returned to the port")
+        check(state.recall_pending == 0, "recall projectile should have landed")
+        local after_state = remote.call("crot", "state")
+        log(string.format("[CROT-TEST] recall drone count before=%d after=%d",
+          quality.drones_before, after_state.drones))
+        check(after_state.drones == quality.drones_before - 1,
+          "recall should not leave an extra drone behind (before="
+          .. tostring(quality.drones_before) .. " after=" .. tostring(after_state.drones) .. ")")
         quality.stage = "done"
         log(string.format("[CROT-TEST] quality port recall verified at tick %d", tick))
+      end
+    end
+
+    local multi = port_state.multi
+    if multi then
+      if multi.stage == "wait_deploy" then
+        local state = remote.call("crot", "port_state", multi.unit)
+        if state and state.deployed_count >= 5 then
+          if multi.last_count ~= state.deployed_count then
+            multi.last_count = state.deployed_count
+            multi.stable_tick = tick
+          elseif tick - (multi.stable_tick or tick) >= 30 then
+            multi.units = state.deployed
+            multi.count = state.deployed_count
+            -- 全部叠到港口旁边同一点（部署半径 16 格内）：召回必须收回全部。
+            for _, unit_number in ipairs(multi.units) do
+              local entity = remote.call("crot", "entity", unit_number)
+              check(entity ~= nil, "multi-recall drone entity missing")
+              entity.teleport({
+                x = multi.position.x + 4,
+                y = multi.position.y + 4,
+              })
+            end
+
+            local recalled, skipped = remote.call("crot", "port_recall", multi.unit)
+            check(recalled == multi.count and skipped == 0,
+              "port recall should recall ALL drones inside radius, got "
+              .. tostring(recalled) .. "/" .. tostring(skipped) .. " expected " .. tostring(multi.count))
+            multi.stage = "wait_recall"
+            multi.recall_tick = tick
+            log(string.format("[CROT-TEST] multi-recall: recalled %d/%d stacked drones inside deploy radius at tick %d",
+              recalled, recalled + skipped, tick))
+          end
+        elseif tick > 200 then
+          error("[CROT-TEST FAIL] multi-recall port never deployed 5 drones")
+        end
+
+      elseif multi.stage == "wait_recall" and tick >= (multi.recall_tick or 0) + 180 then
+        local state = remote.call("crot", "port_state", multi.unit)
+        check(state and state.deployed_count == 0, "multi-recall left drones deployed")
+        check(state.recall_pending == 0, "multi-recall projectiles should have landed")
+        for _, unit_number in ipairs(multi.units) do
+          check(remote.call("crot", "entity", unit_number) == nil,
+            "multi-recalled drone entity still exists")
+        end
+
+        local entity = remote.call("crot", "port_entity", multi.unit)
+        local inv = entity.get_inventory(defines.inventory.chest)
+        local total_returned = 0
+        for _, capsule in ipairs({ "defender-unit-capsule", "sentry-unit-capsule", "destroyer-unit-capsule" }) do
+          total_returned = total_returned + inv.get_item_count(capsule)
+        end
+        check(total_returned == multi.count,
+          "multi-recall should return all " .. tostring(multi.count)
+          .. " capsules, got " .. tostring(total_returned))
+        multi.stage = "done"
+        log(string.format("[CROT-TEST] multi-recall verified: all %d drones inside radius recalled at tick %d",
+          multi.count, tick))
       end
     end
   end
@@ -553,6 +711,8 @@ script.on_nth_tick(10, function()
     check(port_state and port_state.stage == "done", "port scenario not done")
     check(port_state and port_state.quality and port_state.quality.stage == "done",
       "port quality/recall scenario not done")
+    check(port_state and port_state.multi and port_state.multi.stage == "done",
+      "port multi-recall scenario not done")
 
     local state = remote.call("crot", "state")
     check(state.drones >= 3, "drone count self-check failed")

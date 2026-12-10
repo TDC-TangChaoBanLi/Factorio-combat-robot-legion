@@ -303,7 +303,7 @@ local function open_gui(player)
   UI.label(frame, "crot-commander-counts-1", caption1, UI.COLOR.accent)
   UI.label(frame, "crot-commander-counts-2", caption2, UI.COLOR.muted)
 
-  -- 固定在屏幕右侧贴边；纵向放在屏幕约 30% 处（原来 18% 太靠上，会顶到小地图）。
+  -- 固定在屏幕右侧贴边；纵向放在屏幕约 50% 处。
   -- location 的单位是物理显示像素（不是 display_resolution / display_scale 的 GUI 单位），
   -- 所以面板宽度要先乘 display_scale，否则 4K + 200% 缩放时会停在屏幕中间。
   local resolution = player.display_resolution
@@ -311,7 +311,7 @@ local function open_gui(player)
   local screen_width = resolution.width
   local screen_height = resolution.height
   local x = math.max(8, screen_width - PANEL_WIDTH * scale)
-  local y = math.max(80, math.floor(screen_height * 0.30))
+  local y = math.max(80, math.floor(screen_height * 0.50))
   frame.location = { x = x, y = y }
 end
 

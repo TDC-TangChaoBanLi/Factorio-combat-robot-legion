@@ -1,4 +1,28 @@
 ---------------------------------------------------------------------------------------------------
+Version: 1.0.1
+Date: 2026-12-10
+  Info:
+    - 无人机港 6 个槽现在可以任意混放三种无人机胶囊（任意品质），不再按型号每型 2 格；
+      库存改为引擎级可过滤容器：每槽始终挂三种胶囊之一的过滤器，空槽自动轮转，
+      机械臂 / 玩家 Z 键 / 脚本都无法放入其它物品（不再"先放入再退回背包"）。
+    - 港口面板打开时按 Z 放入胶囊、机械臂输入、部署/召回后，库存和本港部署统计会立即/周期刷新。
+    - 修复 mk2/mk3 换装后港口部署表丢失、本港统计显示 0、召回提示"没有可召回的无人机"；
+      读档时还会按无人机记录修复旧版本丢失的港口归属。
+    - 召回改用专用投掷物 + 脚本落地事件：落地不再创建临时无人机，修复"召回后多出一架可操控无人机"；
+      超时/失效时先销毁投掷物再补发胶囊，避免重复。
+    - 港口部署的防御无人机改为按各自落点画防御圈；指令器批量防御仍共用一个圆。
+    - 修复无人机港面板只能用 × 关闭、按 E 会弹出玩家背包的问题：面板现在注册为 player.opened，
+      E/Esc 或打开其它容器/界面会先关闭港口面板。
+    - 修复无人机港“召回无人机”在半径内有多架时只召回一架的问题：现在召回部署半径内的全部本港无人机。
+  Changes:
+    - feat(port): dynamic per-slot capsule filters, any-slot stock, filter-aware UI
+    - fix(port): register panel as player.opened so E/Esc closes it
+    - fix(port): recall all drones deployed by the port, not just nearby ones
+    - fix(port): refresh panel counts, rekey port.deployed on mk upgrades, repair old saves
+    - fix(recall): script-effect recall projectiles, no duplicate drone, safer timeout delivery
+    - fix(markers): port drones use landing-anchored defense circles
+
+---------------------------------------------------------------------------------------------------
 Version: 1.0.0
 Date: 2026-12-09
   Info:

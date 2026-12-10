@@ -36,6 +36,18 @@ M.capsule = {
   destroyer = "destroyer-unit-capsule",
 }
 
+-- 召回投掷物：不能复用部署投掷物（部署投掷物落地会 create-entity 出无人机）。
+-- 召回投掷物只用 script 效果通知落地，按“机型 × 目标类型”各一个原型。
+M.RECALL_TARGET_KINDS = { "port", "player" }
+
+function M.recall_projectile(model, target_kind)
+  return "crot-recall-" .. model .. "-" .. target_kind
+end
+
+function M.recall_effect_id(model, target_kind)
+  return "crot-recall:" .. model .. ":" .. target_kind
+end
+
 -- 武器名（配置里的 key）、gun / 弹药原型名、光束原型名
 M.WEAPONS = { "mg", "laser", "arc" }
 

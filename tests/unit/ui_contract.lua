@@ -19,6 +19,7 @@ local M = {}
 local function new_element(name)
   local element = {
     name = name or "",
+    valid = true,
     style = {},
     value = 0,
     children = {},
@@ -106,7 +107,7 @@ function M.run()
     maximum_following_robot_count = 0,
   }
 
-  -- 港口 6 格普通容器（2 排 × 3 格）
+  -- 港口 6 格可过滤容器（2 排 × 3 格）
   local inventory = {}
   for i = 1, 6 do inventory[i] = { valid_for_read = false } end
   inventory.supports_filters = function() return false end
@@ -244,6 +245,37 @@ function M.run()
     T:eq(find(port_frame, "crot-port-mode-patrol"), nil, "port has no patrol mode")
     T:eq(find(port_frame, "crot-port-mode-defend").spec.enabled, false, "port current mode disabled")
     T:eq(find(port_frame, "crot-port-mode-attack").spec.enabled, true, "port attack mode enabled")
+
+    -- 动态刷新回归：update_dynamic 必须递归查找嵌套控件（frame[name] 只查直接子元素）。
+    -- 否则面板打开期间 Z 键/机械臂放入胶囊、部署/召回后数字都不会变。
+    port_frame.name = "crot-port-ui"
+    player.gui.screen["crot-port-ui"] = port_frame
+    storage.crot.ui[1] = { kind = "port", unit_number = 99 }
+    storage.crot.drone[42] = { unit_number = 42, model = "defender" }
+    port.deployed[42] = { valid = true }
+    inventory[1] = {
+      valid_for_read = true,
+      name = "defender-unit-capsule",
+      count = 3,
+      quality = { name = "normal" },
+    }
+    DronePort.refresh_ui()
+    T:eq(find(port_frame, "crot-port-slot-1").spec.number, 3, "port slot count refreshes")
+    T:eq(find(port_frame, "crot-port-stock-heading").caption[2], 1,
+      "port used slot count refreshes")
+    T:eq(find(port_frame, "crot-port-stat-defender").caption[3], "1",
+      "port defender stat refreshes")
+    T:eq(find(port_frame, "crot-port-stat-total").caption[2], 1,
+      "port total deployed count refreshes")
+    storage.crot.ui[1] = nil
+
+    -- 港口面板必须注册为 player.opened：E/Esc 和"打开其它容器"都会先关掉它，
+    -- 否则原版会把玩家背包一并弹出来，面板只能用 × 关闭。
+    DronePort.open(other_player, port)
+    T:eq(other_player.opened, other_player.gui.screen["crot-port-ui"],
+      "port panel must register itself as player.opened")
+    DronePort.close(other_player)
+    T:eq(other_player.opened, nil, "port close must clear player.opened")
 
     -- /crot-ui-selftest 构件
     T:truthy(UI.selftest(player), "UI selftest runs")

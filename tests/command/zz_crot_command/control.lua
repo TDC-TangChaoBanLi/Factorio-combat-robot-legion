@@ -339,6 +339,7 @@ script.on_nth_tick(10, function()
       player.position.x, player.position.y,
       distance(state(near[1]).position, player.position),
       distance(state(far).position, player.position)))
+    local drones_before = remote.call("crot", "state").drones
     check(remote.call("crot", "commander_click", "recall"), "recall click failed")
     -- 召回二次确认是逐用户设置：默认开时第一次只进入确认态，再点一次才执行。
     if remote.call("crot", "entity", near[1]) ~= nil then
@@ -359,6 +360,7 @@ script.on_nth_tick(10, function()
       near = near,
       far = far,
       tick = tick,
+      drones_before = drones_before,
     }
     storage.stage = "recall_wait"
     log("[CROT-COMMAND] recall radius filtering ok at tick " .. tick)
@@ -371,6 +373,12 @@ script.on_nth_tick(10, function()
       local returned = inv and inv.get_item_count("defender-unit-capsule") or 0
       check(returned >= 3, "recalled capsules did not reach the player inventory")
     end
+
+    local after = remote.call("crot", "state")
+    check(after.drones == storage.recall.drones_before - 3,
+      "recall left an extra drone behind (before=" .. tostring(storage.recall.drones_before)
+      .. " after=" .. tostring(after.drones) .. ")")
+    check(after.recall_pending == 0, "recall projectiles should have landed")
     storage.stage = "done"
     log("[CROT-COMMAND] recall capsule delivery ok at tick " .. tick)
   end

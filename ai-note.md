@@ -232,3 +232,18 @@ because it is null`，行号与实际文件行号对不上。`Get-Content` 里�
 - **不要批量替换内部 `crot-` 前缀**：它已经进入原型名、设置键、locale 键、storage 和
   蓝图；这些是历史命名空间，对玩家不可见。改名只动对外 `name`/`title`/资源命名空间。
 - 改 `name` 属于破坏性变更，版本号应至少跨到 `1.0.0`，changelog 写清"旧存档不兼容"。
+
+## 9. 港口库存 / 召回 / 换装
+
+- **`frame[name]` 只查直接子元素**：港口面板的库存格、本港统计、自动按钮都在 flow/table 里，
+  刷新时必须用递归 `find_element`；否则面板打开期间 Z 键/机械臂输入、部署/召回后数字永远不变。
+- **原生库存过滤器是"每槽一个单一物品"**：没有物品分类/多物品过滤器。6 格任意混放三种胶囊
+  只能做动态单槽过滤器（`inventory_type = "with_filters_and_bar"` + 有物品的槽锁定、空槽轮转、
+  玩家光标/附近机械臂手持物优先）。普通容器只能"接收后清出"，不要再用。
+- **召回不要复用部署投掷物**：部署投掷物落地会 `create-entity` 出无人机，靠
+  `on_trigger_created_entity` 的 `event.source` 身份去销毁不可靠，会留下复制无人机。
+  用专用投掷物 + `script` 触发效果（`on_script_trigger_effect`），落地只投递胶囊；
+  超时/失效时先销毁投掷物再补发。
+- **换装会改 `unit_number`**：`port.deployed`、`sortie.users`、巡逻航线都要 rekey；
+  否则港口统计归零、召回找不到无人机。`record.port_unit_number` 是长期归属，不要在
+  `prepare_mode` 里清掉；读档时 `scan_all_ports` 应能按记录反向补齐旧存档的部署表。

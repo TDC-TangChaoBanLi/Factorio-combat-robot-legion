@@ -171,6 +171,7 @@ total_failed = total_failed + T:report()
 -- ============================================================
 total_failed = total_failed + require("tests.unit.ai_math").run()
 total_failed = total_failed + require("tests.unit.ammo").run()
+total_failed = total_failed + require("tests.unit.port_filters").run()
 
 -- ============================================================
 -- 7. UI 渲染契约（LuaJIT + GUI mock；无头环境没有玩家，只能测到渲染层）

@@ -153,7 +153,7 @@ S[#S + 1] = {
   maximum_value = 512,
   order = "b4",
 }
--- 港口部署半径（格）；默认 16。部署随机落点与"召回无人机"都用它。
+-- 港口部署/召回半径（格）；默认 16。部署随机落点与"召回无人机"都用它。
 S[#S + 1] = {
   type = "int-setting",
   name = "crot-port-deploy-radius",

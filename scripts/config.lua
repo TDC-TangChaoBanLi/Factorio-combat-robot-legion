@@ -75,6 +75,9 @@ C.ammo_sweep_queue_limit = 64  -- 待清扫队列上限
 C.player_ammo_sweep_interval = 300 -- 玩家库存扫描间隔（tick）
 C.port_ammo_sweep_interval = 300   -- 港口库存扫描间隔（tick）
 
+-- 港口库存过滤：空槽在三种胶囊之间轮转的间隔（tick）
+C.port_filter_rotate_ticks = 30
+
 -- 无人机港：部署/召回半径兜底（优先读 crot-port-deploy-radius）
 C.port_radius_default = 16
 

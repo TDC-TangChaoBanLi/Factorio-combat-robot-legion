@@ -2,9 +2,11 @@
   无人机港（阶段 4）：2×2 容器建筑。
 
   为什么用 container 而不是 assembling-machine（与 v1 方案的差异）：
-    assembling-machine 必须有 fixed_recipe 才能定义输入槽位，会让玩家看到一个
-    虚假的配方界面；而 2.1 的原版箱子（wooden/iron/steel-chest）已经支持
-    circuit_connector，容器完全够用。代价是不耗电，换来的是干净的交互。
+    assembling-machine / furnace / lab / 炮塔都有配方、燃料、科技包或弹药类别的硬限制，
+    无法提供 6 个任意混放的普通槽位；container 是唯一合适的通用仓库。
+    代价是每个槽的过滤器只能指定单一物品，所以运行期用 scripts/port_filters.lua
+    动态维护"每槽三种胶囊之一"的过滤器：有胶囊的槽锁定、空槽轮转，从而 6 格都能放
+    任意胶囊，同时由引擎直接拒绝其它物品。
 
   电路网络：容器自带"读内容物"，所以能直接把三种胶囊库存输出到信号网络；
   "已部署数量"没有原生信号通道（容器不支持自定义信号），改为在 GUI 里显示。
@@ -32,9 +34,12 @@ local port = {
   open_sound = { filename = "__base__/sound/open-close/roboport-open.ogg", volume = 0.5 },
   close_sound = { filename = "__base__/sound/open-close/roboport-close.ogg", volume = 0.4 },
   impact_category = "metal",
-  -- 6 格 = 2 排 × 3 个；每格一种胶囊（可带品质），最多堆叠 100。
+  -- 6 格 = 2 排 × 3 个；6 个槽可任意混放三种胶囊，每格最多堆叠 100。
   inventory_size = 6,
-  inventory_type = "normal",
+  -- 可过滤库存（类似货运车厢）。运行时由 scripts/port_filters.lua 动态维护：
+  -- 每个槽始终是三种无人机胶囊之一的过滤器（非胶囊由引擎直接拒绝），
+  -- 空槽在三种胶囊之间轮转，所以 6 个槽可以任意混放三种胶囊。
+  inventory_type = "with_filters_and_bar",
   -- 注意：layers 模式下每个 layer 自己带 scale/shift；不要只在 picture 上写 scale。
   picture = {
     layers = {

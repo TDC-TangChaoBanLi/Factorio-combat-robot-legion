@@ -4,15 +4,15 @@
 
 `Factorio 2.1` · `单人 / 多人` · `不依赖 Space Age / Quality` · `MIT`
 
-当前版本 **1.0.0** · 需要 Factorio **2.1.7+**
+当前版本 **1.0.1** · 需要 Factorio **2.1.7+**
 
 [English version ↓](#english)
 
 ![三种机型：防御者 / 哨兵 / 歼灭者 / Defender, Sentry and Destroyer](docs/images/hero.png)
 
-*图 1：三种机型同场（占位图，替换说明见 [docs/images/README.md](docs/images/README.md)）。*
+*图 1：三种机型
 
-*Fig. 1: the three chassis side by side (placeholder; see [docs/images/README.md](docs/images/README.md)).*
+*Fig. 1: the three chassis 
 
 把原版三种一次性战斗机器人，重做成 **9 种可以长期部署的战斗无人机**：
 三种机型 × 三个等级，四种可切换行为 + 一个隐藏移动模式，配上 **无人机港** 和 **无人机指令器**。
@@ -32,7 +32,7 @@
 - **防御有范围圈**：范围内出现敌人会主动接近/盘旋，清空后回守卫点
 - **巡逻有共享航线**：一条带序号的地面航线，不是每架各画一条
 - **交战走位叠加在所有模式上**：边跟随 / 边前进 / 边巡逻都能边打边走位
-- **无人机港**：2×2 建筑、6 格普通容器、品质部署、自动部署、半径召回、电路读库存
+- **无人机港**：2×2 建筑、6 格过滤容器（只接受三种无人机胶囊）、品质部署、自动部署、半径内全部召回、电路读库存
 - **无人机指令器**：快捷栏生成、框选无人机、批量阵列命令、路径预览
 - **点击无人机** 打开只读面板：模式、血量、武器伤害/射程、内置弹药、攻击/防御状态
 - **可维修 / 可回收 / 可蓝图化**：建设机器人能修；默认挖掉回收为对应胶囊；蓝图里的隐藏物品能重新放出无人机
@@ -52,7 +52,7 @@
 
 `Factorio 2.1` · `Single-player / multiplayer` · `No Space Age / Quality required` · `MIT`
 
-Version **1.0.0** · Requires Factorio **2.1.7+**
+Version **1.0.1** · Requires Factorio **2.1.7+**
 
 Rebuild the three one-shot vanilla combat robots into **9 permanent combat drones**:
 three chassis × three tiers, four switchable behaviors plus a hidden Move mode, with a **Drone Port** and a **Drone Commander**.
@@ -176,20 +176,21 @@ This mod replaces them with **`spider-vehicle` drones that have no lifetime time
 
 ## 无人机港
 
-![无人机港面板：6 格普通容器、部署统计、模式与召回](docs/images/drone-port-ui.png)
+![无人机港面板：6 格过滤容器、部署统计、模式与召回](docs/images/drone-port-ui.png)
 
 *图 4：无人机港面板（游戏内实拍）。6 个真实容器格，支持普通容器的左键/右键/Shift 操作。*
 
 - **2×2 建筑**，工业风 bpy 渲染模型，部署时播放 16 帧舱门开合动画；舱门完全打开后才释放胶囊。
-- **6 格普通容器**（2 排 × 3 格，每格最多堆叠 100 个），机械臂 / 物流机器人把胶囊送进去即可；
-  胶囊品质显示在图标左下角，部署后无人机保持同品质。非胶囊物品会被定期清出并尽量归还。
+- **6 格过滤容器**（2 排 × 3 格，每格最多堆叠 100 个）：6 个槽可以任意混放三种胶囊，某一型可以占满全部 6 格；
+  机械臂 / 玩家 Z 键都无法放入其它物品（引擎级过滤，不再"先放入再退回背包"）。
+  胶囊品质显示在图标左下角，部署后无人机保持同品质；旧存档里残留的非胶囊物品会在打开/维护时清出。
 - 每 `crot-port-deploy-interval`（默认 300 tick = 5 秒，最小 30）尝试部署一架：
   - 按库存比例加权随机选胶囊（含品质），在全局 `crot-port-deploy-radius`（默认 16 格，5~200）内随机找空位；
   - 按该势力**已研究的最高 mk** 生成；
   - 新部署模式可选**防御 / 攻击**；防御以实际落点为守卫点；
   - 达到全局部署上限或本港上限（`crot-port-deploy-cap`，默认 0 = 不限）时暂停。
 - **攻击集结覆盖**：港口面板可以给本港设置“集结数量”，只影响本港后续部署的无人机；点“默认”恢复跟随全局 `crot-attack-gather`。
-- **召回无人机**：只召回本港部署、且位于部署半径内的无人机；它们变成胶囊飞回港口库存，半径外的保持部署并提示数量。
+- **召回无人机**：召回部署半径内的**全部**本港无人机；它们变成胶囊飞回港口库存，半径外的保持部署并提示数量。
 - **自动部署**开关；面板显示“全局已部署 / 全局上限”和本港 2×2 部署统计。
 - 港口自带容器“读内容物”，三种胶囊库存可直接输出到电路网络。
 - 港口被拆除/摧毁：库存掉落，已部署无人机保留并转为防御。

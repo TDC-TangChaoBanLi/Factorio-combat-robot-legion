@@ -84,13 +84,7 @@ remote.add_interface("crot", {
   port_insert = function(unit_number, capsule, count, quality)
     local port = storage.crot.port[unit_number]
     if not (port and port.entity and port.entity.valid) then return false end
-    local inventory = port.entity.get_inventory(defines.inventory.chest)
-    if not inventory then return false end
-    return (inventory.insert({
-      name = capsule,
-      count = count or 1,
-      quality = quality or "normal",
-    }) or 0) > 0
+    return DronePort.insert_capsules(port, capsule, count or 1, quality or "normal") > 0
   end,
 
   --- 测试/调试：立即尝试部署一次（不等部署间隔）
@@ -101,11 +95,19 @@ remote.add_interface("crot", {
     return true
   end,
 
-  --- 测试/调试：召回港口部署半径内的无人机
+  --- 测试/调试：召回部署半径内的本港无人机
   port_recall = function(unit_number)
     local port = storage.crot.port[unit_number]
     if not port then return 0, 0 end
     return DronePort.recall(port)
+  end,
+
+  --- 测试/调试：开关某个港口的自动部署（不影响手动部署/召回）
+  port_set_auto = function(unit_number, enabled)
+    local port = storage.crot.port[unit_number]
+    if not port then return false end
+    port.auto_deploy = enabled and true or false
+    return true
   end,
 
   --- 测试/调试：港口部署数量/统计/召回中的投掷物
@@ -276,6 +278,9 @@ remote.add_interface("crot", {
       defend_radius = Targeting.aggro_radius(),
       attack_radius = Targeting.attack_radius(),
       zone_key = record.zone_key,
+      zone_group = record.zone_group,
+      zone_center = record.zone_center and { x = record.zone_center.x, y = record.zone_center.y } or nil,
+      port_unit_number = record.port_unit_number,
       waypoint_index = record.waypoint_index,
       waypoint_count = #record.waypoints,
       waypoints = record.waypoints,
@@ -534,6 +539,7 @@ remote.add_interface("crot", {
       ports = #storage.crot.port_list,
       deployed = Capacity.count(force.name, game.surfaces[1].index),
       limit = Capacity.deploy_limit(force),
+      recall_pending = Recall.pending_count(),
     }
   end,
 })
@@ -695,7 +701,10 @@ script.on_configuration_changed(on_configuration_changed)
 -- on_player_used_spidertron_remote；选择集变化没有事件，由 Commander.tick 每 tick 同步。
 -- 光标持有指令器时面板常驻；取消指令器（清空光标/换物品）时面板与选择状态一起清掉。
 script.on_event(defines.events.on_player_used_spidertron_remote, Commander.on_player_used_spidertron_remote)
-script.on_event(defines.events.on_player_cursor_stack_changed, Commander.on_player_cursor_stack_changed)
+script.on_event(defines.events.on_player_cursor_stack_changed, function(event)
+  Commander.on_player_cursor_stack_changed(event)
+  DronePort.on_player_cursor_stack_changed(event)
+end)
 script.on_event(defines.events.on_player_joined_game, function(event)
   Commander.on_player_joined_game(event)
   Markers.refresh_visibility()
@@ -720,7 +729,7 @@ end)
 
 -- 胶囊投掷物落地时由 projectile 的 create-entity 触发：注册 + 按科技升级到最高 mk
 script.on_event(defines.events.on_trigger_created_entity, function(event)
-  -- 召回投掷物：引擎也会 create-entity 出一架临时无人机，这里先销毁并投递胶囊。
+  -- 旧存档兼容：旧版召回使用部署胶囊投掷物，落地会创建临时无人机。
   if Recall.consume(event) then return end
 
   local source = event.source
@@ -742,6 +751,11 @@ script.on_event(defines.events.on_trigger_created_entity, function(event)
       Upgrade.swap_one(unit_number, wanted_mk)
     end
   end
+end)
+
+-- 召回专用投掷物落地：脚本事件直接投递胶囊，不创建任何临时实体。
+script.on_event(defines.events.on_script_trigger_effect, function(event)
+  Recall.on_script_trigger_effect(event)
 end)
 
 -- ============================================================

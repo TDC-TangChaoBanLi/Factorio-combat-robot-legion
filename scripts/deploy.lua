@@ -299,7 +299,8 @@ function M.prepare_mode(record, entity)
   Markers.release_zone(record)
   record.zone_group = nil
   record.zone_center = nil
-  record.port_unit_number = nil
+  -- port_unit_number 是"由哪个港口部署"的长期归属：玩家改模式不解除归属，
+  -- 否则换装/港口召回会找不到港口。港口被拆/召回时由 DronePort 清除。
   clear_move(record)
   record.arrived_tick = nil
   record.last_destination = nil
@@ -481,6 +482,23 @@ function M.register_no_side_effects(entity, old_record, mk)
     follow_cleared = old_record.follow_cleared,
   }
 
+  -- 港口部署表按 unit_number 索引：换装后必须把旧编号换成新编号，
+  -- 否则港口面板统计/召回会丢失这架无人机。
+  local port = old_record.port_unit_number and storage.crot.port[old_record.port_unit_number]
+  if not port then
+    -- 旧存档/手动改模式可能没有 port_unit_number；按部署表反查一次。
+    for _, candidate in pairs(storage.crot.port) do
+      if candidate.deployed[old_unit_number] then
+        port = candidate
+        break
+      end
+    end
+  end
+  if port then
+    port.deployed[old_unit_number] = nil
+    port.deployed[unit_number] = entity
+  end
+
   -- sortie.users 按 unit_number 索引：换装后必须把旧编号换成新编号，
   -- 否则 sortie 的引用计数永远减不掉。
   if old_record.sortie then
@@ -504,6 +522,12 @@ end
 function M.unregister(unit_number)
   local record = storage.crot.drone[unit_number]
   if not record then return end
+
+  -- 港口部署表：死亡/被挖/召回后立即从本港统计中移除。
+  local port = record.port_unit_number and storage.crot.port[record.port_unit_number]
+  if port then
+    port.deployed[unit_number] = nil
+  end
 
   Targeting.release(record)
   Markers.release_zone(record)
