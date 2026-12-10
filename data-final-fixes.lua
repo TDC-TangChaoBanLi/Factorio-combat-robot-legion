@@ -172,6 +172,8 @@ if A.flag("crot-debug-print-balance", false) then
   check("technology", Models.TECH.upgrade2)
   check("technology", Models.TECH.upgrade3)
   check("shortcut", "give-crot-drone-commander")
+  check("custom-input", "give-crot-drone-commander")
+  check("mouse-cursor", "crot-commander-cursor")
 
   -- 6 个召回专用投掷物（3 机型 × port/player），不能再用部署投掷物召回。
   for _, model in ipairs(Models.MODELS) do
@@ -181,7 +183,7 @@ if A.flag("crot-debug-print-balance", false) then
   end
 
   if #missing == 0 then
-    log("[crot] prototype self-check: OK (9 drones, 3 guns, 9 ammo, 6 beams, 3 recipes, 3 techs, port hatch, drone layer, 6 recall projectiles)")
+    log("[crot] prototype self-check: OK (9 drones, 3 guns, 9 ammo, 6 beams, 3 recipes, 3 techs, port hatch, drone layer, 6 recall projectiles, commander cursor + shortcut)")
   else
     log("[crot] prototype self-check: MISSING -> " .. table.concat(missing, ", "))
   end

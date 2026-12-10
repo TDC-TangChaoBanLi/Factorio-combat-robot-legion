@@ -18,6 +18,8 @@ graphics/icons/crot-badge-*.png       drone / mk2 / mk3 overlays (32px)
 graphics/icons/crot-badge-big.png     overlay for 256px technology icons
 graphics/icons/crot-mode-*.png        transparent GUI glyphs (32px)
 graphics/icons/<model>-icon.png       minimap silhouettes (64px)
+graphics/icons/crot-commander-icon.png item icon: destroyer silhouette (64px)
+graphics/icons/crot-commander-cursor.png mouse cursor: joystick remote (48px)
 graphics/icons/ammo-*.png             grayscale ammo glyphs (64px)
 graphics/icons/weapon-*.png           colored weapon glyphs (64px)
 graphics/generated-manifest.txt       checked by tools/check-assets.ps1
@@ -299,6 +301,62 @@ def minimap_icon(model, accent, size=64):
     return img
 
 
+def commander_icon(size=64):
+    """Item icon: destroyer drone silhouette (red chassis, six legs, core)."""
+    s = size * SS
+    img = Image.new("RGBA", (s, s), (0, 0, 0, 0))
+    layer = Image.new("RGBA", (s, s), (0, 0, 0, 0))
+    d = ImageDraw.Draw(layer)
+
+    _drone_silhouette(d, s, None, s * 0.36, BEACON, (255, 228, 210), outline=OUTLINE)
+
+    outline = layer.filter(ImageFilter.MaxFilter(7))
+    img.alpha_composite(outline)
+    img.alpha_composite(layer)
+    return img
+
+
+def commander_cursor(size=48):
+    """Mouse cursor: a compact joystick remote in the vanilla spidertron-remote style."""
+    s = size * SS
+    img = Image.new("RGBA", (s, s), (0, 0, 0, 0))
+    u = s / float(size)
+
+    shadow = Image.new("RGBA", (s, s), (0, 0, 0, 0))
+    sd = ImageDraw.Draw(shadow)
+    sd.ellipse([8 * u, 26 * u, 40 * u, 46 * u], fill=(0, 0, 0, 120))
+    img.alpha_composite(shadow.filter(ImageFilter.GaussianBlur(s * 0.018)))
+
+    d = ImageDraw.Draw(img)
+    width = max(2, int(1.5 * u))
+
+    # Base plate + brass rim.
+    d.rounded_rectangle([9 * u, 25 * u, 39 * u, 45 * u], radius=4 * u,
+                        fill=IRON, outline=OUTLINE, width=width)
+    d.rounded_rectangle([11 * u, 27 * u, 37 * u, 43 * u], radius=3 * u,
+                        fill=(70, 72, 68), outline=STEEL_DARK, width=max(1, int(u)))
+    d.arc([12 * u, 28 * u, 36 * u, 42 * u], start=200, end=340,
+          fill=BRASS, width=max(1, int(u)))
+
+    # Joystick socket, stick and red knob.
+    d.ellipse([18 * u, 22 * u, 30 * u, 34 * u], fill=IRON_DARK,
+              outline=BRASS, width=width)
+    d.ellipse([20 * u, 24 * u, 28 * u, 32 * u], fill=(52, 53, 49),
+              outline=OUTLINE, width=max(1, int(u)))
+    d.polygon([(22 * u, 25 * u), (26 * u, 25 * u), (25 * u, 11 * u), (23 * u, 11 * u)],
+              fill=STEEL, outline=OUTLINE)
+    d.line([(23.5 * u, 23 * u), (23.5 * u, 12 * u)], fill=STEEL_LIGHT,
+           width=max(1, int(u)))
+    d.ellipse([20 * u, 5 * u, 28 * u, 13 * u], fill=BEACON,
+              outline=OUTLINE, width=width)
+    d.ellipse([22 * u, 7 * u, 25 * u, 10 * u], fill=(255, 170, 140))
+
+    # Small status light on the base.
+    d.ellipse([23 * u, 36 * u, 26 * u, 39 * u], fill=HAZARD,
+              outline=OUTLINE, width=max(1, int(u)))
+    return img
+
+
 # ---------------------------------------------------------------- ammo icons (grayscale)
 def ammo_icon(kind):
     """64px grayscale ammo glyphs (bullet / laser / arc). No vanilla art copied."""
@@ -435,6 +493,15 @@ def build_all():
         img = minimap_icon(model, accent)
         save_icon(f"{model}-icon.png", img, 64)
         preview.append((f"map-{model}", img, 64))
+
+    # Commander item icon (destroyer silhouette) + mouse cursor (joystick remote).
+    img = commander_icon()
+    save_icon("crot-commander-icon.png", img, 64)
+    preview.append(("commander-icon", img, 64))
+
+    img = commander_cursor()
+    save_icon("crot-commander-cursor.png", img, 48)
+    preview.append(("commander-cursor", img, 48))
 
     # The 2x2 drone port building + hatch animation are rendered by
     # tools/gen-port.py (bpy).  Keep them in the manifest so check-assets

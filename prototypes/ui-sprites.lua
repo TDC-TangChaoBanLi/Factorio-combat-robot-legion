@@ -26,6 +26,15 @@ for _, mode in ipairs(MODE_NAMES) do
   }
 end
 
+-- 指令器鼠标光标：遥控器样式（与物品图标分离）。
+sprites[#sprites + 1] = {
+  type = "mouse-cursor",
+  name = "crot-commander-cursor",
+  filename = Models.icon("crot-commander-cursor.png"),
+  hot_pixel_x = 24,
+  hot_pixel_y = 24,
+}
+
 -- 原版 question-mark 信号图标（120×64 的 mip 条带，第一格 64×64）。
 -- GUI 里缩到 25.6px，作为 help sprite 而不是带背景的大按钮。
 sprites[#sprites + 1] = {

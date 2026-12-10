@@ -233,6 +233,17 @@ script.on_nth_tick(10, function()
     check(route_info.list[1].members == #storage.units, "shared route should include all selected drones")
     check(route_info.list[1].renders > 0, "shared route should create render objects (line + numbered waypoints)")
 
+    -- 地面航点圆/序号必须画在鼠标点击中心，而不是队长的阵列槽位；
+    -- 每架无人机自己的 waypoints 仍按阵列展开（上面的 min_pair_distance 断言）。
+    local route_points = route_info.list[1].waypoints
+    check(route_points and #route_points == 2, "shared route should store click-center waypoints")
+    check(math.abs(route_points[1].x - 20) < 0.01 and math.abs(route_points[1].y - 15) < 0.01,
+      "patrol marker 1 must be at the clicked point, got "
+      .. tostring(route_points[1].x) .. "," .. tostring(route_points[1].y))
+    check(math.abs(route_points[2].x - 30) < 0.01 and math.abs(route_points[2].y - 25) < 0.01,
+      "patrol marker 2 must be at the clicked point, got "
+      .. tostring(route_points[2].x) .. "," .. tostring(route_points[2].y))
+
     -- 左键点空地只更新选择，绝不追加航点
     local before = total_waypoints()
     check(remote.call("crot", "commander_select", {}), "empty left-click failed")

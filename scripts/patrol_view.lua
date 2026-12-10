@@ -130,8 +130,39 @@ function M.new_route(record)
     leader = nil,
     renders = nil,
     count = 0,
+    -- 共享航线的“点击中心”列表：地面上的圆/序号/连线画在这里，
+    -- 而不是队长的 formation 槽位（否则多选时标记会偏到左上/右下）。
+    waypoints = {},
   }
   return key
+end
+
+--- 追加一个共享航线的点击中心。航点标记与航线只认这个列表，
+--- 每架无人机自己的 record.waypoints 仍保存阵列展开后的实际目的地。
+function M.add_waypoint(route_key, position)
+  if not (route_key and position) then return end
+  local route = routes()[route_key]
+  if not route then return end
+
+  if not route.waypoints then
+    -- 旧存档的航线没有中心列表：先用队长的现有航点补齐，保证序号连续。
+    route.waypoints = {}
+    local leader_record = route.leader and storage.crot.drone[route.leader]
+    for _, waypoint in ipairs((leader_record and leader_record.waypoints) or {}) do
+      route.waypoints[#route.waypoints + 1] = { x = waypoint.x, y = waypoint.y }
+    end
+  end
+
+  route.waypoints[#route.waypoints + 1] = { x = position.x, y = position.y }
+end
+
+--- 清除一条共享航线的点击中心（“清除航点”按钮）。
+function M.clear_waypoints(route_key)
+  if not route_key then return end
+  local route = routes()[route_key]
+  if not route then return end
+  route.waypoints = {}
+  clear_route_renders(route)
 end
 
 --- 换装会改变 unit_number：把航线成员/队长引用从旧编号换到新编号。
@@ -225,15 +256,19 @@ local function refresh_route(record, entity)
   local players, visible = Overlays.players_for(
     route.owner_index, route.force_name, Overlays.PATROL)
 
-  if route.renders and route.count == #record.waypoints
+  -- 新航线用点击中心；旧存档没有中心列表时退回队长的实际航点。
+  local waypoints = route.waypoints
+  if not waypoints or #waypoints == 0 then waypoints = record.waypoints end
+
+  if route.renders and route.count == #waypoints
     and route.surface_index == entity.surface.index then
     apply_visibility(route.renders, route.owner_index, route.force_name)
     return
   end
 
   clear_route_renders(route)
-  route.renders = draw_waypoints(record.waypoints, entity.surface, players, visible)
-  route.count = #record.waypoints
+  route.renders = draw_waypoints(waypoints, entity.surface, players, visible)
+  route.count = #waypoints
   route.surface_index = entity.surface.index
 end
 

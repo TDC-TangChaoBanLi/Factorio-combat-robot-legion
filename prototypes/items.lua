@@ -121,7 +121,11 @@ end
 prototypes[#prototypes + 1] = {
   type = "spidertron-remote",
   name = Models.COMMANDER,
-  icons = Models.item_icons("__base__/graphics/icons/artillery-targeting-remote.png"),
+  -- 物品图标 = 歼灭者无人机剪影；鼠标光标单独用遥控器样式（见 mouse_cursor）。
+  icons = {
+    { icon = Models.icon("crot-commander-icon.png"), icon_size = 64 },
+  },
+  mouse_cursor = "crot-commander-cursor",
   subgroup = "crot-drone",
   order = "b-commander",
   stack_size = 1,

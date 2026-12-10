@@ -14,10 +14,19 @@ Date: 2026-12-10
     - 修复无人机港面板只能用 × 关闭、按 E 会弹出玩家背包的问题：面板现在注册为 player.opened，
       E/Esc 或打开其它容器/界面会先关闭港口面板。
     - 修复无人机港“召回无人机”在半径内有多架时只召回一架的问题：现在召回部署半径内的全部本港无人机。
+    - 修复多选无人机设置巡逻航点时，地面航点圆/序号偏移的问题：标记现在画在鼠标点击中心；
+      每架无人机仍按阵列槽位飞向各自落点，实际巡逻位置不变。
+    - 无人机指令器物品图标改为歼灭者无人机剪影；鼠标光标改为遥控器样式，快捷栏图标同步。
+    - 精简指令器提示：取消“右键地面移动”等常驻提示；防御/攻击/巡逻切换、开始/停止/清除航点
+      改为按模式输出短提示。
+    - 新增指令器默认快捷键 Shift+Alt+A；快捷栏改为脚本发放，移除原版蜘蛛机甲遥控器的“手持时”操作提示。
   Changes:
     - feat(port): dynamic per-slot capsule filters, any-slot stock, filter-aware UI
     - fix(port): register panel as player.opened so E/Esc closes it
     - fix(port): recall all drones deployed by the port, not just nearby ones
+    - fix(commander): draw patrol markers at click centers, not formation slots
+    - feat(commander): destroyer silhouette icon, remote mouse cursor, Shift+Alt+A shortcut
+    - fix(commander): concise mode-specific prompts without move hint
     - fix(port): refresh panel counts, rekey port.deployed on mk upgrades, repair old saves
     - fix(recall): script-effect recall projectiles, no duplicate drone, safer timeout delivery
     - fix(markers): port drones use landing-anchored defense circles

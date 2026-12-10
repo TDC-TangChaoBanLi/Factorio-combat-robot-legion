@@ -356,6 +356,8 @@ remote.add_interface("crot", {
         leader = route.leader,
         members = members,
         renders = route.renders and #route.renders or 0,
+        -- 地面标记/序号使用的点击中心（测试断言用）。
+        waypoints = route.waypoints,
       }
     end
     return { routes = #list, list = list }
@@ -701,6 +703,24 @@ script.on_configuration_changed(on_configuration_changed)
 -- on_player_used_spidertron_remote；选择集变化没有事件，由 Commander.tick 每 tick 同步。
 -- 光标持有指令器时面板常驻；取消指令器（清空光标/换物品）时面板与选择状态一起清掉。
 script.on_event(defines.events.on_player_used_spidertron_remote, Commander.on_player_used_spidertron_remote)
+
+-- 快捷栏按钮 / 默认快捷键（Shift+Alt+A）：把指令器放进光标。
+-- 快捷栏与 custom-input 共用同一个 prototype_name；科技门槛在这里统一判断。
+script.on_event(defines.events.on_lua_shortcut, function(event)
+  if event.prototype_name ~= "give-crot-drone-commander" then return end
+
+  local player = game.get_player(event.player_index)
+  if not (player and player.valid) then return end
+
+  local tech = player.force.technologies["defender"]
+  if not (tech and tech.researched) then return end
+
+  local cursor = player.cursor_stack
+  if not cursor then return end
+  if cursor.valid_for_read and cursor.name == Models.COMMANDER then return end
+  cursor.set_stack({ name = Models.COMMANDER, count = 1 })
+end)
+
 script.on_event(defines.events.on_player_cursor_stack_changed, function(event)
   Commander.on_player_cursor_stack_changed(event)
   DronePort.on_player_cursor_stack_changed(event)

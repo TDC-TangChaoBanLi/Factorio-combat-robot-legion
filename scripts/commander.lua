@@ -136,16 +136,11 @@ local function hint_caption(state)
   if state.confirm == "recall" then
     return { "crot.commander-confirm-recall" }
   end
-  local waypoints = total_waypoints(state)
-  if state.pending then
-    -- 巡逻在连续加航点时优先显示已有航点数，而不是一直提示"请选点"。
-    if state.pending == "patrol" and waypoints > 0 then
-      return { "crot.commander-waypoints", waypoints }
-    end
-    return { "crot.commander-point" }
+  if state.pending == "attack" then
+    return { "crot.commander-attack-pick" }
   end
-  if waypoints > 0 then
-    return { "crot.commander-waypoints", waypoints }
+  if state.pending == "patrol" then
+    return { "crot.commander-patrol-pick" }
   end
   return nil
 end
@@ -421,6 +416,11 @@ local function apply_mode(player, state, mode, position)
     end
   end
 
+  -- 共享航线的地面标记用点击中心；每架无人机自己的 waypoints 仍是阵列槽位。
+  if mode == "patrol" and patrol_route then
+    PatrolView.add_waypoint(patrol_route, position)
+  end
+
   for index, unit_number in ipairs(state.units) do
     local record = storage.crot.drone[unit_number]
     local entity = record and entity_of(unit_number, record)
@@ -465,17 +465,17 @@ local function apply_point(player, state, position)
   local touched = apply_mode(player, state, mode, position)
 
   if mode == "patrol" then
-    -- 面板与已选批次保持；允许连续右键添加航点。
+    -- 面板与已选批次保持；允许连续右键添加航点。标记已经画在点击中心，
+    -- 不再刷屏提示“已添加航点”。
     state.waypoints = total_waypoints(state)
     state.pending = "patrol"
-    player.print({ "crot.commander-waypoint", touched })
     refresh_gui(player)
     return
   end
 
-  if mode == "move" then
-    player.print({ "crot.commander-move", touched })
-  else
+  if mode == "attack" then
+    player.print({ "crot.commander-attack-applied", touched })
+  elseif mode ~= "move" then
     player.print({ "crot.commander-applied", touched, { "crot.mode-" .. mode } })
   end
 
@@ -617,11 +617,25 @@ function M.on_gui_click(event)
       end
     end
     player.print({ active and "crot.commander-patrol-started" or "crot.commander-patrol-stopped", touched })
+    state.pending = nil
+    state.confirm = nil
     refresh_gui(player)
     return true
   end
 
   if name == "crot-commander-clear" then
+    local route_key = state.patrol_route
+    if not route_key then
+      for _, unit_number in ipairs(state.units) do
+        local record = storage.crot.drone[unit_number]
+        if record and record.patrol_route then
+          route_key = record.patrol_route
+          break
+        end
+      end
+    end
+    if route_key then PatrolView.clear_waypoints(route_key) end
+
     local touched = 0
     for _, unit_number in ipairs(state.units) do
       local record = storage.crot.drone[unit_number]
@@ -640,6 +654,8 @@ function M.on_gui_click(event)
     end
     state.waypoints = nil
     state.patrol_route = nil
+    state.pending = "patrol"
+    state.confirm = nil
     player.print({ "crot.commander-waypoints-cleared", touched })
     refresh_gui(player)
     return true
@@ -778,7 +794,11 @@ function M.on_gui_click(event)
 
   state.pending = mode
   state.confirm = nil
-  player.print({ "crot.commander-pick-point", { "crot.mode-" .. mode } })
+  if mode == "attack" then
+    player.print({ "crot.commander-attack-pick" })
+  elseif mode == "patrol" then
+    player.print({ "crot.commander-patrol-pick" })
+  end
   refresh_gui(player)
   return true
 end

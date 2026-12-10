@@ -244,6 +244,9 @@ because it is null`，行号与实际文件行号对不上。`Get-Content` 里�
   `on_trigger_created_entity` 的 `event.source` 身份去销毁不可靠，会留下复制无人机。
   用专用投掷物 + `script` 触发效果（`on_script_trigger_effect`），落地只投递胶囊；
   超时/失效时先销毁投掷物再补发。
+- **共享巡逻航线的标记必须用点击中心**：`patrol_view.lua` 的圆/序号/连线读 `route.waypoints`；
+  不要直接读队长的 `record.waypoints`——那是 `formation_grid_point` 阵列槽位，多选时会偏到左上/右下。
+  每架无人机自己的 `record.waypoints` 仍然保存槽位，标记与到达点解耦。
 - **换装会改 `unit_number`**：`port.deployed`、`sortie.users`、巡逻航线都要 rekey；
   否则港口统计归零、召回找不到无人机。`record.port_unit_number` 是长期归属，不要在
   `prepare_mode` 里清掉；读档时 `scan_all_ports` 应能按记录反向补齐旧存档的部署表。

@@ -11,14 +11,17 @@ data:extend({
     type = "shortcut",
     name = "give-crot-drone-commander",
     order = "e[crot-drone-commander]",
-    action = "spawn-item",
+    -- 用 lua 而不是 spawn-item：避免原版给 spidertron-remote 物品自动拼接
+    -- 一长串"手持时"蜘蛛机甲操作提示；点击/快捷键都由 on_lua_shortcut 发放。
+    action = "lua",
     localised_name = { "shortcut.crot-drone-commander" },
+    localised_description = { "shortcut-description.crot-drone-commander" },
+    associated_control_input = "give-crot-drone-commander",
     technology_to_unlock = "defender",
     unavailable_until_unlocked = true,
-    item_to_spawn = Models.COMMANDER,
-    icon = "__base__/graphics/icons/shortcut-toolbar/mip/artillery-targeting-remote-x56.png",
-    icon_size = 56,
-    small_icon = "__base__/graphics/icons/shortcut-toolbar/mip/artillery-targeting-remote-x24.png",
-    small_icon_size = 24,
+    icon = Models.icon("crot-commander-icon.png"),
+    icon_size = 64,
+    small_icon = Models.icon("crot-commander-icon.png"),
+    small_icon_size = 64,
   },
 })

@@ -14,6 +14,7 @@ data:extend({
 })
 
 require("prototypes/items")
+require("prototypes/custom-inputs")
 require("prototypes/beams")
 require("prototypes/guns")
 require("prototypes/shortcuts")
