@@ -167,6 +167,29 @@ storage = old_storage
 total_failed = total_failed + T:report()
 
 -- ============================================================
+-- 5b. 移动速度档位 / 隐藏速度贴纸
+-- ============================================================
+do
+  local Models = require("models")
+  local T = Spec.new("balance/movement")
+  local modifier = B.speed_modifier
+
+  T:truthy(modifier.defender < modifier.sentry, "move: defender slower than sentry")
+  T:truthy(modifier.sentry < modifier.destroyer, "move: sentry slower than destroyer")
+  T:eq(modifier.destroyer, 1.0, "move: destroyer keeps the 1.0.1 speed (1.0 modifier)")
+  T:truthy(modifier.defender > 0, "move: defender modifier is positive")
+
+  local seen = {}
+  for _, model in ipairs(Models.MODELS) do
+    local name = Models.speed_sticker(model)
+    T:truthy(seen[name] == nil, "move: sticker name is unique for " .. model)
+    seen[name] = true
+  end
+
+  total_failed = total_failed + T:report()
+end
+
+-- ============================================================
 -- 6. AI 纯数学 + 弹药命名
 -- ============================================================
 total_failed = total_failed + require("tests.unit.ai_math").run()

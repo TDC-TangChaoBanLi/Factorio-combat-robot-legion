@@ -43,7 +43,7 @@ function Write-ModList([string]$perfMod) {
 }
 
 function Remove-OtherTestMods([string]$keep) {
-  foreach ($name in @('zz_crot_test', 'zz_crot_perf', 'zz_crot_perf_noai', 'zz_crot_visual', 'zz_crot_command')) {
+  foreach ($name in @('zz_crot_test', 'zz_crot_perf', 'zz_crot_perf_noai', 'zz_crot_visual', 'zz_crot_command', 'zz_crot_speed')) {
     if ($name -ne $keep) {
       Remove-Item (Join-Path $mods $name) -Recurse -Force -ErrorAction SilentlyContinue
     }

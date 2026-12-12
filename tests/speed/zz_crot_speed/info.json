@@ -1,0 +1,9 @@
+{
+  "name": "zz_crot_speed",
+  "version": "0.1.0",
+  "title": "Combat Robot Legion speed measurement harness",
+  "author": "test",
+  "factorio_version": "2.1",
+  "dependencies": ["base", "combat-robot-legion"],
+  "description": "仅在 .harness 中启用的测速场景：三机型各一架 + 原版 spidertron 参考，逐 tick 读 LuaEntity.speed。"
+}

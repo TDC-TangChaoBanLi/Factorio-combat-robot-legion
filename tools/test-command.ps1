@@ -27,7 +27,7 @@ robocopy $root $mainDst /E /XD .git .harness docs tools tests /XF *.md /NFL /NDL
 if ($LASTEXITCODE -ge 8) { throw "robocopy failed: $LASTEXITCODE" }
 
 # Sync the command test mod and remove other test mods.
-foreach ($name in @('zz_crot_test', 'zz_crot_perf', 'zz_crot_perf_noai', 'zz_crot_visual', 'zz_crot_command')) {
+foreach ($name in @('zz_crot_test', 'zz_crot_perf', 'zz_crot_perf_noai', 'zz_crot_visual', 'zz_crot_command', 'zz_crot_speed')) {
   $path = Join-Path $mods $name
   if (Test-Path $path) { Remove-Item $path -Recurse -Force }
 }

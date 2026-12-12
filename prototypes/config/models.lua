@@ -68,8 +68,15 @@ function M.weapon_locale(weapon)
   return "crot.weapon-" .. weapon
 end
 
--- 共享的不可见腿
+-- 不可见腿：2.1 里腿速只影响落脚动画，不影响机体速度（见 docs/设计约束 4.4）；
+-- 9 架无人机继续共用一条腿，速度分档走隐藏贴纸的 vehicle_speed_modifier。
 M.LEG = "drone-leg"
+
+-- 隐藏贴纸：按机型缩放机体移动速度（vehicle_speed_modifier），
+-- 运行时由 scripts/speed.lua 保证每架恰好挂一个本机型贴纸。
+function M.speed_sticker(model)
+  return "crot-drone-speed-" .. model
+end
 
 -- 建筑与物品
 M.DRONE_PORT = "crot-drone-port"

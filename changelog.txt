@@ -1,4 +1,23 @@
 ---------------------------------------------------------------------------------------------------
+Version: 1.0.2
+Date: 2026-12-11
+  Info:
+    - 三种机型的移动速度改为依次递增：防御者 9.5 < 哨兵 11.6 < 歼灭者 13.6 格/秒
+      （0.159 / 0.193 / 0.227 格/tick，约 34 / 42 / 49 km/h）；歼灭者与 1.0.1 完全一致。
+      三档加速度同比例（约 1.3 秒到 90% 巡航速度）。
+    - 速度由每架无人机身上的隐藏速度贴纸（vehicle_speed_modifier）实现：玩家看不到、
+      拿不到，不进蓝图、不耗电，不影响弹药、面板、港口与召回。
+    - 修正 1.0.1 文档里“移动约 0.06 格/tick”的错误说明：0.06 是原版蜘蛛腿的初始速度参数，
+      不是机体实际速度。1.0.1 实测三机型同为 0.2269 格/tick（约 13.6 格/秒、49 km/h）。
+    - 引擎的蜘蛛推力有下限（贴纸 modifier 约 0.60 及以下时部分短距离目标完全推不动），
+      所以最慢档只能取 70%，没有做到最初设想的 55%。
+    - 新增测速测试层 tools/test-speed.ps1：逐 tick 读 LuaEntity.speed，断言三档速度递增。
+  Changes:
+    - feat(movement): per-model speed via hidden vehicle_speed_modifier stickers (70% / 85% / 100%)
+    - fix(docs): replace the "0.06 tiles/tick" claim with measured per-model speeds
+    - test(speed): LuaEntity.speed benchmark harness with PASS/FAIL ladder assertions
+
+---------------------------------------------------------------------------------------------------
 Version: 1.0.1
 Date: 2026-12-10
   Info:

@@ -4,6 +4,7 @@
   模块分工：
     scripts/capacity.lua    最大部署数量 + follow 名额
     scripts/deploy.lua      胶囊投掷 -> 生成 / 注册 / 弹药 / 清理
+    scripts/speed.lua       按机型挂隐藏速度贴纸（vehicle_speed_modifier）
     scripts/ai.lua          组级 AI 与四种模式
     scripts/commander.lua   指令器 GUI 与批量改模式
     scripts/patrol_view.lua 共享巡逻航线（一条线 + 航点序号）

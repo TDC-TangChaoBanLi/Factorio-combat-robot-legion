@@ -1,5 +1,6 @@
 --[[
-  实体层：3 机型 × 3 mk = 9 个 spider-vehicle 原型 + 1 条共享的不可见腿。
+  实体层：3 机型 × 3 mk = 9 个 spider-vehicle 原型 + 1 条共享的不可见腿
+  （速度档由 scripts/speed.lua 给每架挂一个隐藏贴纸，见 prototypes/stickers.lua）。
 
   为什么必须是 spider-vehicle（见 docs 2.2）：
     只有它同时支持 autopilot_destination（脚本驾驶）、多把 gun（引擎自动索敌开火）、
@@ -11,7 +12,7 @@
     第三道闸（从 SP 白名单摘名）在 scripts/compat/spidertron-patrols.lua
 
   性能约束（docs 第 9 章）：
-    - 单条不可见腿（1 条 vs 原版 8 条）
+    - 每架 1 条不可见腿（1 条 vs 原版 8 条）
     - 不设 working_sound（常驻音源）
     - 腿不设 created_smoke（每步生成实体）
     - chunk_exploration_radius = 0（不替玩家开图）
@@ -108,6 +109,12 @@ end
 
 -- ============================================================
 -- 共享的不可见腿
+--
+-- 2.1 实测：spider-leg 的 initial_movement_speed / movement_acceleration /
+-- stretch_force_scalar 只影响落脚动画与躯干跟随，机体巡航速度由引擎硬编码的
+-- 动量模型决定（推力 0.007/tick、阻尼 0.97/tick），改腿速不改变机体速度。
+-- 因此 9 架无人机继续共用一条腿（0.06 / 0.03 = 原版蜘蛛机甲的值）；
+-- 机型速度分档改由 prototypes/stickers.lua 的隐藏贴纸实现（scripts/speed.lua 挂载）。
 -- ============================================================
 local leg = {
   type = "spider-leg",
@@ -130,9 +137,9 @@ local leg = {
   -- 在髋/膝/脚三点重合（height=0、knee_height=0、mount=ground=0）时会算出
   -- NaN，随后 FixedPointNumber 断言直接让游戏崩溃。用一个偏离中心的单腿
   -- 目标 + 正常膝高，既看不见，也不会再产生 NaN。
-  initial_movement_speed = 100,
+  initial_movement_speed = 0.06,
   minimal_step_size = 0.5,
-  movement_acceleration = 100,
+  movement_acceleration = 0.03,
   movement_based_position_selection_distance = 4,
   base_position_selection_distance = 6,
   knee_distance_factor = 0.4,
@@ -152,10 +159,11 @@ local leg = {
   enemy_map_color = { 0, 0, 0, 0 },
 }
 
+local prototypes = { leg }
+
 -- ============================================================
 -- 9 个无人机实体
 -- ============================================================
-local prototypes = { leg }
 
 for _, model in ipairs(Models.MODELS) do
   for _, mk in ipairs(Models.MKS) do

@@ -103,10 +103,12 @@ function A.print_balance()
       for _, weapon in ipairs(B.model_guns[model]) do
         guns[#guns + 1] = string.format("%s=%d", weapon, A.gun_damage(weapon, mk))
       end
-      log(string.format("%-26s hp=%-6d regen=%.2f%%/s  %s",
+      local move = B.speed_modifier[model]
+      log(string.format("%-26s hp=%-6d regen=%.2f%%/s move=%.2f  %s",
         Models.entity_name(model, mk),
         A.health(model, mk),
         B.regen_percent_per_second[model],
+        move,
         table.concat(guns, " ")))
     end
   end

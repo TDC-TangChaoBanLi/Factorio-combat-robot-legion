@@ -250,3 +250,38 @@ because it is null`，行号与实际文件行号对不上。`Get-Content` 里�
 - **换装会改 `unit_number`**：`port.deployed`、`sortie.users`、巡逻航线都要 rekey；
   否则港口统计归零、召回找不到无人机。`record.port_unit_number` 是长期归属，不要在
   `prepare_mode` 里清掉；读档时 `scan_all_ports` 应能按记录反向补齐旧存档的部署表。
+
+## 10. 移动速度 / 蜘蛛机甲
+
+**现象**：1.0.1 三机型共用 `drone-leg`（`initial_movement_speed = 100`、
+`movement_acceleration = 100`），README 写“0.06 格/tick”，但实测三机型同为
+0.2269 格/tick（≈13.6 格/秒、49 km/h）。
+
+**原因（2.1 实测）**：
+- `spider-vehicle` 原型没有 `movement_speed` / `acceleration`；`braking_force` /
+  `friction_force` / `weight` 不影响蜘蛛巡航速度。
+- `spider-leg` 的 `initial_movement_speed` / `movement_acceleration` /
+  `stretch_force_scalar` 只影响落脚动画；机体速度是引擎硬编码的动量模型
+  （推力 0.007/tick、阻尼 0.97/tick，上限 ≈0.233 格/tick）。
+- 0.06 / 0.03 是原版 `create_spidertron` 写进腿的参数，**不是机体速度**。
+
+**规则**：
+- 分档用**隐藏贴纸的 `vehicle_speed_modifier`**（直接缩放载具速度，实测线性）：
+  `prototypes/stickers.lua` 每机型一个 sticker，`scripts/speed.lua` 在生成/维护/换装时
+  保证每架恰好一个本机型贴纸（只动 `crot-drone-speed-` 前缀的贴纸，不碰其它 mod）。
+- **不要用装备网格 + `movement_bonus`**：装备会随蓝图复制（blueprint 实体内含
+  `grid` / `items`），蓝图施工会等待隐藏装备物品，等于让无人机蓝图失效。
+  贴纸是运行时实体，不进蓝图、不耗电、玩家看不到。
+- 引擎推力有下限：`vehicle_speed_modifier` ≈0.60 及以下时部分短距离目标完全推不动
+  （实测 0.60 在 17 格巡逻目标上速度恒为 0、0.70 正常；0.55 连远目标都不动）。
+  最慢档不要低于 0.70（当前 70/85/100% 档：0.70 / 0.85 / 1.00）。
+- 测速用 `tools/test-speed.ps1`（`-Baseline` 只看数字）：独立测试 mod 逐 tick 读
+  `LuaEntity.speed`（只读、格/tick），汇总 max / steady（后 40% 均值）/ t50 / t90；
+  目标写在 `tests/speed/zz_crot_speed/control.lua` 的 `TARGETS`（±8%），
+  `--benchmark-ticks N` 只跑 tick 0..N-1，所以汇总点 840 必须小于 N=900。
+- 改速度要同步：`balance.speed_modifier`、测速 TARGETS、`docs/数值对照` §1.4、README、
+  changelog；`tools/test-all.ps1` 已包含测速层（在冒烟之后）。
+- 旧存档/蓝图：贴纸原型名不能随便删（旧存档里已挂的贴纸会变未知原型）；
+  `Speed.ensure` 会在登记/维护/换装后补/换贴纸，`Deploy.tick` 会兜底旧存档。
+- 改完必须跑 `tools/test-command.ps1`：它覆盖 17 格巡逻与 12 格盘旋，
+  是“推力下限”最先暴露的场景（integration 的 35 格移动反而能过）。

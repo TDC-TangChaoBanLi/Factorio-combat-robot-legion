@@ -11,7 +11,8 @@
     那样没有投掷飞行过程，而且胶囊若带 place_result 会被引擎当成建筑直接放下。
 
   武器：原版 gun + 隐藏弹药（不消耗）；引擎负责索敌/开火/弹道，
-  脚本只负责在生成/换装/维护时把对应 mk 的弹药放进 spider_ammo。
+  脚本只负责在生成/换装/维护时把对应 mk 的弹药放进 spider_ammo，
+  并保证每架挂着本机型的隐藏速度贴纸（见 scripts/speed.lua）。
 
   GUI：无人机 operable = true，但 on_gui_opened 会立刻把原版蜘蛛 GUI 关掉
   （player.opened = nil），换成 scripts/drone_panel.lua 的只读面板。
@@ -25,6 +26,7 @@ local PatrolView = require("scripts/patrol_view")
 local Ammo = require("scripts/ammo")
 local Targeting = require("scripts/targeting")
 local Markers = require("scripts/markers")
+local Speed = require("scripts/speed")
 
 local M = {}
 
@@ -259,6 +261,7 @@ function M.register(entity, player, model, mk)
   entity.operable = true
   entity.color = player.color or owner_color(player.index, player.force)
   sync_ammo(entity, model, mk)
+  Speed.ensure(entity, model)
 
   M.apply_mode(storage.crot.drone[unit_number], entity, player)
   return group
@@ -422,6 +425,7 @@ function M.tick()
         if not entity.operable then entity.operable = true end
         entity.color = owner_color(record.player_index, game.forces[record.force_name])
         sync_ammo(entity, record.model, record.mk)
+        Speed.ensure(entity, record.model)
       end
     end
   end
@@ -512,6 +516,7 @@ function M.register_no_side_effects(entity, old_record, mk)
   entity.operable = true
   entity.color = owner_color(old_record.player_index, game.forces[old_record.force_name])
   sync_ammo(entity, old_record.model, mk)
+  Speed.ensure(entity, old_record.model)
 
   local record = storage.crot.drone[unit_number]
   PatrolView.refresh(record, entity)

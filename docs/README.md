@@ -1,7 +1,7 @@
 # Combat Robot Legion · 文档
 
 Factorio 2.1 模组：把 **Combat Robots Overhaul**（MIT）重做为"可修复的多型号战斗无人机"。
-当前版本 **1.0.1**。
+当前版本 **1.0.2**。
 
 | 文档 | 适合谁 | 内容 |
 |---|---|---|
@@ -22,7 +22,7 @@ Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass -Force
 # 推荐用独立版 Factorio（无 Steam 警告；也支持 Steam 版）
 $env:FACTORIO_EXE = 'D:\lihao\Downloads\factorio-space-age_win_2.1.25\Factorio_2.1.25\bin\x64\factorio.exe'
 
-# 全部测试层（语法 → 资源 → 数值/AI/UI → data+on_init → 集成 → Space Age）
+# 全部测试层（语法 → 资源 → 数值/AI/UI → data+on_init → 测速 → 集成 → Space Age）
 powershell -ExecutionPolicy Bypass -File tools\test-all.ps1
 
 # 单独跑某一层
@@ -30,6 +30,7 @@ powershell -ExecutionPolicy Bypass -File tools\check.ps1
 powershell -ExecutionPolicy Bypass -File tools\check-assets.ps1
 powershell -ExecutionPolicy Bypass -File tools\unittest.ps1
 powershell -ExecutionPolicy Bypass -File tools\test.ps1
+powershell -ExecutionPolicy Bypass -File tools\test-speed.ps1
 powershell -ExecutionPolicy Bypass -File tools\test-integration.ps1
 powershell -ExecutionPolicy Bypass -File tools\test-space-age.ps1
 
@@ -77,7 +78,7 @@ prototypes/config/*                                  数值/命名/配方/科技
 prototypes/*                                         items / beams / ui-sprites / entities / projectiles / …
 scripts/*                                            capacity / deploy / ai / ai_math / targeting / markers /
                                                      ammo / ammo_cleanup / commander / drone_port / …
-tests/unit, tests/integration, tests/perf            测试层 + 1000 架性能场景
+tests/unit, tests/integration, tests/perf, tests/speed   测试层 + 1000 架性能场景 + 三档测速
 tools/                                               测试脚本 + Pillow/bpy 美术管线
 graphics/                                            自产角标/模式图标/小地图/港口贴图
 ```

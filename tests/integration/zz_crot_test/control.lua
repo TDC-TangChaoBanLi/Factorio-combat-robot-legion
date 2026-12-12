@@ -117,9 +117,11 @@ script.on_init(function()
     "drone collision mask should contain crot_drone")
   check(prototypes.collision_layer["crot_drone"] ~= nil, "missing crot_drone collision layer")
 
-  -- spider-leg 的 knee_height / part_length 不在 LuaEntityPrototype 的
-  -- 可读字段里；这里只保证原型存在，几何值由 data 阶段和实机渲染验证。
+  -- spider-leg 的 knee_height / part_length / 速度不在 LuaEntityPrototype 的
+  -- 可读字段里；腿只保证存在。速度分档由隐藏贴纸的 vehicle_speed_modifier 实现，
+  -- 实际速度由 tools/test-speed.ps1 逐 tick 测 LuaEntity.speed。
   check(prototypes.entity["drone-leg"] ~= nil, "missing drone-leg prototype")
+  check(prototypes.entity["spidertron"] ~= nil, "missing vanilla spidertron prototype")
 
   local port_proto = prototypes.entity["crot-drone-port"]
   check(port_proto ~= nil, "missing crot-drone-port prototype")
@@ -138,6 +140,18 @@ script.on_init(function()
     local unit_number = remote.call("crot", "spawn", model, "mk1", position, 0)
     check(unit_number ~= nil, "spawn returned nil for " .. model)
     spawned[#spawned + 1] = unit_number
+  end
+
+  -- Speed.ensure 在登记时给每架挂一个本机型隐藏贴纸；速度档靠 vehicle_speed_modifier 生效。
+  for index, unit_number in ipairs(spawned) do
+    local entity = remote.call("crot", "entity", unit_number)
+    check(entity ~= nil, "spawned drone invalid")
+    local stickers = entity.stickers or {}
+    check(#stickers == 1, "drone #" .. index .. " should have exactly one speed sticker, got " .. #stickers)
+    local sticker_name = "crot-drone-speed-" .. ({ "defender", "sentry", "destroyer" })[index]
+    check(stickers[1] and stickers[1].name == sticker_name,
+      "drone #" .. index .. " should use " .. sticker_name .. ", got "
+      .. tostring(stickers[1] and stickers[1].name))
   end
 
   local EXPECT_AMMO = {

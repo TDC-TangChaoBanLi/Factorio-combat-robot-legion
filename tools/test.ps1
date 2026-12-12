@@ -33,6 +33,7 @@ Remove-Item (Join-Path $mods 'zz_crot_perf') -Recurse -Force -ErrorAction Silent
 Remove-Item (Join-Path $mods 'zz_crot_perf_noai') -Recurse -Force -ErrorAction SilentlyContinue
 Remove-Item (Join-Path $mods 'zz_crot_visual') -Recurse -Force -ErrorAction SilentlyContinue
 Remove-Item (Join-Path $mods 'zz_crot_command') -Recurse -Force -ErrorAction SilentlyContinue
+Remove-Item (Join-Path $mods 'zz_crot_speed') -Recurse -Force -ErrorAction SilentlyContinue
 Remove-Item (Join-Path $mods 'mod-settings.dat') -Force -ErrorAction SilentlyContinue
 
 @"

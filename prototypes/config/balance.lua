@@ -83,6 +83,22 @@ B.deploy = {
   follower_infinite_step = 50,   -- follower-robot-count-5 每级
 }
 
+--[[ ===== 移动速度（按机型递增）=====
+     2.1 实测：spider-leg 的 initial_movement_speed / movement_acceleration
+     只影响腿的落脚动画；机体速度由引擎硬编码的动量模型决定
+     （推力 0.007/tick、阻尼 0.97/tick，上限 ≈0.233 格/tick）。
+     所以分档用隐藏贴纸的 vehicle_speed_modifier（直接缩放载具速度；
+     不用装备网格，避免隐藏装备被蓝图复制、卡住蓝图施工）：
+       0.70 -> 约 70% 基础速度（防御者）
+       0.85 -> 约 85%（哨兵）
+       1.00 -> 100%（歼灭者，保持 1.0.1 现状）
+     最终值由 tools/test-speed.ps1 实测校准；改这里即可整体调速度（需重启）。 ]]
+B.speed_modifier = {
+  defender  = 0.70,
+  sentry    = 0.85,
+  destroyer = 1.00,
+}
+
 --[[ ===== AI / 行为阈值 =====
      这里的只是"默认值"；对玩家可调的项，脚本优先读 runtime setting ]]
 B.retarget_distance     = 8      -- 目标位移超过该值才重发寻路（格）

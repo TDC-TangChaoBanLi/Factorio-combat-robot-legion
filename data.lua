@@ -19,6 +19,7 @@ require("prototypes/beams")
 require("prototypes/guns")
 require("prototypes/shortcuts")
 require("prototypes/ui-sprites")
+require("prototypes/stickers")
 
 require("prototypes/entities")
 require("prototypes/projectiles")
