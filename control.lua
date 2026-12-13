@@ -68,6 +68,13 @@ remote.add_interface("crot", {
     return entity.unit_number
   end,
 
+  --- 测试/调试：覆盖"新机默认模式"。per-user 设置只能由定义它的模组修改，
+  --- 测试 mod 改不了玩家的 mod_settings，所以留一个显式钩子。
+  debug_set_default_mode = function(value)
+    storage.crot.debug_default_mode = value
+    return true
+  end,
+
   --- 创建并登记一个无人机港
   create_port = function(position)
     local surface = game.surfaces[1]

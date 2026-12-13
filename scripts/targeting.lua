@@ -45,6 +45,63 @@ local COMBAT_ENEMY_TYPES = {
 M.ATTACK_BUILDING_TYPES = ATTACK_BUILDING_TYPES
 M.COMBAT_ENEMY_TYPES = COMBAT_ENEMY_TYPES
 
+-- 类型集合（O(1) 查表）：目标校验时要判断"这个实体类型是否允许"。
+local ATTACK_BUILDING_TYPE_SET = {}
+for _, kind in ipairs(ATTACK_BUILDING_TYPES) do ATTACK_BUILDING_TYPE_SET[kind] = true end
+
+local COMBAT_ENEMY_TYPE_SET = {}
+for _, kind in ipairs(COMBAT_ENEMY_TYPES) do COMBAT_ENEMY_TYPE_SET[kind] = true end
+
+M.ATTACK_BUILDING_TYPE_SET = ATTACK_BUILDING_TYPE_SET
+M.COMBAT_ENEMY_TYPE_SET = COMBAT_ENEMY_TYPE_SET
+
+-- ============================================================
+-- 目标校验
+-- ============================================================
+--[[
+  为什么扫描按类型过滤后还要再校验一次：
+
+  有些模组把"效果"做成带势力、可被扫描到的实体（火焰、酸液、毒云、弹丸），
+  或者把火焰标成 not-on-map。2.1 实测（Rampant, fixed）：
+    - 火焰 fire：health = nil、max_health = 0、flags 含 not-on-map，
+      引擎本身不会攻击它（health 为 0 的实体不可攻击）；
+    - 但它的持续伤害会触发 on_entity_damaged，cause 为空。
+  目标集合里只要混进这种实体，无人机就会对着地面/火堆"交战"。
+  因此所有扫描结果都再过一层 is_valid_target：
+
+    - 敌方势力（与扫描用的 force = "enemy" 一致）；
+    - 有生命值且 > 0（不可攻击的实体不能当目标）；
+    - 不是 not-on-map 的效果实体（原版/Rampant 的火焰都带这个 flag）。
+
+  is_combat_source 用于"被打了算不算交战"：环境伤害（火焰/酸液/毒云）的
+  cause 为空或无效，只有真实敌方战斗实体才算交战。
+]]
+
+local function enemy_force(entity)
+  local force = entity.force
+  return force ~= nil and force.name == "enemy"
+end
+
+local function has_health(entity)
+  local health = entity.health
+  return health ~= nil and health > 0
+end
+
+--- 是否可以作为"敌人"目标；type_set 为 nil 时不限制类型。
+function M.is_valid_target(entity, type_set)
+  if not (entity and entity.valid) then return false end
+  if type_set and not type_set[entity.type] then return false end
+  if not enemy_force(entity) then return false end
+  if not has_health(entity) then return false end
+  if entity.has_flag and entity.has_flag("not-on-map") then return false end
+  return true
+end
+
+--- 伤害来源是否算"真实敌人攻击"（on_entity_damaged 用）。
+function M.is_combat_source(entity)
+  return M.is_valid_target(entity, COMBAT_ENEMY_TYPE_SET)
+end
+
 -- ============================================================
 -- 设置读取
 -- ============================================================
@@ -131,7 +188,7 @@ function M.create_sortie(surface, center, radius, player_index)
 
   local sorted = {}
   for _, entity in ipairs(candidates) do
-    if entity and entity.valid then
+    if M.is_valid_target(entity, ATTACK_BUILDING_TYPE_SET) then
       sorted[#sorted + 1] = {
         entity = entity,
         d2 = Math.distance2(center, entity.position),
@@ -266,12 +323,12 @@ function M.current(sortie)
   if not M.is_alive(sortie) then return nil end
 
   local current = sortie.current
-  if current and current.valid then
+  if current and M.is_valid_target(current, ATTACK_BUILDING_TYPE_SET) then
     Markers.ensure_sortie(sortie)
     return current
   end
 
-  if current and not current.valid then
+  if current then
     sortie.current = nil
     Markers.clear_current(sortie)
   end
@@ -283,7 +340,7 @@ function M.current(sortie)
   local targets = sortie.targets
   for index = #targets, 1, -1 do
     local target = targets[index]
-    if not (target and target.valid) then
+    if not M.is_valid_target(target, ATTACK_BUILDING_TYPE_SET) then
       table.remove(targets, index)
     else
       local d2 = Math.distance2(origin, target.position)
@@ -393,7 +450,7 @@ function M.nearest_zone_enemy(enemies, center, radius, from)
   local radius2 = radius * radius
   local best, best2 = nil, nil
   for _, enemy in ipairs(enemies) do
-    if enemy and enemy.valid then
+    if M.is_valid_target(enemy, COMBAT_ENEMY_TYPE_SET) then
       local d_center2 = Math.distance2(center, enemy.position)
       if d_center2 <= radius2 then
         local d2 = Math.distance2(from, enemy.position)
@@ -426,7 +483,7 @@ function M.find_nearby_enemy(entity, range)
 
   local best, best2 = nil, range * range
   for _, enemy in ipairs(enemies) do
-    if enemy and enemy.valid then
+    if M.is_valid_target(enemy, COMBAT_ENEMY_TYPE_SET) then
       local d2 = Math.distance2(position, enemy.position)
       if d2 <= best2 then
         best, best2 = enemy, d2

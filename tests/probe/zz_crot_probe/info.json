@@ -1,0 +1,8 @@
+{
+  "name": "zz_crot_probe",
+  "version": "0.0.1",
+  "title": "CROT probe (targeting / map render diagnostics)",
+  "author": "combat-robot-legion tests",
+  "factorio_version": "2.1",
+  "dependencies": ["base", "combat-robot-legion", "(?) RampantFixed"]
+}

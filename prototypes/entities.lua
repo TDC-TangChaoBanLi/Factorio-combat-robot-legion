@@ -123,9 +123,24 @@ local leg = {
   icon_size = 64,
   hidden = true,
   localised_name = { "entity-name.spidertron-leg" },
-  flags = { "placeable-player", "placeable-enemy", "player-creation", "placeable-off-grid", "breaths-air", "not-blueprintable" },
+  -- not-on-map：腿是隐藏实体，但地图/小地图仍会给它画 1×1 方块。
+  -- 图形上腿是"无主"的 spider-leg，图表不认它的势力，于是用 chart 默认色
+  -- （utility-constants 的 default_enemy_color = {1, 0.1, 0.1}）画成红方块，
+  -- 跟着无人机移动；玩家会误以为是敌人。见 1.0.4 修复说明。
+  flags = {
+    "placeable-player",
+    "placeable-enemy",
+    "player-creation",
+    "placeable-off-grid",
+    "breaths-air",
+    "not-blueprintable",
+    "not-on-map",
+  },
   selectable_in_game = false,
   collision_box = { { -0.05, -0.05 }, { 0.05, 0.05 } },
+  -- 地图方块的尺寸来自 selection_box；腿不需要被选中/绘制边界，压成 0 让
+  -- 即使某个版本忽略 not-on-map 也不会在地图上留下 1×1 方块。
+  selection_box = { { 0, 0 }, { 0, 0 } },
   sticker_box = { { -0.1, -0.1 }, { 0.1, 0.1 } },
   collision_mask = {
     layers = {},
@@ -155,6 +170,10 @@ local leg = {
   is_military_target = true,
   alert_when_damaged = false,
   allow_copy_paste = false,
+  -- 双保险：即使某个版本忽略 not-on-map，显式的透明 map_color 也不会画出方块。
+  -- friendly/enemy_map_color 对腿不生效（实测：腿仍按 chart 默认色画），
+  -- 所以不要只靠这两个字段。
+  map_color = { 0, 0, 0, 0 },
   friendly_map_color = { 0, 0, 0, 0 },
   enemy_map_color = { 0, 0, 0, 0 },
 }

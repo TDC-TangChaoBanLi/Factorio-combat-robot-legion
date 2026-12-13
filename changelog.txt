@@ -1,4 +1,37 @@
 ---------------------------------------------------------------------------------------------------
+Version: 1.0.4
+Date: 2026-12-13
+  Info:
+    - 兼容 WaterTurret（WaterTurret-revived）：它给每个 fire 原型挂 created_effect，在酸液/火焰位置
+      生成一个 combat-robot 代理实体（WT-fire-dummy / WT-acid-dummy），并把代理势力设成玩家势力的敌人。
+      无人机的 gun 是引擎自动索敌，会把敌人势力的 combat-robot 当目标；代理只对水/灭火伤害有效、
+      其余 100% 免疫，于是无人机对着地上的酸液/火焰"持续开火"却打不掉，代理还会在地图上
+      显示成 1×1 方块。现在在 data-final-fixes 里把这些代理标记为非军事目标、地图颜色设透明：
+      无人机不再自动索敌、代理不再上地图；WaterTurret 自己的水/灭火炮塔仍按 attack_target_mask 索敌。
+    - 低缩放地图上"跟着无人机走"的 1×1 红方块还有一个来源：无人机的隐藏蜘蛛腿（spider-leg）。
+      腿是隐藏实体、没有可用的势力关系，图表不认它的 friendly/enemy 颜色，会按 chart 默认敌方色
+      {1, 0.1, 0.1}（渲染为 255,25,25）在腿的落点画方块。现在腿同时有 not-on-map、透明 map_color
+      和 0 尺寸 selection_box，三重保证不上地图。
+    - 修复"新机：默认模式"设置对手抛胶囊不生效：胶囊投掷时 on_trigger_created_entity 的
+      event.source 是投掷者的 character（不是投掷物、也没有 last_user），旧实现解析不到投掷者，
+      于是既没有应用默认模式、也没有记机主，新机永远停在 follow。现在用 character.player 反查投掷者。
+    - 修复无人机被环境伤害（Rampant 酸火/毒云）永久判定为"交战中"：旧实现把所有受伤都当成
+      进入交战并刷新 engaged_until，站在酸火里每 10 tick 刷新一次 → 巡逻被永久暂停、
+      无人机绕着着火点盘旋，看起来像在攻击酸液/火焰。现在只有被真实敌方战斗实体打中才进入交战。
+    - 所有索敌扫描统一增加目标校验：类型集合 + 敌方势力 + 生命值 > 0 + 非 not-on-map。
+      火焰、酸液、毒云、弹丸等效果实体不会再进入防御/威胁/攻击目标集合。
+  Changes:
+    - fix(compat): WaterTurret fire/acid dummies are not charted and not auto-targeted by drones
+    - fix(map): keep the hidden spider leg off the chart (not-on-map + transparent map_color + zero selection box)
+    - fix(deploy): resolve the thrower from the character so capsule-thrown drones honor the default mode
+    - fix(ai): environmental damage (fire/acid/poison, cause = nil) no longer counts as combat engagement
+    - fix(targeting): only real combat entities (health > 0, not not-on-map) can become targets
+    - test(command): capsule-thrown drone must use the "new drone default mode" setting
+    - test(unit): target validation + combat-source classification
+    - test(integration): drone standing in enemy fire must not enter the engaged state
+    - test(probe): scripted Rampant, fixed + WaterTurret scenario for targeting diagnostics
+
+---------------------------------------------------------------------------------------------------
 Version: 1.0.3
 Date: 2026-12-13
   Info:

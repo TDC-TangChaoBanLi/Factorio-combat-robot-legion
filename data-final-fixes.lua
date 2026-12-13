@@ -130,6 +130,27 @@ if mods["UnminableBots"] then
   end
 end
 
+-- WaterTurret（WaterTurret-revived）的火焰代理实体兼容：
+-- 它给每个 fire 原型挂 created_effect，在火焰/酸液位置生成一个 combat-robot
+-- "dummy"（WT-fire-dummy / WT-acid-dummy），并把 dummy 势力设成玩家势力的敌人。
+-- 问题：无人机的 gun 是引擎自动索敌，会把"敌人势力的 combat-robot"当目标；
+-- dummy 只对水/灭火伤害有效（其余 100% 免疫），于是无人机对着火堆一直开火、
+-- 打不掉；dummy 还会在地图上按单位画成 1×1 方块，玩家会误以为是敌人。
+-- WaterTurret 自己的炮塔走 attack_target_mask / trigger_target_mask 索敌；
+-- 关掉 is_military_target 只影响"单位/载具的自动索敌"（WaterTurret 依赖的炮塔掩码不变）。
+-- 如果 WaterTurret 的灭火炮塔因此失效，优先回退这一处。
+if data.raw["combat-robot"] then
+  for _, name in ipairs({ "WT-fire-dummy", "WT-acid-dummy" }) do
+    local dummy = data.raw["combat-robot"][name]
+    if dummy then
+      dummy.is_military_target = false
+      dummy.map_color = { 0, 0, 0, 0 }
+      dummy.friendly_map_color = { 0, 0, 0, 0 }
+      dummy.enemy_map_color = { 0, 0, 0, 0 }
+    end
+  end
+end
+
 -- ============================================================
 -- 4. 调试输出
 -- ============================================================

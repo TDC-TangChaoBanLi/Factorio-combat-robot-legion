@@ -321,3 +321,92 @@ because it is null`，行号与实际文件行号对不上。`Get-Content` 里�
   跟随回归在 `tools/test-command.ps1`（real character + `player_index=1` 的自有无人机，
   断言 `entity.follow_target` 非 nil、玩家移动后重新靠近、超距转防御）；
   没有角色时旧测试会静默跳过整段跟随场景，所以必须显式 `check(player.character)`。
+
+## 12. 索敌 / 环境伤害 / 地图红点
+
+### 12.1 `fire` 是不可攻击的效果实体，别把"受伤"当成"进入交战"
+
+**现象**：玩家反馈无人机一直"攻击" Rampant 的酸液/火焰，巡逻也不走了。
+
+**原因（2.1 实测，Rampant, fixed 2.03.08）**：
+
+- 酸液/火焰都是 `type = "fire"`：`LuaEntity.health = nil`、`max_health = 0`、
+  `flags` 含 `not-on-map`。引擎规则是"health 为 0 的实体不可攻击"，所以无人机
+  **并没有对火堆开火**，火堆也进不了引擎的自动索敌目标。
+- 但火的 `on_damage_tick_effect` 会持续伤害无人机，`on_entity_damaged` 的 `event.cause`
+  是**空/无效**；喷吐弹丸的伤害则被引擎归到射手单位上（cause = unit）。
+  `LuaEntity.shooting_target` 对 `spider-vehicle` **不可读**（pcall 失败），不能用它调试索敌。
+- 旧 `AI.on_entity_damaged` 无条件 `engaged_until = now + disengage_ticks`：站在酸火里
+  每 10 tick 被刷新一次 → 永远"交战中"，巡逻暂停并绕 `combat_origin` 盘旋，看起来像在攻击火。
+
+**规则**：
+
+- 目标统一过 `Targeting.is_valid_target`（类型集合 + `force = "enemy"` + `health > 0` +
+  `not entity.has_flag("not-on-map")`）；`is_combat_source(cause)` 用于"被打了算不算交战"。
+- **不要**把 `on_entity_damaged` 当成"进入交战"的信号；受伤只用于强制一次局部扫描
+  （有节流），交战计时只由 `threat_of` 找到真实敌人后刷新。
+- 验证工具：`tools/test-probe.ps1` + `tests/probe/zz_crot_probe`（需要本机
+  `%APPDATA%\Factorio\mods\RampantFixed_*.zip` / `WaterTurret-revived_*.zip`，缺失时跳过对应场景）。
+  它打印 `vehicle_automatic_targeting_parameters`、`on_entity_damaged` 的 cause、
+  各类效果实体的 health/flags、WaterTurret 代理实体，并在 `.harness/write/script-output/` 出截图。
+- 集成回归：`tests/integration` 的 "environmental fire must not count as combat engagement"
+  （原版 `fire-flame` 会烧到无人机但 `engaged` 必须为 false）。
+
+### 12.2 低缩放下无人机旁边的红色 1×1 方块：两个来源
+
+**现象**：无人机在空旷处移动时，小地图/地图上每架旁边出现 1×1 红方块；放大后原地什么都没有。
+
+**来源 A（引擎行为，不是 mod 的 bug）：隐藏蜘蛛腿的 chart 方块**
+
+- `spider-leg` 是隐藏实体、没有可用的势力关系；图表不认它的 `friendly_map_color` /
+  `enemy_map_color`，用 chart 默认色 `data/core/prototypes/utility-constants.lua` 的
+  `chart.default_enemy_color = {1, 0.1, 0.1}` → 渲染 `(255, 25, 25)`。
+- 位置 = 腿的落点（`base_position_selection_distance = 6`，距机体 2~6 格），
+  每架一条腿 → 方块数 ≈ 无人机数（落在机体图标下面的看不到）。
+- 排查：对截图里的方块坐标和无人机图标中心做最近距离统计（实测全部 1.9~5.1 格），
+  再对颜色。**不要只看"红色 + 会动"就判断成敌人。**
+- 修复：`drone-leg` 同时设 `"not-on-map"` + 透明 `map_color` + 0 尺寸 `selection_box`
+  （`friendly_map_color` / `enemy_map_color` 单独设透明不够）。集成测试有断言。
+
+**来源 B：WaterTurret 的火焰代理实体（会让无人机"攻击酸液/火焰"）**
+
+- `WaterTurret-revived` 给每个 `fire` 原型挂 `created_effect`，在火焰/酸液位置生成
+  `WT-fire-dummy` / `WT-acid-dummy`（**type = combat-robot**，复制自原版 defender），
+  并把 `WT-fire-dummy` 势力设为玩家势力的**敌人**（`set_cease_fire(false)`）。
+- 我们的无人机 gun 是引擎自动索敌：会把敌人势力的 combat-robot 当目标 →
+  对着火堆持续开火；代理对非水/灭火伤害 100% 免疫 → 打不掉。代理还会在地图上
+  画成 1×1 方块（`not_on_map=true` 对 combat-robot 的 chart 绘制无效）。
+- 修复（`data-final-fixes.lua`）：`WT-fire-dummy` / `WT-acid-dummy` 设
+  `is_military_target = false`（单位/载具的自动索敌会跳过）+ 透明地图颜色。
+  WaterTurret 自己的水/灭火炮塔靠 `attack_target_mask` 索敌，不受影响。
+- 验证：`tools/test-probe.ps1` 会加载 WaterTurret 并打印 `WT-*-dummy` 的 force/health；
+  打补丁前 `on_entity_damaged` 里有大量 `cause=defender-unit(spider-vehicle)`，
+  打补丁后为 0。
+
+### 12.3 `game.take_screenshot` 拍不到 chart 渲染
+
+- `take_screenshot`（含 `player` / `remote` controller / `zoom`）只渲染世界，不渲染地图视图
+  （地图图标、1×1 方块）。benchmark 的相机也不吃 `player.set_controller(remote)` + `player.zoom`。
+- 要看 chart 渲染只能用**真实窗口截图**：`PrintWindow(PW_RENDERFULLCONTENT)` 能抓到游戏窗口
+  （包括 GUI），但 `--benchmark-graphics` 需要窗口处于前台才持续渲染；正常启动会被
+  "User login" 对话框和主菜单挡住，点击注入在这套环境里不可靠。
+- 结论：这类"最小地图标"问题优先用玩家截图做几何/颜色反推，或者让玩家验证修复。
+
+### 12.4 胶囊投掷的 `on_trigger_created_entity.source` 是 character，不是投掷物
+
+**现象**：设置"新机：默认模式 = 防御"，手抛胶囊出来的无人机仍然是跟随（且没有机主）。
+
+**原因（2.1 实测）**：`event.entity`（新无人机）没有 `last_user`；`event.source` 是
+**投掷者的 character**（`type = "character"`），它也没有 `last_user`。旧代码只查
+`entity.last_user` → `source.last_user`，结果 `user = nil`，`apply_spawn_mode` /
+`M.apply_mode` / 机主登记全部跳过。
+
+**规则**：
+
+- 解析顺序：`entity.last_user` → `source.last_user` → `source.type == "character" and source.player`。
+- `on_built_entity` 路径补 `event.player_index` 兜底（手动建造/部分蓝图）。
+- 测试钩子：`remote.call("crot", "debug_set_default_mode", "defend")`——per-user 设置
+  只能由定义它的模组修改，测试 mod 直接写 `player.mod_settings` 会报
+  "Settings can only be changed by the owning player or the mod that made the setting."
+- 回归：`tools/test-command.ps1` 在 tick 800 用真实 `player.use_from_cursor(capsule)`
+  投掷，tick 890 断言新机 `mode == "defend"`。

@@ -8,7 +8,8 @@
 local Spec = require("tests.unit.spec")
 
 local ROOT = arg[1] or "."
-package.path = ROOT .. "/prototypes/config/?.lua;" .. ROOT .. "/scripts/?.lua;" .. package.path
+-- ROOT/?.lua 让 "scripts/targeting" 这类模块路径也能解析（targeting → markers → overlays）。
+package.path = ROOT .. "/?.lua;" .. ROOT .. "/prototypes/config/?.lua;" .. ROOT .. "/scripts/?.lua;" .. package.path
 
 -- apply.lua 在 require 时读取 settings.startup，这里按场景重建一个桩
 local function with_settings(overrides, fn)
@@ -195,6 +196,7 @@ end
 total_failed = total_failed + require("tests.unit.ai_math").run()
 total_failed = total_failed + require("tests.unit.ammo").run()
 total_failed = total_failed + require("tests.unit.port_filters").run()
+total_failed = total_failed + require("tests.unit.targeting").run()
 
 -- ============================================================
 -- 7. UI 渲染契约（LuaJIT + GUI mock；无头环境没有玩家，只能测到渲染层）

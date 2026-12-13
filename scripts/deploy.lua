@@ -48,10 +48,14 @@ local function owner_color(player_index, force)
 end
 
 --- 新生无人机应用默认模式；follow 名额满时就地转防御。
+--- 模式来源：storage.crot.debug_default_mode（测试钩子）> 玩家设置 > 记录默认值。
 local function apply_spawn_mode(record, entity, user)
   if not (record and user and user.valid) then return end
-  local setting = user.mod_settings["crot-default-drone-mode"]
-  local mode = setting and setting.value or record.mode
+  local mode = storage.crot.debug_default_mode
+  if not mode then
+    local setting = user.mod_settings["crot-default-drone-mode"]
+    mode = setting and setting.value or record.mode
+  end
   if mode == "follow" and not Capacity.can_follow(user, record.unit_number) then
     mode = "defend"
   end
@@ -83,10 +87,18 @@ function M.on_trigger_created(event)
   if storage.crot.drone[entity.unit_number] then return nil end
 
   local user = entity.last_user
-  -- create-entity 出来的实体经常没有 last_user；投掷物的所有者才是真正的投掷者
+  -- create-entity 出来的实体经常没有 last_user；投掷物的所有者才是真正的投掷者。
+  -- 2.1 实测：胶囊投掷时 event.source 是**投掷者的 character**（不是投掷物），
+  -- character 没有 last_user，必须用 entity.player 反查；否则 user=nil，
+  -- 默认模式/归属都不会应用，新机永远停在 follow（设置"新机默认模式"失效）。
   if not (user and user.valid) then
     local source = event.source
-    if source and source.valid then user = source.last_user end
+    if source and source.valid then
+      user = source.last_user
+      if not (user and user.valid) and source.type == "character" then
+        user = source.player
+      end
+    end
   end
 
   if reject_on_platform(entity, info, user) then return nil end
@@ -128,6 +140,12 @@ function M.on_built(event)
   if storage.crot.drone[entity.unit_number] then return nil end
 
   local user = entity.last_user
+  -- 玩家手动建造（on_built_entity）没有 last_user 时用事件里的 player_index 兜底，
+  -- 让"新机默认模式"对手动放置/蓝图（有 player_index 时）也生效。
+  if not (user and user.valid) and event.player_index then
+    user = game.get_player(event.player_index)
+  end
+
   if reject_on_platform(entity, info, user) then return nil end
 
   local owner

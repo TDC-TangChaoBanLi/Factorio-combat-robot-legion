@@ -120,8 +120,17 @@ script.on_init(function()
   -- spider-leg 的 knee_height / part_length / 速度不在 LuaEntityPrototype 的
   -- 可读字段里；腿只保证存在。速度分档由隐藏贴纸的 vehicle_speed_modifier 实现，
   -- 实际速度由 tools/test-speed.ps1 逐 tick 测 LuaEntity.speed。
-  check(prototypes.entity["drone-leg"] ~= nil, "missing drone-leg prototype")
+  local leg_proto = prototypes.entity["drone-leg"]
+  check(leg_proto ~= nil, "missing drone-leg prototype")
   check(prototypes.entity["spidertron"] ~= nil, "missing vanilla spidertron prototype")
+
+  -- 腿不能在地图/小地图上留下方块：否则每架无人机旁边都会有一个跟着走的
+  -- 1×1 红方块（chart 默认敌方色 {1, 0.1, 0.1}），玩家会当成敌人。
+  check(leg_proto.has_flag("not-on-map"), "drone-leg must have the not-on-map flag")
+  local leg_map_color = leg_proto.map_color
+  check(leg_map_color ~= nil, "drone-leg must define an explicit map_color")
+  local leg_alpha = leg_map_color.a or leg_map_color[4] or 0
+  check(leg_alpha <= 0.01, "drone-leg map_color must be transparent (alpha " .. tostring(leg_alpha) .. ")")
 
   local port_proto = prototypes.entity["crot-drone-port"]
   check(port_proto ~= nil, "missing crot-drone-port prototype")
@@ -363,6 +372,48 @@ script.on_init(function()
     },
   }
 
+  -- ============================================================
+  -- 9. 环境伤害不算交战：站在敌方火焰里不会进入 "engaged"
+  --
+  --    火焰/酸液/毒云的持续伤害也会触发 on_entity_damaged，但 cause 为空；
+  --    旧实现无条件刷新 engaged_until，于是无人机在酸火里每 10 tick 重新进入
+  --    交战态、永远脱不了战（巡逻暂停、绕着着火点盘旋）。这里用原版
+  --    fire-flame 复现：它和 Rampant 的酸火一样没有 health、带 not-on-map。
+  -- ============================================================
+  local fire_base = { x = -1200, y = 1200 }
+  local fire_pos = land_position("destroyer-unit", fire_base)
+  check(fire_pos ~= nil, "cannot find fire scenario position")
+
+  -- 清掉测试点附近的天然敌人，避免"真的被咬"导致 engaged 合法为 true。
+  local fire_clear_area = {
+    { fire_pos.x - 60, fire_pos.y - 60 },
+    { fire_pos.x + 60, fire_pos.y + 60 },
+  }
+  for _, enemy in ipairs(surface.find_entities_filtered({ area = fire_clear_area, force = "enemy" })) do
+    if enemy.valid then enemy.destroy() end
+  end
+
+  local fire_unit = remote.call("crot", "spawn", "destroyer", "mk1", fire_pos, 0)
+  check(fire_unit ~= nil, "fire scenario spawn failed")
+  check(remote.call("crot", "set_mode", fire_unit, "defend", fire_pos.x, fire_pos.y) == true,
+    "fire scenario set_mode failed")
+  local fire_entity = surface.create_entity({
+    name = "fire-flame",
+    position = fire_pos,
+    force = "enemy",
+  })
+  check(fire_entity ~= nil and fire_entity.valid, "cannot create the environmental fire")
+  local fire_drone = remote.call("crot", "entity", fire_unit)
+  check(fire_drone ~= nil, "fire scenario drone entity missing")
+  fire_drone.teleport(fire_pos)
+
+  storage.fire = {
+    unit = fire_unit,
+    position = fire_pos,
+    fire = fire_entity,
+    stage = "wait_damage",
+  }
+
   local init_state = remote.call("crot", "state")
   log(string.format("[CROT-TEST] on_init state: drones=%d deployed=%d limit=%d",
     init_state.drones, init_state.deployed, init_state.limit))
@@ -490,6 +541,38 @@ script.on_nth_tick(10, function()
       log(string.format("[CROT-TEST] move arrived and switched to defend at tick %d", tick))
     elseif tick > 1000 then
       error("[CROT-TEST FAIL] move drone did not arrive/switch to defend")
+    end
+  end
+
+  -- ============================================================
+  -- 环境伤害（火焰）不算交战
+  -- ============================================================
+  local fire = storage.fire
+  if fire and fire.stage ~= "done" then
+    if fire.stage == "wait_damage" then
+      local entity = remote.call("crot", "entity", fire.unit)
+      check(entity ~= nil, "fire scenario drone disappeared")
+      if entity.health < entity.max_health then
+        fire.stage = "check_engaged"
+      elseif tick > 120 then
+        -- 没烧到就不能算通过：补一把火继续等（无人机可能被推离原位）。
+        fire.fire = surface.create_entity({
+          name = "fire-flame",
+          position = fire.position,
+          force = "enemy",
+        })
+        check(fire.fire ~= nil, "cannot recreate the environmental fire")
+        entity.teleport(fire.position)
+      end
+    elseif fire.stage == "check_engaged" then
+      local state = ammo_state(fire.unit)
+      check(state ~= nil, "fire scenario drone_state missing")
+      check(state.engaged == false,
+        "environmental fire damage must not count as combat engagement")
+      check(state.threat_target_id == nil, "environmental fire must not become a threat target")
+      if fire.fire and fire.fire.valid then fire.fire.destroy() end
+      fire.stage = "done"
+      log(string.format("[CROT-TEST] environmental fire did not engage the drone at tick %d", tick))
     end
   end
 
@@ -721,6 +804,7 @@ script.on_nth_tick(10, function()
     check(attack and attack.stage == "done", "attack scenario not done")
     check(defend and defend.stage == "done", "defend scenario not done")
     check(move and move.stage == "done", "move scenario not done")
+    check(fire and fire.stage == "done", "environmental damage scenario not done")
     check(ammo and ammo.checked and ammo.chest_checked and ammo.ground_checked, "ammo scenario not done")
     check(port_state and port_state.stage == "done", "port scenario not done")
     check(port_state and port_state.quality and port_state.quality.stage == "done",

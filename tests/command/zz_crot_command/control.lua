@@ -270,6 +270,7 @@ script.on_nth_tick(10, function()
     check(stage == "done", "commander scenario not done at tick " .. tick)
     check(combat and combat.stage == "done", "combat scenario not done")
     check(storage.attack_turret and storage.attack_turret.valid, "attack turret disappeared")
+    check(storage.default_mode and storage.default_mode.checked, "default mode scenario not done")
     storage.reported = true
     log("[CROT-COMMAND] CROT-COMMAND PASS")
     return
@@ -631,6 +632,31 @@ script.on_nth_tick(10, function()
       "foreign remote selection still contains CRO drones after guard")
     storage.stage = "done"
     log("[CROT-COMMAND] foreign remote selection guard ok at tick " .. tick)
+
+  elseif stage == "done" then
+    -- 默认模式回归：手抛胶囊时 event.source 是 character（没有 last_user），
+    -- 旧实现解析不到投掷者 → 新机永远 follow。这里用真实投掷路径验证。
+    if not storage.default_mode then
+      check(remote.call("crot", "debug_set_default_mode", "defend"), "debug_set_default_mode failed")
+      local position = { x = player.position.x + 6, y = player.position.y }
+      player.cursor_stack.set_stack({ name = "defender-unit-capsule", count = 1 })
+      player.use_from_cursor(position)
+      storage.default_mode = { tick = tick, position = position }
+      log("[CROT-COMMAND] default-mode capsule thrown at tick " .. tick)
+    elseif not storage.default_mode.checked and tick >= storage.default_mode.tick + 90 then
+      local position = storage.default_mode.position
+      local drones = surface.find_entities_filtered({
+        area = { { position.x - 14, position.y - 14 }, { position.x + 14, position.y + 14 } },
+        name = "defender-unit",
+      })
+      check(#drones >= 1, "capsule-thrown drone did not land near the throw point")
+      local s = state(drones[1].unit_number)
+      check(s ~= nil, "capsule-thrown drone_state missing")
+      check(s.mode == "defend",
+        "capsule-thrown drone must use the default mode setting, got " .. tostring(s.mode))
+      storage.default_mode.checked = true
+      log("[CROT-COMMAND] capsule-thrown drone used the default mode (defend) at tick " .. tick)
+    end
   end
 
   -- ============================================================

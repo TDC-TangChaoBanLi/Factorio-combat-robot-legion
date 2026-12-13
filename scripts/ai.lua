@@ -216,7 +216,10 @@ local function refresh_enemies(group)
     limit = 40,
   })
   for _, enemy in ipairs(enemies) do
-    group.enemies[enemy.unit_number] = enemy
+    -- 只缓存真实战斗实体（有生命值、非 not-on-map 效果实体）。
+    if Targeting.is_valid_target(enemy, Targeting.COMBAT_ENEMY_TYPE_SET) then
+      group.enemies[enemy.unit_number] = enemy
+    end
   end
 end
 
@@ -616,12 +619,19 @@ function M.attack_radius()
   return Targeting.attack_radius()
 end
 
---- 被攻击时强制下一次 AI 轮做一次局部威胁扫描（仍受每架 40 tick 节流）。
+--- 被攻击时强制下一轮 AI 轮做一次局部威胁扫描（仍受每架 40 tick 节流）。
+---
+--- 只有"真实敌人攻击"才进入交战态：火焰/酸液/毒云等环境伤害同样会触发
+--- on_entity_damaged，但 event.cause 为空或无效（2.1 实测：Rampant 的酸火
+--- 每 10 tick 掉一次血，cause = invalid）。旧实现无条件刷新 engaged_until，
+--- 于是站在酸火里的无人机每 10 tick 重新"进入交战"、永远不会脱战：
+--- 巡逻会暂停并绕着着火点盘旋，看起来像把酸液/火焰当成了攻击目标。
 function M.on_entity_damaged(event)
   local entity = event.entity
   if not (entity and entity.valid) then return end
   local record = storage.crot.drone[entity.unit_number]
   if not record then return end
+  if not Targeting.is_combat_source(event.cause) then return end
 
   record.threat_forced = true
   record.engaged_until = game.tick + Runtime.disengage_ticks
