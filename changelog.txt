@@ -1,4 +1,25 @@
 ---------------------------------------------------------------------------------------------------
+Version: 1.0.3
+Date: 2026-12-13
+  Info:
+    - 修复跟随模式完全跟不上玩家：AI 恢复引擎跟随时把 `autopilot_destination` 写成了 nil，
+      而给这个属性赋值（包括 nil）会立刻清掉引擎的 `follow_target` —— 无人机于是停在原地，
+      每次 AI 轮次只是“挂上跟随目标又马上清掉”。
+    - 现在跟随模式保持纯引擎跟随：`follow_target` + `follow_offset` 环形编队会把无人机带到
+      玩家周围约 3~6 格的编队位置；玩家移动后会持续跟上来。
+    - 交战、超距（> 200 格）或跨地表转防御的规则不变；引擎跟随被外部清掉时，下一轮 AI 会重新挂上。
+    - 修复“有目的地却卡在原地不动”（多见于防御者在同一锚点挤成一堆后下达移动命令）：
+      引擎蜘蛛的起步推力与隐藏速度贴纸成正比，防御者 0.70 档被同伴挤住时会完全推不动
+      （速度/位置恒为 0；哨兵 0.85 不受影响）。
+    - 新增卡住自愈：有目的地却连续 1.5 秒没有位移时，临时摘掉该机的速度贴纸，用基础推力脱困；
+      维护分桶会在 1 秒内补回本机型贴纸。连续失败按翻倍冷却退避，正常移动/停靠不会触发。
+  Changes:
+    - fix(follow): stop clearing autopilot_destination when resuming engine follow_target
+    - fix(move): unstick drones that keep a destination but make no progress (speed-sticker thrust floor)
+    - test(command): real character + owned drones cover follow approach/catch-up/break-to-defend
+    - test(stuck): 80 defenders piled on one anchor must all escape after a move order
+
+---------------------------------------------------------------------------------------------------
 Version: 1.0.2
 Date: 2026-12-11
   Info:

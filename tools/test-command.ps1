@@ -26,11 +26,9 @@ if (Test-Path $mainDst) { Remove-Item $mainDst -Recurse -Force }
 robocopy $root $mainDst /E /XD .git .harness docs tools tests /XF *.md /NFL /NDL /NJH /NJS /NP | Out-Null
 if ($LASTEXITCODE -ge 8) { throw "robocopy failed: $LASTEXITCODE" }
 
-# Sync the command test mod and remove other test mods.
-foreach ($name in @('zz_crot_test', 'zz_crot_perf', 'zz_crot_perf_noai', 'zz_crot_visual', 'zz_crot_command', 'zz_crot_speed')) {
-  $path = Join-Path $mods $name
-  if (Test-Path $path) { Remove-Item $path -Recurse -Force }
-}
+# Sync the command test mod and drop every other zz_crot_* mod (engine auto-enables them).
+Get-ChildItem $mods -Directory -Filter 'zz_crot_*' -ErrorAction SilentlyContinue |
+  ForEach-Object { Remove-Item $_.FullName -Recurse -Force }
 Copy-Item (Join-Path $root 'tests\command\zz_crot_command') (Join-Path $mods 'zz_crot_command') -Recurse
 
 @"
@@ -56,7 +54,7 @@ if ($create.code -ne 0 -or -not (Test-Path $save)) {
   throw "command save creation failed"
 }
 
-$run = Invoke-Factorio ($common + @('--benchmark-graphics', $save, '--benchmark-ticks', '700')) 'command-run.out'
+$run = Invoke-Factorio ($common + @('--benchmark-graphics', $save, '--benchmark-ticks', '1100')) 'command-run.out'
 Select-String -Path $run.log -Pattern 'CROT-COMMAND' | Select-Object -First 30 | ForEach-Object { $_.Line.Trim() }
 
 $passed = Select-String -Path $run.log -Pattern 'CROT-COMMAND PASS' -Quiet

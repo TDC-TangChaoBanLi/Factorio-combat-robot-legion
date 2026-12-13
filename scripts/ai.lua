@@ -9,7 +9,8 @@
     - 攻击目标：命令时一次扫描生成共享 sortie；每架只在 current 失效时重选
     - 移动指令只在目标位移超过阈值时写 autopilot_destination
     - 跟随：和平时期交给引擎 follow_target；交战时才清掉并脚本走位；
-      距离超过 follow_break_distance 或跨地表时转防御，不再瞬移
+      距离超过 follow_break_distance 或跨地表时转防御，不再瞬移。
+      注意：引擎跟随期间禁止写 autopilot_destination（包括 nil），否则会清掉 follow_target
 
   各模式的 anchor 语义：
     - follow：基本不用（引擎跟随）
@@ -26,6 +27,7 @@ local Targeting = require("scripts/targeting")
 local Markers = require("scripts/markers")
 local PatrolView = require("scripts/patrol_view")
 local Deploy = require("scripts/deploy")
+local Speed = require("scripts/speed")
 
 local M = {}
 
@@ -54,7 +56,61 @@ local function max_weapon_range(record)
   return max_range
 end
 
+--- 有目的地却长时间原地不动时的自愈。
+---
+--- 引擎蜘蛛的起步推力与 vehicle_speed_modifier 成正比：最慢的防御者（0.70）
+--- 在密集堆叠/被同伴挤住时会完全推不动，速度和位置都恒为 0（sentry 0.85 正常）。
+--- 连续 unstick_ticks 没有位移时，临时摘掉速度贴纸让机体用基础推力挣脱；
+--- 维护分桶里的 Speed.ensure 会在 ≤60 tick 内补回本机型贴纸。
+--- 连续失败用翻倍冷却退避，避免对真正不可达的目的地无限空转。
+local function maybe_unstick(entity, record, position, now)
+  if now < (record.unstick_until or 0) then return end
+
+  if not entity.autopilot_destination then
+    record.stuck_since = nil
+    return
+  end
+
+  local px, py = entity.position.x, entity.position.y
+  local dx, dy = px - position.x, py - position.y
+  if dx * dx + dy * dy <= Runtime.unstick_min_distance * Runtime.unstick_min_distance then
+    record.stuck_since = nil
+    return
+  end
+
+  if not record.stuck_since then
+    record.stuck_x, record.stuck_y = px, py
+    record.stuck_since = now
+    record.unstick_attempts = nil
+    return
+  end
+
+  local sx = px - (record.stuck_x or px)
+  local sy = py - (record.stuck_y or py)
+  if sx * sx + sy * sy > Runtime.unstick_epsilon * Runtime.unstick_epsilon then
+    record.stuck_x, record.stuck_y = px, py
+    record.stuck_since = now
+    record.unstick_attempts = nil
+    return
+  end
+
+  if (now - record.stuck_since) < Runtime.unstick_ticks then return end
+
+  local attempts = (record.unstick_attempts or 0) + 1
+  record.unstick_attempts = attempts
+  record.unstick_until = now + math.min(
+    Runtime.unstick_cooldown * 2 ^ (attempts - 1),
+    Runtime.unstick_cooldown_max
+  )
+  record.stuck_since = nil
+  Speed.strip(entity)
+  -- 下一轮 set_destination 会重新下发目的地（重新寻路），提高脱困成功率。
+  record.last_destination = nil
+end
+
 local function set_destination(entity, record, position, threshold)
+  maybe_unstick(entity, record, position, game.tick)
+
   local retarget = threshold or B.retarget_distance
   local last = record.last_destination
   local needs_update = (last == nil)
@@ -72,6 +128,11 @@ local function stop(entity, record)
     entity.stop_spider()
   end
   record.last_destination = nil
+  record.stuck_x = nil
+  record.stuck_y = nil
+  record.stuck_since = nil
+  record.unstick_until = nil
+  record.unstick_attempts = nil
 end
 
 local function clear_follow(entity, record)
@@ -84,10 +145,14 @@ local function clear_follow(entity, record)
 end
 
 local function resume_follow(entity, record, player)
+  -- 引擎的 follow_target 与脚本 autopilot 互斥：给 autopilot_destination 赋值
+  -- （包括赋 nil）会立刻清掉 follow_target，引擎跟随就再也不会移动。
+  -- 恢复跟随时只挂 target / offset，绝不能碰 autopilot_destination。
   if entity.follow_target ~= player.character then
     entity.follow_target = player.character
   end
 
+  -- 跟随目标写入时引擎会随机化 follow_offset，所以 offset 必须放在 target 之后写。
   -- follow_offset 在部分版本/实体上可能不可写；失败时只提示一次并退回引擎默认间距。
   local offset = Math.formation_offset(
     record.unit_number,
@@ -100,7 +165,6 @@ local function resume_follow(entity, record, player)
     log("[crot] follow_offset is not writable; drone formation spacing disabled")
   end
 
-  entity.autopilot_destination = nil
   record.follow_cleared = false
   record.follow_offset_pending = false
   record.last_destination = nil
@@ -284,20 +348,24 @@ local function update_follow(entity, record, group, now)
   end
 
   local _, engaged = threat_of(entity, record, group, now)
+  local base = Math.formation_point(
+    player.position,
+    record.unit_number,
+    Runtime.follow_formation_min,
+    Runtime.follow_formation_max
+  )
   if engaged then
     clear_follow(entity, record)
-    local base = Math.formation_point(
-      player.position,
-      record.unit_number,
-      Runtime.follow_formation_min,
-      Runtime.follow_formation_max
-    )
     set_destination(entity, record, maneuver_point(entity, record, base, now),
       Runtime.combat_retarget_distance)
-  elseif record.follow_cleared
-    or record.follow_offset_pending
-    or entity.follow_target ~= player.character then
-    resume_follow(entity, record, player)
+  else
+    if record.follow_cleared
+      or record.follow_offset_pending
+      or entity.follow_target ~= player.character then
+      resume_follow(entity, record, player)
+    end
+    -- 引擎跟随也可能被同伴挤住：用编队点做目的地，走同一套脱困检查。
+    maybe_unstick(entity, record, base, now)
   end
 end
 

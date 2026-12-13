@@ -207,6 +207,13 @@ function M.register(entity, player, model, mk)
     arrived_tick = nil,
     last_destination = nil,
 
+    -- 卡住自愈（见 scripts/ai.lua 的 maybe_unstick）：运行时状态，不必持久化
+    stuck_x = nil,
+    stuck_y = nil,
+    stuck_since = nil,
+    unstick_until = nil,
+    unstick_attempts = nil,
+
     -- 港口归属 / 防御范围圈合并 key（仅标记渲染用，AI 仍按自己的 anchor 行动）
     port_unit_number = nil,
     zone_group = nil,
@@ -307,6 +314,12 @@ function M.prepare_mode(record, entity)
   clear_move(record)
   record.arrived_tick = nil
   record.last_destination = nil
+  -- 模式切换视为新的目的地：清掉上一模式的卡住检测/冷却状态
+  record.stuck_x = nil
+  record.stuck_y = nil
+  record.stuck_since = nil
+  record.unstick_until = nil
+  record.unstick_attempts = nil
   reset_threat(record)
 end
 
@@ -455,6 +468,11 @@ function M.register_no_side_effects(entity, old_record, mk)
     waypoint_index = old_record.waypoint_index,
     arrived_tick = old_record.arrived_tick,
     last_destination = nil,
+    stuck_x = nil,
+    stuck_y = nil,
+    stuck_since = nil,
+    unstick_until = nil,
+    unstick_attempts = nil,
 
     port_unit_number = old_record.port_unit_number,
     zone_group = old_record.zone_group,

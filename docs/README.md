@@ -1,7 +1,7 @@
 # Combat Robot Legion · 文档
 
 Factorio 2.1 模组：把 **Combat Robots Overhaul**（MIT）重做为"可修复的多型号战斗无人机"。
-当前版本 **1.0.2**。
+当前版本 **1.0.3**。
 
 | 文档 | 适合谁 | 内容 |
 |---|---|---|
@@ -22,7 +22,7 @@ Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass -Force
 # 推荐用独立版 Factorio（无 Steam 警告；也支持 Steam 版）
 $env:FACTORIO_EXE = 'D:\lihao\Downloads\factorio-space-age_win_2.1.25\Factorio_2.1.25\bin\x64\factorio.exe'
 
-# 全部测试层（语法 → 资源 → 数值/AI/UI → data+on_init → 测速 → 集成 → Space Age）
+# 全部测试层（语法 → 资源 → 数值/AI/UI → data+on_init → 测速 → 卡住自愈 → 集成 → Space Age）
 powershell -ExecutionPolicy Bypass -File tools\test-all.ps1
 
 # 单独跑某一层
@@ -31,6 +31,7 @@ powershell -ExecutionPolicy Bypass -File tools\check-assets.ps1
 powershell -ExecutionPolicy Bypass -File tools\unittest.ps1
 powershell -ExecutionPolicy Bypass -File tools\test.ps1
 powershell -ExecutionPolicy Bypass -File tools\test-speed.ps1
+powershell -ExecutionPolicy Bypass -File tools\test-stuck.ps1
 powershell -ExecutionPolicy Bypass -File tools\test-integration.ps1
 powershell -ExecutionPolicy Bypass -File tools\test-space-age.ps1
 
@@ -40,7 +41,7 @@ powershell -ExecutionPolicy Bypass -File tools\test-perf.ps1
 # 图形/截图测试（独立版图形客户端，--benchmark-graphics）
 powershell -ExecutionPolicy Bypass -File tools\test-visual.ps1
 
-# 指令器 + 各模式/交战运动测试（独立版图形客户端，700 tick；含光标开关/阵列/右键选点/共享航线序号/召回半径）
+# 指令器 + 各模式/交战运动测试（独立版图形客户端，1100 tick；含光标开关/阵列/右键选点/共享航线序号/跟随接近/召回半径）
 powershell -ExecutionPolicy Bypass -File tools\test-command.ps1
 
 # 美术：角标/图标（Pillow）与港口（bpy）

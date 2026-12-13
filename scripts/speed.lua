@@ -59,4 +59,20 @@ function Speed.ensure(entity, model)
   end
 end
 
+--- 临时摘掉本模组的全部速度贴纸（脱困用）。
+--- 下一轮维护里的 Speed.ensure 会自动补回本机型贴纸，因此只会快 1 秒左右。
+--- @return integer 摘掉的贴纸数量
+function Speed.strip(entity)
+  if not (entity and entity.valid) then return 0 end
+
+  local removed = 0
+  for _, sticker in pairs(entity.stickers or {}) do
+    if sticker and sticker.valid and is_our_sticker(sticker.name) then
+      sticker.destroy()
+      removed = removed + 1
+    end
+  end
+  return removed
+end
+
 return Speed

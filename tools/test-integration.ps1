@@ -22,14 +22,10 @@ if (Test-Path $modDir) { Remove-Item $modDir -Recurse -Force }
 robocopy $root $modDir /E /XD .git .harness docs tools tests /XF *.md /NFL /NDL /NJH /NJS /NP | Out-Null
 if ($LASTEXITCODE -ge 8) { throw "robocopy failed: $LASTEXITCODE" }
 
-# 2) sync the test mod; remove other test mods left by the perf harness
+# 2) sync the test mod; remove every other test mod left by the other harnesses
 $testDst = Join-Path $mods 'zz_crot_test'
-if (Test-Path $testDst) { Remove-Item $testDst -Recurse -Force }
-Remove-Item (Join-Path $mods 'zz_crot_perf') -Recurse -Force -ErrorAction SilentlyContinue
-Remove-Item (Join-Path $mods 'zz_crot_perf_noai') -Recurse -Force -ErrorAction SilentlyContinue
-Remove-Item (Join-Path $mods 'zz_crot_visual') -Recurse -Force -ErrorAction SilentlyContinue
-Remove-Item (Join-Path $mods 'zz_crot_command') -Recurse -Force -ErrorAction SilentlyContinue
-Remove-Item (Join-Path $mods 'zz_crot_speed') -Recurse -Force -ErrorAction SilentlyContinue
+Get-ChildItem $mods -Directory -Filter 'zz_crot_*' -ErrorAction SilentlyContinue |
+  ForEach-Object { Remove-Item $_.FullName -Recurse -Force }
 Copy-Item (Join-Path $root 'tests\integration\zz_crot_test') $testDst -Recurse
 
 # 3) only base + mod under test + test mod

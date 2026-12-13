@@ -28,6 +28,8 @@ local SAMPLE_TICKS = 840
 -- 目标稳态速度（格/tick）：基线 C≈0.2268 的 70% / 85% / 100%（由隐藏贴纸的
 -- vehicle_speed_modifier 实现；1.0.1 三机型共用一条腿，实测同速）。
 -- 0.55 / 0.60 实测在部分短距离目标上完全推不动（引擎蜘蛛推力下限），所以最慢档取 70%。
+-- 0.70 在密集堆叠里仍可能推不动，由 scripts/ai.lua 的卡住自愈兜底（tools/test-stuck.ps1），
+-- 不要再为了这个坑抬高最慢档。
 local TARGETS = {
   defender  = 0.1588,
   sentry    = 0.1928,

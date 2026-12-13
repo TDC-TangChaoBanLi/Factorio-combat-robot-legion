@@ -1,0 +1,9 @@
+{
+  "name": "zz_crot_stuck",
+  "version": "0.1.0",
+  "title": "Combat Robot Legion stuck-drone regression",
+  "author": "test",
+  "factorio_version": "2.1",
+  "dependencies": ["base", "combat-robot-legion"],
+  "description": "Piles 80 defenders on one defend anchor, then orders a move: every drone must escape (unstick self-heal), and every drone must own exactly one speed sticker afterwards."
+}

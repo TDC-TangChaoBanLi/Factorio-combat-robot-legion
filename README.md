@@ -52,7 +52,7 @@
 
 `Factorio 2.1` · `Single-player / multiplayer` · `No Space Age / Quality required` · `MIT`
 
-Version **1.0.1** · Requires Factorio **2.1.7+**
+Version **1.0.3** · Requires Factorio **2.1.7+**
 
 Rebuild the three one-shot vanilla combat robots into **9 permanent combat drones**:
 three chassis × three tiers, four switchable behaviors plus a hidden Move mode, with a **Drone Port** and a **Drone Commander**.
@@ -139,7 +139,8 @@ This mod replaces them with **`spider-vehicle` drones that have no lifetime time
 
 ### 跟随：不再瞬移
 
-- 和平时期走引擎原生 `follow_target` + `follow_offset` 环形队形；交战时清掉 follow_target，脚本走位。
+- 和平时期走引擎原生 `follow_target` + `follow_offset` 环形队形：每架排在玩家周围约 **3~6 格**，
+  玩家移动后会持续跟上来；交战时清掉 follow_target、脚本走位，脱战后回到编队。
 - 距离玩家超过 **200 格**或跨地表时**不再瞬移**：就地转防御，并提示机主。
 - `follow` 模式数量受原版 **按玩家** 的 `maximum_following_robot_count` 限制；
   满额时新的 follow 命令就地转防御，不影响全局部署上限。
@@ -539,6 +540,8 @@ powershell -ExecutionPolicy Bypass -File tools\test-all.ps1   # 全部测试层
 | 资源 | `tools\check-assets.ps1` | 贴图路径 + `generated-manifest.txt` |
 | 单测 | `tools\unittest.ps1` | 数值 + AI 数学 + 弹药 + UI 渲染契约 |
 | 冒烟 | `tools\test.ps1` | data 阶段 + `on_init` |
+| 测速 | `tools\test-speed.ps1` | 逐 tick 读 `LuaEntity.speed`，校验三档速度与阶梯 |
+| 卡住自愈 | `tools\test-stuck.ps1` | 80 架防御者挤成一堆后下达移动，必须全部脱困并补回速度贴纸 |
 | 集成 | `tools\test-integration.ps1` | 攻击/防御/移动/弹药/港口容器/品质/召回 |
 | 太空时代 | `tools\test-space-age.ps1` | 启用 SA / Quality 后 data + `on_init` |
 | 指令器/运动 | `tools\test-command.ps1` | 图形客户端：面板、选点、模式、交战盘旋、召回半径 |

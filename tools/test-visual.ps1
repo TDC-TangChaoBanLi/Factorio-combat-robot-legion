@@ -31,10 +31,8 @@ Write-Host "using $exe"
 New-Item -ItemType Directory -Force -Path $mods, $saves, $out | Out-Null
 
 # Remove test mods that Factorio would auto-enable from the harness directory.
-foreach ($name in @('zz_crot_test', 'zz_crot_perf', 'zz_crot_perf_noai', 'zz_crot_shot', 'zz_crot_command', 'zz_crot_speed')) {
-  $path = Join-Path $mods $name
-  if (Test-Path $path) { Remove-Item $path -Recurse -Force }
-}
+Get-ChildItem $mods -Directory -Filter 'zz_crot_*' -ErrorAction SilentlyContinue |
+  ForEach-Object { Remove-Item $_.FullName -Recurse -Force }
 
 $mainDst = Join-Path $mods 'combat-robot-legion'
 if (Test-Path $mainDst) { Remove-Item $mainDst -Recurse -Force }

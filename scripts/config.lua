@@ -45,6 +45,16 @@ C.combat_orbit_step = 0.22       -- 盘旋每轮前进角度（弧度）
 C.follow_formation_min = 3
 C.follow_formation_max = 6
 
+-- 卡住自愈（引擎蜘蛛的起步推力与 vehicle_speed_modifier 成正比：
+-- 防御者 0.70 在密集堆叠/被挤住时会完全推不动，sentry 0.85 就正常）。
+-- 有目的地却连续这么多 tick 没有位移，就临时摘掉速度贴纸用基础推力脱困；
+-- Speed.ensure 会在维护分桶里（≤60 tick）补回本机型贴纸。
+C.unstick_ticks = 90           -- 判定卡住所需的“无位移”时长（tick）
+C.unstick_epsilon = 0.2        -- 每次检查的位移阈值（格）：小于该值视为没动
+C.unstick_min_distance = 2     -- 距目的地小于该值不算卡住（正常停靠）
+C.unstick_cooldown = 180       -- 首次脱困后的冷却（tick），连续失败时翻倍
+C.unstick_cooldown_max = 3600  -- 连续失败时的冷却上限（tick）
+
 -- 指令器批量命令的阵列间距（格）：中心到相邻槽位的距离。
 -- 取大于最大机型（歼灭者 2.0 格）的碰撞箱，保证展开后不会互相推挤。
 C.formation_spacing = 2.5

@@ -37,7 +37,7 @@ if ($LASTEXITCODE -ge 8) { throw "robocopy failed: $LASTEXITCODE" }
 
 # 2) sync the speed test mod and drop every other zz_crot_* mod (engine auto-enables them)
 Get-ChildItem $mods -Directory -Filter 'zz_crot_*' -ErrorAction SilentlyContinue |
-  Remove-Item -Recurse -Force
+  ForEach-Object { Remove-Item $_.FullName -Recurse -Force }
 Copy-Item (Join-Path $root "tests\speed\$speedMod") (Join-Path $mods $speedMod) -Recurse
 
 @"

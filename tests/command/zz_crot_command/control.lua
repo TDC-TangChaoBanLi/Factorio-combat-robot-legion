@@ -24,6 +24,29 @@ local function state(unit)
   return remote.call("crot", "drone_state", unit)
 end
 
+--- --benchmark-graphics 里玩家对象存在但没有角色（--create 阶段还没有玩家），
+--- 而跟随模式必须挂上真实 character 才会被 AI 接管。先把控制器切成 god 再生成角色；
+--- 角色放到出生区附近，后续移动/召回场景都在这一带。
+local function ensure_character()
+  if storage.character_ready then return player end
+  player = player or game.players[1]
+  if not player then return nil end
+
+  if not player.character then
+    pcall(function() player.set_controller({ type = defines.controllers.god }) end)
+    pcall(function() player.create_character() end)
+  end
+
+  if player.character then
+    local pos = land("character", { x = 0, y = 0 }, 10)
+    if pos then player.character.teleport(pos) end
+    storage.character_ready = true
+    log(string.format("[CROT-COMMAND] character ready at (%.1f,%.1f) tick %d",
+      player.position.x, player.position.y, game.tick))
+  end
+  return player
+end
+
 local function cmd_state()
   return remote.call("crot", "commander_state")
 end
@@ -71,12 +94,114 @@ local function button_enabled(name)
   return button.enabled
 end
 
+--- 清掉区域内的敌人和出生点残骸火焰。
+--- crash-site-fire-flame 会持续灼烧停在原地的无人机，伤害事件让 AI 一直认为在交战，
+--- 跟随场景永远等不到脱战；地图种子也可能偶尔把虫子/巢穴放进测试区域。
+--- keep 是测试自己的炮台 unit_number 集合，不能被误删。
+--- @return integer, integer 清掉的敌人数、火焰数
+local function clear_dangers(center, radius, keep)
+  local area = {
+    { center.x - radius, center.y - radius },
+    { center.x + radius, center.y + radius },
+  }
+  local enemies, flames = 0, 0
+  for _, enemy in ipairs(surface.find_entities_filtered({ area = area, force = "enemy" })) do
+    if enemy.valid and not (keep and keep[enemy.unit_number]) then
+      enemy.destroy()
+      enemies = enemies + 1
+    end
+  end
+  for _, flame in ipairs(surface.find_entities_filtered({ area = area, name = "crash-site-fire-flame" })) do
+    if flame.valid then
+      flame.destroy()
+      flames = flames + 1
+    end
+  end
+  return enemies, flames
+end
+
+--- 交战中 AI 会按设计清掉 follow_target（脚本走位），脱战后要等下一轮 AI 才挂回。
+--- 留一个宽限期，避免在“刚脱战、AI 还没跑”的窗口里误报 follow_target 丢失。
+--- @return boolean 现在可以断言跟随状态
+local function follow_ready_to_assert()
+  -- 跟随期间持续清掉玩家附近的敌人/残骸火焰：任何漏网的危险源都会让无人机驻留交战。
+  local enemies, flames = clear_dangers(player.position, 64, storage.test_turrets)
+  if enemies + flames > 0 then
+    log(string.format("[CROT-DBG] removed %d enemies / %d flames near the follow area",
+      enemies, flames))
+  end
+
+  local any_engaged, any_missing = false, false
+  for _, unit in ipairs(storage.follow.units) do
+    local s = state(unit)
+    if s and s.engaged then any_engaged = true end
+    local entity = remote.call("crot", "entity", unit)
+    if not (entity and entity.follow_target) then any_missing = true end
+  end
+
+  if any_engaged then
+    storage.follow.grace_until = game.tick + 120
+  end
+  if (any_engaged or any_missing) and game.tick < (storage.follow.grace_until or 0) then
+    if not storage.follow.wait_log or game.tick - storage.follow.wait_log >= 50 then
+      storage.follow.wait_log = game.tick
+      local parts = {}
+      for _, unit in ipairs(storage.follow.units) do
+        local s = state(unit)
+        local entity = remote.call("crot", "entity", unit)
+        parts[#parts + 1] = string.format(
+          "#%s mode=%s engaged=%s target=%s threat_pos=%s hp=%s pos=(%.1f,%.1f)",
+          tostring(unit), tostring(s and s.mode), tostring(s and s.engaged),
+          tostring(s and s.threat_target_id),
+          s and s.threat_target and string.format("(%.1f,%.1f)", s.threat_target.x, s.threat_target.y) or "nil",
+          tostring(entity and entity.health),
+          s and s.position.x or -1, s and s.position.y or -1)
+      end
+      log(string.format("[CROT-DBG] follow wait: char=%s player=(%.1f,%.1f) | %s",
+        tostring(player.character ~= nil), player.position.x, player.position.y,
+        table.concat(parts, " | ")))
+    end
+    return false
+  end
+  return true
+end
+
+script.on_event(defines.events.on_entity_damaged, function(event)
+  local follow = storage.follow
+  local entity = event.entity
+  if not (follow and entity) then return end
+  for _, unit in ipairs(follow.units) do
+    if unit == entity.unit_number then
+      log(string.format("[CROT-DMG] tick=%d unit=%s cause=%s source=%s amount=%.2f type=%s",
+        game.tick, tostring(entity.unit_number),
+        tostring(event.cause and event.cause.name),
+        tostring(event.source and event.source.name),
+        event.final_damage_amount or -1,
+        tostring(event.damage_type and event.damage_type.name)))
+      return
+    end
+  end
+end, { { filter = "type", type = "spider-vehicle" } })
+
 script.on_init(function()
   surface = game.surfaces[1]
   player = game.players[1]
   if player and not player.character then
     pcall(function() player.create_character() end)
   end
+
+  -- 跟随场景要求出生区全程无交战/无灼烧：
+  --   1) 地图种子偶尔会把流浪虫子/巢穴放进检索范围；
+  --   2) 出生点残骸的 crash-site-fire-flame 会持续灼烧停在原地的无人机，
+  --      伤害事件让 AI 一直认为在交战（follow_target 按设计被清），测试永远等不到脱战。
+  -- 先拆残骸（拆残骸可能溅出新的火焰），再统一清敌人/火焰；必须在创建测试炮台之前。
+  for _, entity in ipairs(surface.find_entities_filtered({})) do
+    if entity.valid and entity.name:sub(1, #"crash-site") == "crash-site" then
+      entity.destroy()
+    end
+  end
+  local enemies, flames = clear_dangers({ x = 0, y = 0 }, 220)
+  log(string.format("[CROT-COMMAND] spawn area cleaned: enemies=%d flames=%d", enemies, flames))
 
   storage.units = {}
   for i = 1, 4 do
@@ -111,6 +236,12 @@ script.on_init(function()
     last_destination = nil,
   }
 
+  -- 场景清理只杀"野生"敌人，测试自己的炮台要保留。
+  storage.test_turrets = {
+    [turret.unit_number] = true,
+    [combat_turret.unit_number] = true,
+  }
+
   storage.stage = "defend_open"
   log("[CROT-COMMAND] on_init ok, " .. #storage.units .. " drones")
 end)
@@ -119,8 +250,30 @@ script.on_nth_tick(10, function()
   if game.tick == 0 then return end
   surface = surface or game.surfaces[1]
   player = player or game.players[1]
+  ensure_character()
+  if not storage.spawn_cleaned then
+    -- 拆残骸可能在下一次 tick 才溅出火焰，开场再补一次清理。
+    storage.spawn_cleaned = true
+    local enemies, flames = clear_dangers({ x = 0, y = 0 }, 220, storage.test_turrets)
+    if enemies + flames > 0 then
+      log(string.format("[CROT-COMMAND] tick cleanup: enemies=%d flames=%d", enemies, flames))
+    end
+  end
   local tick = game.tick
   local stage = storage.stage
+  local combat = storage.combat
+
+  -- 通关判定放在最前面：任何场景（包括等脱战的跟随断言）卡住都会明确失败，
+  -- 而不是让 handler 提前 return 后静默跑完 tick 预算。
+  if storage.reported then return end
+  if tick >= 1050 then
+    check(stage == "done", "commander scenario not done at tick " .. tick)
+    check(combat and combat.stage == "done", "combat scenario not done")
+    check(storage.attack_turret and storage.attack_turret.valid, "attack turret disappeared")
+    storage.reported = true
+    log("[CROT-COMMAND] CROT-COMMAND PASS")
+    return
+  end
 
   if stage == "defend_open" then
     -- 光标选中指令器就应立即出现面板（尚未选任何无人机）
@@ -163,7 +316,8 @@ script.on_nth_tick(10, function()
       local s = state(unit)
       check(distance(s.position, s.anchor) < 3, "defend anchor not in place")
     end
-    -- 模拟任何非本模组蜘蛛遥控器先选中我方无人机；下一 tick 前应被清理。
+    -- 手上拿着本模组指令器时，选择集必须保留（右键命令依赖它）；其它遥控器的
+    -- 剔除行为放在最后的 remote_guard 场景（那时已经放下指令器）。
     storage.remote_seeded = remote.call("crot", "set_remote_selection", storage.units)
     storage.remote_seed_visible = #remote.call("crot", "remote_selection")
     storage.stage = "attack_open"
@@ -173,8 +327,8 @@ script.on_nth_tick(10, function()
     check(storage.remote_seeded == #storage.units, "could not seed remote selection")
     check(storage.remote_seed_visible == #storage.units,
       "engine cleared remote selection before guard ran")
-    check(#remote.call("crot", "remote_selection") == 0,
-      "remote selection still contains CRO drones after guard")
+    check(#remote.call("crot", "remote_selection") == #storage.units,
+      "commander-held selection must be preserved for right-click commands")
     check(remote.call("crot", "commander_click", "attack"), "attack click failed")
     check(cmd_state() and cmd_state().pending == "attack", "attack pending missing")
     check(button_enabled("crot-mode-attack") == false,
@@ -289,26 +443,97 @@ script.on_nth_tick(10, function()
     check(find_gui(player.gui.screen["crot-commander-frame"], "crot-commander-actions").visible == false,
       "patrol action group should hide after leaving patrol")
     all_mode("follow")
-    if player and player.character then
-      storage.follow_from = { x = state(storage.units[1]).position.x, y = state(storage.units[1]).position.y }
-      player.character.teleport({ x = 150, y = 0 })
-      storage.stage = "follow_move"
-    else
-      storage.stage = "move_open"
-    end
-    log("[CROT-COMMAND] follow mode ok at tick " .. tick)
 
-  elseif stage == "follow_move" and tick >= 130 then
-    local d = distance(state(storage.units[1]).position, player.position)
-    check(d < 190, "follow drone did not approach player, d=" .. string.format("%.1f", d))
-    if player and player.character then
-      player.character.teleport({ x = 600, y = 0 })
+    -- 跟随必须测真正走 AI 的一路：玩家自己的角色 + player_index=1 的无人机。
+    -- 指令器的 4 架是 owner 0（没有机主），AI 根本不会处理它们的 follow 分支。
+    ensure_character()
+    check(player and player.character, "follow scenario needs a real character")
+    player.force.maximum_following_robot_count = 50
+
+    local follow_units = {}
+    for i = 1, 3 do
+      local pos = land("defender-unit", {
+        x = player.position.x + (i - 2) * 4,
+        y = player.position.y + 18,
+      }, 20)
+      check(pos ~= nil, "cannot place follow drone " .. i)
+      local unit = remote.call("crot", "spawn", "defender", "mk1", pos, player.index)
+      check(unit ~= nil, "follow drone spawn failed")
+      check(remote.call("crot", "set_mode", unit, "follow", pos.x, pos.y),
+        "setting follow mode failed")
+      follow_units[#follow_units + 1] = unit
     end
+
+    storage.follow = { units = follow_units, tick = tick }
+    storage.stage = "follow_approach"
+    log(string.format("[CROT-COMMAND] follow mode with %d owned drones at tick %d",
+      #follow_units, tick))
+
+  elseif stage == "follow_approach" and tick >= storage.follow.tick + 240 then
+    if not follow_ready_to_assert() then return end
+
+    local worst = 0
+    for _, unit in ipairs(storage.follow.units) do
+      local s = state(unit)
+      check(s and s.mode == "follow", "owned follow drone lost follow mode")
+      local entity = remote.call("crot", "entity", unit)
+      if not (entity and entity.follow_target) then
+        log(string.format(
+          "[CROT-DBG] FAIL #%s valid=%s health=%s mode=%s engaged=%s off=%s ap=%s d=%.1f stickers=%d",
+          tostring(unit), tostring(entity and entity.valid), tostring(entity and entity.health),
+          tostring(s and s.mode), tostring(s and s.engaged),
+          tostring(entity and entity.follow_offset ~= nil),
+          tostring(entity and entity.autopilot_destination ~= nil),
+          s and distance(s.position, player.position) or -1,
+          entity and #(entity.stickers or {}) or -1))
+      end
+      -- 回归点：写 autopilot_destination 会清掉引擎 follow_target（旧版因此完全不动）。
+      check(entity and entity.follow_target ~= nil,
+        "engine follow_target was cleared by the AI")
+      check(entity and entity.follow_offset ~= nil, "follow_offset missing")
+      worst = math.max(worst, distance(s.position, player.position))
+    end
+    check(worst < 12, "follow drones did not come near the player (max "
+      .. string.format("%.1f", worst) .. ")")
+
+    storage.follow.tick = tick
+    player.character.teleport({
+      x = player.position.x + 20,
+      y = player.position.y,
+    })
+    storage.stage = "follow_move"
+    log(string.format("[CROT-COMMAND] follow approach ok (max %.1f) at tick %d",
+      worst, tick))
+
+  elseif stage == "follow_move" and tick >= storage.follow.tick + 260 then
+    if not follow_ready_to_assert() then return end
+
+    local worst = 0
+    for _, unit in ipairs(storage.follow.units) do
+      local s = state(unit)
+      check(s and s.mode == "follow", "follow drone left follow mode after the player moved")
+      worst = math.max(worst, distance(s.position, player.position))
+    end
+    check(worst < 12, "follow drones did not catch up after the player moved (max "
+      .. string.format("%.1f", worst) .. ")")
+
+    storage.follow.tick = tick
+    player.character.teleport({
+      x = player.position.x + 250,
+      y = player.position.y,
+    })
     storage.stage = "follow_break"
-    log("[CROT-COMMAND] follow approach ok at tick " .. tick)
+    log(string.format("[CROT-COMMAND] follow catch-up ok (max %.1f) at tick %d",
+      worst, tick))
 
-  elseif stage == "follow_break" and tick >= 190 then
-    all_mode("defend")
+  elseif stage == "follow_break" and tick >= storage.follow.tick + 60 then
+    for _, unit in ipairs(storage.follow.units) do
+      local s = state(unit)
+      check(s and s.mode == "defend", "follow drone beyond break distance should switch to defend")
+    end
+    -- 角色回到出生区，后面的移动/召回场景继续在附近进行。
+    local home = land("character", { x = 0, y = 0 }, 10)
+    if home then player.character.teleport(home) end
     storage.stage = "move_open"
     log("[CROT-COMMAND] follow break-to-defend ok at tick " .. tick)
 
@@ -390,14 +615,27 @@ script.on_nth_tick(10, function()
       "recall left an extra drone behind (before=" .. tostring(storage.recall.drones_before)
       .. " after=" .. tostring(after.drones) .. ")")
     check(after.recall_pending == 0, "recall projectiles should have landed")
-    storage.stage = "done"
+
+    -- 放下指令器（面板关闭），模拟其它蜘蛛遥控器选中我方无人机：
+    -- 每 tick 的 guard 必须把它们从选择集里剔除。
+    check(remote.call("crot", "commander_cursor", false), "commander_cursor(cleared) failed")
+    check(remote.call("crot", "set_remote_selection", storage.units) == #storage.units,
+      "could not seed foreign remote selection")
+    check(#remote.call("crot", "remote_selection") == #storage.units,
+      "foreign remote selection seed did not stick")
+    storage.stage = "remote_guard"
     log("[CROT-COMMAND] recall capsule delivery ok at tick " .. tick)
+
+  elseif stage == "remote_guard" then
+    check(#remote.call("crot", "remote_selection") == 0,
+      "foreign remote selection still contains CRO drones after guard")
+    storage.stage = "done"
+    log("[CROT-COMMAND] foreign remote selection guard ok at tick " .. tick)
   end
 
   -- ============================================================
   -- 交战运动：接近 / 盘旋 / 返回
   -- ============================================================
-  local combat = storage.combat
   if combat then
     local s = state(combat.unit)
     if combat.stage == "wait" then
@@ -439,13 +677,5 @@ script.on_nth_tick(10, function()
         error("[CROT-COMMAND FAIL] combat drone did not return")
       end
     end
-  end
-
-  if tick >= 650 and not storage.reported then
-    check(storage.stage == "done", "commander scenario not done at tick " .. tick)
-    check(combat and combat.stage == "done", "combat scenario not done")
-    check(storage.attack_turret and storage.attack_turret.valid, "attack turret disappeared")
-    storage.reported = true
-    log("[CROT-COMMAND] CROT-COMMAND PASS")
   end
 end)

@@ -654,6 +654,12 @@ local function migrate_records()
     record.engaged_until = 0
     record.threat_forced = false
     record.next_threat_scan = 0
+    -- 卡住自愈的运行时状态（旧存档没有这些字段）：清掉重算
+    record.stuck_x = nil
+    record.stuck_y = nil
+    record.stuck_since = nil
+    record.unstick_until = nil
+    record.unstick_attempts = nil
     -- 渲染句柄由 PatrolView.clear_all/refresh_all 统一处理，这里只清字段，
     -- 不要释放 route 成员关系（否则配置变化后共享航线会散架）。
     record.patrol_renders = nil

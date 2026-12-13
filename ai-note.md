@@ -140,6 +140,7 @@ because it is null`，行号与实际文件行号对不上。`Get-Content` 里�
 |---|---|---|
 | `test.ps1`（`--create`，约 3s） | data 阶段、原型、`on_init` | 部署/AI/UI/运行时 |
 | `test-integration.ps1`（benchmark 1200 tick） | 攻击/防御/移动/巡逻/弹药/港口 6 格容器/召回 | 真实 GUI 外观 |
+| `test-stuck.ps1`（benchmark 1800 tick） | 80 架防御者挤成一堆后下达移动：卡住自愈必须全部脱困，速度贴纸必须补回 | 单机以外的堆叠形状 |
 | `test-command.ps1`（`--benchmark-graphics`） | 面板结构/按钮/位置、遥控器选择集、各模式 | 真实屏幕截图（它只做 GUI 断言） |
 | `test-visual.ps1` | 世界渲染截图 | 不可靠的 UI 截图 |
 | `tools/unittest.ps1`（LuaJIT） | 纯数学、数值合成、UI mock 契约 | Factorio API/真实渲染 |
@@ -260,9 +261,9 @@ because it is null`，行号与实际文件行号对不上。`Get-Content` 里�
 **原因（2.1 实测）**：
 - `spider-vehicle` 原型没有 `movement_speed` / `acceleration`；`braking_force` /
   `friction_force` / `weight` 不影响蜘蛛巡航速度。
-- `spider-leg` 的 `initial_movement_speed` / `movement_acceleration` /
-  `stretch_force_scalar` 只影响落脚动画；机体速度是引擎硬编码的动量模型
-  （推力 0.007/tick、阻尼 0.97/tick，上限 ≈0.233 格/tick）。
+- `spider-leg` 的 `initial_movement_speed` / `movement_acceleration` 只影响落脚动画；
+  **但 `stretch_force_scalar` 会改变起步推力，也会小幅抬高巡航速度**
+  （实测 0.01 → 0.2 时 defender 稳态 0.1588 → 0.1660，+4.5%）。旧笔记说它“只影响动画”是错的。
 - 0.06 / 0.03 是原版 `create_spidertron` 写进腿的参数，**不是机体速度**。
 
 **规则**：
@@ -275,6 +276,13 @@ because it is null`，行号与实际文件行号对不上。`Get-Content` 里�
 - 引擎推力有下限：`vehicle_speed_modifier` ≈0.60 及以下时部分短距离目标完全推不动
   （实测 0.60 在 17 格巡逻目标上速度恒为 0、0.70 正常；0.55 连远目标都不动）。
   最慢档不要低于 0.70（当前 70/85/100% 档：0.70 / 0.85 / 1.00）。
+- **0.70 在密集堆叠时仍会卡死**（2.1 实测）：80 架防御者在同一个防御锚点挤成一堆后
+  下达 move，只有 11 架能走，69 架速度/位置恒为 0；同样的哨兵（0.85）80/80 全走。
+  这不是 AI 没下发目的地，而是引擎起步推力不够。`scripts/ai.lua` 的 `maybe_unstick`
+  兜底：有目的地却连续 90 tick 没有位移 → 临时摘掉速度贴纸（基础推力）并重发目的地，
+  维护分桶里的 `Speed.ensure` 会在 ≤60 tick 内补回本机型贴纸；连续失败按翻倍冷却退避。
+  **不要为了绕开这个坑把 0.70 档整体抬高**（会把速度阶梯压扁、破坏数值表），
+  也不要删掉自愈逻辑；改速度/腿参数后必须跑 `tools/test-stuck.ps1`。
 - 测速用 `tools/test-speed.ps1`（`-Baseline` 只看数字）：独立测试 mod 逐 tick 读
   `LuaEntity.speed`（只读、格/tick），汇总 max / steady（后 40% 均值）/ t50 / t90；
   目标写在 `tests/speed/zz_crot_speed/control.lua` 的 `TARGETS`（±8%），
@@ -285,3 +293,31 @@ because it is null`，行号与实际文件行号对不上。`Get-Content` 里�
   `Speed.ensure` 会在登记/维护/换装后补/换贴纸，`Deploy.tick` 会兜底旧存档。
 - 改完必须跑 `tools/test-command.ps1`：它覆盖 17 格巡逻与 12 格盘旋，
   是“推力下限”最先暴露的场景（integration 的 35 格移动反而能过）。
+
+## 11. 跟随模式与引擎 follow_target
+
+**现象**：follow 模式的无人机完全不动，停在原地；`drone_state().mode == "follow"`，
+但距离玩家一直不变。
+
+**原因（2.1 实测）**：`LuaEntity.follow_target` 与脚本的 `autopilot_destination` 互斥。
+给 `autopilot_destination` 赋值（**包括写 `nil`**）会立刻清掉 `follow_target`。
+旧 `resume_follow` 在挂上 target/offset 后写了 `entity.autopilot_destination = nil`，
+把刚挂上的跟随目标清空，于是每轮 AI 都在“挂上 → 清掉”循环，引擎跟随永远不动。
+
+**规则**：
+
+- 引擎跟随期间（follow 模式和平时期）**不要写 `autopilot_destination`**，移动完全交给
+  `follow_target`；交战时脚本写 `autopilot_destination` 会自然清掉 `follow_target`
+  （这正是想要的），脱战后 `resume_follow` 再挂上。
+- 写 `follow_target` 时引擎会重新随机化 `follow_offset`，所以恢复跟随必须
+  **先写 target、再写 offset**；offset 写 `{x=,y=}` 有效（半径用
+  `Runtime.follow_formation_min/max`，默认 3~6 格）。读取回来的表示可能是
+  `[1]/[2]` 而不是 `.x/.y`，测试只断言非 nil。
+- 目标被外部清掉/换人（角色重生等）时，`update_follow` 的
+  `entity.follow_target ~= player.character` 会在下一轮重新挂上，不要去掉这个兜底判断。
+- **测试坑**：`--benchmark`（无头）没有玩家对象；`--benchmark-graphics` 有玩家但没角色，
+  `player.create_character()` 会报 "Can't set character for non player with non god controller"。
+  先 `player.set_controller({ type = defines.controllers.god })` 再 `create_character()`。
+  跟随回归在 `tools/test-command.ps1`（real character + `player_index=1` 的自有无人机，
+  断言 `entity.follow_target` 非 nil、玩家移动后重新靠近、超距转防御）；
+  没有角色时旧测试会静默跳过整段跟随场景，所以必须显式 `check(player.character)`。

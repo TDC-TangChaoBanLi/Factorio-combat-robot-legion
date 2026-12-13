@@ -28,7 +28,7 @@ if ($LASTEXITCODE -ge 8) { throw "robocopy 失败: $LASTEXITCODE" }
 
 # 2) 清掉集成测试 mod，避免被引擎自动启用；启用全部官方 DLC
 Get-ChildItem $mods -Directory -Filter 'zz_crot_*' -ErrorAction SilentlyContinue |
-  Remove-Item -Recurse -Force
+  ForEach-Object { Remove-Item $_.FullName -Recurse -Force }
 Remove-Item (Join-Path $mods 'mod-settings.dat') -Force -ErrorAction SilentlyContinue
 
 @"
