@@ -199,7 +199,9 @@ local function refresh_enemies(group)
   local center = group.focus
   local player = (group.player_index > 0) and game.get_player(group.player_index) or nil
   if player and player.valid and player.character and player.physical_surface_index == group.surface_index then
-    center = player.position
+    -- 地图/远程视角下 player.position 是镜头位置，physical_position 才是角色所在位置。
+    -- 敌人缓存必须围绕角色的真实位置扫描，不能跟着镜头飞。
+    center = player.physical_position or player.position
   end
 
   local aggro = global_number("crot-aggro-radius", Runtime.aggro_radius)
@@ -279,32 +281,130 @@ local function threat_of(entity, record, group, now)
   return nil, false
 end
 
---- 在基础目标上叠加正弦横向走位。
-local function maneuver_point(entity, record, base, now)
-  local phase = record.maneuver_phase
-  if not phase then
-    phase = ((record.unit_number or 0) % 628) / 100
-    record.maneuver_phase = phase
-  end
-  return Math.weave_point(
-    entity.position,
-    base,
-    now,
-    phase,
-    Runtime.strafe_amplitude,
-    Runtime.strafe_period_ticks
-  )
+local function clear_combat_move(record)
+  record.combat_move = nil
 end
 
---- 接近/盘旋点：远则飞向目标 ring，近则沿切线推进。
-local function combat_point(entity, record, target_position, now)
-  local radius = Math.combat_orbit_radius(record.unit_number or 0, Runtime.orbit_radius, 0.8, 4)
+--- 交战盘旋：有状态、到达后才换下一段的轨道走位。
+---
+--- 旧实现每轮（20 tick）都按当前位置重新算一个"当前角度 + 小步长"的目标点，
+--- 再叠加短周期正弦横向摆动；这会在圆周/一小段弧线附近反复折返。
+--- 现在：
+---   1. 记住本段预设航点与方位角；只有实体到达该航点 3 格内（或目标的整体
+---      平移、极端不可达兜底）才允许选择下一段，满足"先到上次目标附近"；
+---   2. 下一段沿同一方向前进 60°~83°，绝不会在当前位置附近随便选点；
+---   3. 弧长用黄金比例低差异序列而非独立均匀随机，既避免规则重复/扎堆，也
+---      避免完全随机的近点重复；
+---   4. 方向保持至少 15 秒/4 段，之后才按小概率反转；时间归一化后平均几十秒
+---      才反向一次，不再每秒来回摆。
+--- 状态只存普通 table（角度、计数器、航点坐标），可跨存档/换装保存。
+local function combat_orbit(entity, record, target_position, target_key, now)
+  local unit_number = record.unit_number or 0
+  local radius = Math.combat_orbit_radius(unit_number, Runtime.orbit_radius, 0.8, 4)
   local ring = radius + Runtime.orbit_approach_margin
+  local target_x, target_y = target_position.x, target_position.y
+  local state = record.combat_move
+  local just_planned = false
 
-  if Math.distance2(entity.position, target_position) > ring * ring then
-    return Math.ring_point(entity.position, target_position, radius)
+  if not state or state.key ~= target_key then
+    local angle = Math.orbit_angle(entity.position, target_position)
+    state = {
+      key = target_key,
+      anchor = { x = target_x, y = target_y },
+      angle = angle,
+      direction = Math.orbit_initial_direction(unit_number),
+      direction_since = now,
+      last_reverse_leg = -100000,
+      leg_index = 0,
+      leg_started = now,
+      timeouts = 0,
+      phase = "approach",
+      leg = Math.orbit_point_at(target_position, radius, angle),
+    }
+    record.combat_move = state
+    record.last_destination = nil
   end
-  return Math.orbit_point(entity.position, target_position, radius, Runtime.combat_orbit_step)
+
+  -- 目标在移动：整条轨道随目标平移，保留已选方位角与当前段，不因目标
+  -- 轻微移动就重新随机。累计超过半格才应用，减少每轮写坐标的开销。
+  local dx = target_x - state.anchor.x
+  local dy = target_y - state.anchor.y
+  if dx * dx + dy * dy >= 0.25 then
+    state.anchor.x, state.anchor.y = target_x, target_y
+    state.leg.x = state.leg.x + dx
+    state.leg.y = state.leg.y + dy
+  end
+
+  -- 先飞到轨道接近环；这一阶段同样只有一个固定接近点，不选随机点。
+  if state.phase == "approach" then
+    if Math.distance2(entity.position, target_position) > ring * ring then
+      set_destination(entity, record, state.leg, Runtime.combat_retarget_distance)
+      return state.leg
+    end
+    state.phase = "orbit"
+    state.leg_index = 1
+    local arc = Math.orbit_leg_arc(
+      unit_number, state.leg_index, Runtime.orbit_arc_min, Runtime.orbit_arc_max)
+    state.angle = Math.wrap_angle(state.angle + state.direction * arc)
+    state.leg = Math.orbit_point_at(target_position, radius, state.angle)
+    state.leg_started = now
+    record.last_destination = nil
+    just_planned = true
+  end
+
+  local arrive = Runtime.combat_waypoint_arrive_radius
+  local arrived = false
+  if not just_planned then
+    arrived = Math.distance2(entity.position, state.leg) <= arrive * arrive
+    if not arrived and entity.autopilot_destination == nil then
+      -- 引擎到达后会清空 autopilot_destination；把它视为到点信号，避免高速机体
+      -- 在两次 AI 轮次之间越过 3 格容差而被误判为未到达。
+      arrived = true
+    end
+  end
+  local timed_out = (now - (state.leg_started or now)) >= Runtime.combat_leg_timeout_ticks
+
+  if arrived or timed_out then
+    local hard_timeout = timed_out and not arrived
+    local reverse = false
+    if hard_timeout then
+      state.timeouts = (state.timeouts or 0) + 1
+      -- 不可达/被挡住：以实际方位角为下一段基准，避免永远追同一个死角。
+      state.angle = Math.orbit_angle(entity.position, target_position)
+      -- 连续多段超时才允许强制换向（且仍尊重最短保持时间），属于脱困兜底。
+      reverse = state.timeouts >= Runtime.combat_reverse_unstick_legs
+        and (now - (state.direction_since or now)) >= Runtime.orbit_direction_min_ticks
+      if reverse then state.timeouts = 0 end
+    else
+      state.timeouts = 0
+      reverse = Math.orbit_should_reverse(
+        unit_number,
+        state.leg_index + 1,
+        now,
+        state.direction_since,
+        state.last_reverse_leg,
+        Runtime.orbit_direction_min_ticks,
+        Runtime.orbit_direction_min_legs,
+        Runtime.orbit_reverse_chance)
+    end
+
+    state.leg_index = state.leg_index + 1
+    if reverse then
+      state.direction = -state.direction
+      state.direction_since = now
+      state.last_reverse_leg = state.leg_index
+    end
+
+    local arc = Math.orbit_leg_arc(
+      unit_number, state.leg_index, Runtime.orbit_arc_min, Runtime.orbit_arc_max)
+    state.angle = Math.wrap_angle(state.angle + state.direction * arc)
+    state.leg = Math.orbit_point_at(target_position, radius, state.angle)
+    state.leg_started = now
+    record.last_destination = nil
+  end
+
+  set_destination(entity, record, state.leg, Runtime.combat_retarget_distance)
+  return state.leg
 end
 
 --- 防御式待命（防御模式 + 攻击任务结束后的待命共用）。
@@ -316,13 +416,13 @@ local function defend_like(entity, record, group, now)
 
   if target then
     record.combat_target = target
-    local point = combat_point(entity, record, target.position, now)
-    point = maneuver_point(entity, record, point, now)
-    set_destination(entity, record, point, Runtime.combat_retarget_distance)
+    combat_orbit(entity, record, target.position,
+      target.unit_number or target.name or "enemy", now)
     return
   end
 
   record.combat_target = nil
+  clear_combat_move(record)
   if Math.distance2(entity.position, anchor) > Runtime.return_arrive_radius * Runtime.return_arrive_radius then
     set_destination(entity, record, anchor, B.retarget_distance)
   else
@@ -338,13 +438,20 @@ local function update_follow(entity, record, group, now)
   local player = owner_player(record)
   if not (player and player.valid and player.character) then return end
 
+  -- 玩家按 M 进入远程视角后：
+  --   player.position = 镜头中心（可以拖到几百格之外）
+  --   player.physical_position = 角色仍在世界里的真实位置
+  -- 跟随距离、跨地表判断与编队中心只能看物理位置，否则平移地图会被误判为
+  -- “无人机离玩家太远”并转防御。引擎的 follow_target 仍然挂在 player.character 上。
+  local player_position = player.physical_position or player.position
+
   if player.physical_surface_index ~= record.surface_index then
     break_follow_to_defend(entity, record, player)
     return
   end
 
   if Math.follow_should_break(
-      Math.distance2(entity.position, player.position),
+      Math.distance2(entity.position, player_position),
       B.follow_break_distance) then
     break_follow_to_defend(entity, record, player)
     return
@@ -352,15 +459,15 @@ local function update_follow(entity, record, group, now)
 
   local _, engaged = threat_of(entity, record, group, now)
   local base = Math.formation_point(
-    player.position,
+    player_position,
     record.unit_number,
     Runtime.follow_formation_min,
     Runtime.follow_formation_max
   )
+  clear_combat_move(record)
   if engaged then
     clear_follow(entity, record)
-    set_destination(entity, record, maneuver_point(entity, record, base, now),
-      Runtime.combat_retarget_distance)
+    set_destination(entity, record, base, Runtime.combat_retarget_distance)
   else
     if record.follow_cleared
       or record.follow_offset_pending
@@ -411,6 +518,7 @@ local function update_attack(entity, record, group, now)
       sortie.started = true
       record.attack_committed = true
     else
+      clear_combat_move(record)
       if Math.distance2(entity.position, record.anchor) > gather2 then
         set_destination(entity, record, record.anchor, B.retarget_distance)
       else
@@ -431,12 +539,10 @@ local function update_attack(entity, record, group, now)
   record.attack_done = false
   record.combat_target = target
 
-  local _, engaged = threat_of(entity, record, group, now)
-  local point = combat_point(entity, record, target.position, now)
-  if engaged then
-    point = maneuver_point(entity, record, point, now)
-  end
-  set_destination(entity, record, point, Runtime.combat_retarget_distance)
+  -- 刷新交战计时（脱战拖尾/缓存），实际走位由轨道状态机负责。
+  threat_of(entity, record, group, now)
+  combat_orbit(entity, record, target.position,
+    target.unit_number or target.name or "target", now)
 end
 
 local function update_patrol(entity, record, player, group, now)
@@ -454,12 +560,11 @@ local function update_patrol(entity, record, player, group, now)
     end
     record.patrol_pause_start = record.patrol_pause_start or now
 
-    local point = combat_point(entity, record, record.combat_origin, now)
-    point = maneuver_point(entity, record, point, now)
-    set_destination(entity, record, point, Runtime.combat_retarget_distance)
+    combat_orbit(entity, record, record.combat_origin, "patrol-origin", now)
     return
   end
 
+  clear_combat_move(record)
   if record.patrol_pause_start then
     local paused = now - record.patrol_pause_start
     if record.arrived_tick then
@@ -527,11 +632,8 @@ local function update_move(entity, record, group, now)
   end
 
   local _, engaged = threat_of(entity, record, group, now)
-  local point = target
-  if engaged then
-    point = maneuver_point(entity, record, target, now)
-  end
-  set_destination(entity, record, point,
+  clear_combat_move(record)
+  set_destination(entity, record, target,
     engaged and Runtime.combat_retarget_distance or B.retarget_distance)
 end
 

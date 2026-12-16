@@ -255,6 +255,7 @@ function M.register(entity, player, model, mk)
     next_threat_scan = 0,
     maneuver_phase = ((unit_number or 0) % 628) / 100,
     combat_origin = nil,     -- 巡逻模式：进入交战时的位置
+    combat_move = nil,       -- 有状态交战盘旋：当前弧段/方向/航点（见 ai.lua）
 
     -- 防御范围标记（与其它无人机共享）
     zone_key = nil,
@@ -317,6 +318,7 @@ function M.rearm_attack(record)
   record.attack_done = false
   record.gather_start = nil
   record.combat_target = nil
+  record.combat_move = nil
   record.last_destination = nil
   reset_threat(record)
 end
@@ -332,6 +334,7 @@ function M.prepare_mode(record, entity)
   clear_move(record)
   record.arrived_tick = nil
   record.last_destination = nil
+  record.combat_move = nil
   -- 模式切换视为新的目的地：清掉上一模式的卡住检测/冷却状态
   record.stuck_x = nil
   record.stuck_y = nil
@@ -513,6 +516,7 @@ function M.register_no_side_effects(entity, old_record, mk)
     next_threat_scan = old_record.next_threat_scan or 0,
     maneuver_phase = old_record.maneuver_phase,
     combat_origin = old_record.combat_origin,
+    combat_move = old_record.combat_move,
     zone_key = old_record.zone_key,
     move_target = old_record.move_target,
     move_arrived = old_record.move_arrived,

@@ -125,7 +125,9 @@ end
 --- @return boolean 现在可以断言跟随状态
 local function follow_ready_to_assert()
   -- 跟随期间持续清掉玩家附近的敌人/残骸火焰：任何漏网的危险源都会让无人机驻留交战。
-  local enemies, flames = clear_dangers(player.position, 64, storage.test_turrets)
+  -- 地图/远程视角下 player.position 是镜头位置；角色真实位置在 physical_position。
+  local player_position = player.physical_position or player.position
+  local enemies, flames = clear_dangers(player_position, 64, storage.test_turrets)
   if enemies + flames > 0 then
     log(string.format("[CROT-DBG] removed %d enemies / %d flames near the follow area",
       enemies, flames))
@@ -158,7 +160,7 @@ local function follow_ready_to_assert()
           s and s.position.x or -1, s and s.position.y or -1)
       end
       log(string.format("[CROT-DBG] follow wait: char=%s player=(%.1f,%.1f) | %s",
-        tostring(player.character ~= nil), player.position.x, player.position.y,
+        tostring(player.character ~= nil), player_position.x, player_position.y,
         table.concat(parts, " | ")))
     end
     return false
@@ -232,8 +234,6 @@ script.on_init(function()
     turret = combat_turret,
     anchor = combat_pos,
     stage = "wait",
-    changed = false,
-    last_destination = nil,
   }
 
   -- 场景清理只杀"野生"敌人，测试自己的炮台要保留。
@@ -518,13 +518,68 @@ script.on_nth_tick(10, function()
     check(worst < 12, "follow drones did not catch up after the player moved (max "
       .. string.format("%.1f", worst) .. ")")
 
+    -- 地图视角回归：只平移镜头到 350 格外，角色物理位置不动。旧实现用
+    -- player.position（镜头）判断跟随距离，会在下一轮误把无人机转成防御。
+    local physical = player.physical_position or player.position
+    local camera = { x = physical.x + 350, y = physical.y }
+    local ok, err = pcall(function()
+      player.set_controller({
+        type = defines.controllers.remote,
+        surface = surface,
+        position = camera,
+      })
+    end)
+    check(ok, "could not enter remote view: " .. tostring(err))
+    check(player.controller_type == defines.controllers.remote,
+      "player did not enter remote controller")
+    storage.follow.tick = tick
+    storage.follow.physical = { x = physical.x, y = physical.y }
+    storage.follow.camera = camera
+    storage.stage = "follow_remote_view"
+    log(string.format("[CROT-COMMAND] follow remote-view entered at tick %d; physical=(%.1f,%.1f) camera=(%.1f,%.1f)",
+      tick, physical.x, physical.y, camera.x, camera.y))
+
+  elseif stage == "follow_remote_view" and tick >= storage.follow.tick + 120 then
+    if not follow_ready_to_assert() then return end
+
+    check(player.controller_type == defines.controllers.remote,
+      "player left remote view during follow remote-view test")
+    local physical = player.physical_position or player.position
+    check(distance(player.position, physical) > 300,
+      "remote camera did not move beyond the follow break distance")
+    check(distance(physical, storage.follow.physical) < 4,
+      "panning map moved the player's physical position")
+    check(player.character and distance(player.character.position, physical) < 4,
+      "character position does not match physical_position in remote view")
+
+    local worst = 0
+    for _, unit in ipairs(storage.follow.units) do
+      local s = state(unit)
+      check(s and s.mode == "follow",
+        "camera pan in remote view made follow drone switch to " .. tostring(s and s.mode))
+      local entity = remote.call("crot", "entity", unit)
+      check(entity and entity.follow_target ~= nil,
+        "remote view camera pan cleared engine follow_target")
+      worst = math.max(worst, distance(s.position, physical))
+    end
+    check(worst < 12, "follow drones left their physical character in remote view (max "
+      .. string.format("%.1f", worst) .. ")")
+
+    local restored, restore_err = pcall(function()
+      player.set_controller({ type = defines.controllers.character, character = player.character })
+    end)
+    check(restored, "could not restore character controller: " .. tostring(restore_err))
+    check(player.controller_type == defines.controllers.character,
+      "player did not return to character controller")
+
+    -- 恢复角色视角后，真正把角色瞬移 250 格，验证旧的超距转防御规则仍有效。
     storage.follow.tick = tick
     player.character.teleport({
       x = player.position.x + 250,
       y = player.position.y,
     })
     storage.stage = "follow_break"
-    log(string.format("[CROT-COMMAND] follow catch-up ok (max %.1f) at tick %d",
+    log(string.format("[CROT-COMMAND] follow remote-view pan ok (max %.1f) at tick %d",
       worst, tick))
 
   elseif stage == "follow_break" and tick >= storage.follow.tick + 60 then
@@ -618,8 +673,12 @@ script.on_nth_tick(10, function()
     check(after.recall_pending == 0, "recall projectiles should have landed")
 
     -- 放下指令器（面板关闭），模拟其它蜘蛛遥控器选中我方无人机：
-    -- 每 tick 的 guard 必须把它们从选择集里剔除。
+    -- 每 tick 的 guard 必须把它们从选择集里剔除。这里明确把原版遥控器拿在
+    -- 光标里（之前测试没有持有真实遥控器，无法覆盖光标分支）。
     check(remote.call("crot", "commander_cursor", false), "commander_cursor(cleared) failed")
+    player.cursor_stack.set_stack({ name = "spidertron-remote", count = 1 })
+    check(player.cursor_stack.valid_for_read and player.cursor_stack.name == "spidertron-remote",
+      "could not hold vanilla spidertron remote")
     check(remote.call("crot", "set_remote_selection", storage.units) == #storage.units,
       "could not seed foreign remote selection")
     check(#remote.call("crot", "remote_selection") == #storage.units,
@@ -630,8 +689,50 @@ script.on_nth_tick(10, function()
   elseif stage == "remote_guard" then
     check(#remote.call("crot", "remote_selection") == 0,
       "foreign remote selection still contains CRO drones after guard")
+
+    -- 1) 右键事件本身：模拟引擎已经把 autopilot_destination 写到远处，再派发
+    -- on_player_used_spidertron_remote。仅靠下一 tick 的 guard 来不及阻止这
+    -- 个瞬间的引擎移动，所以事件处理器必须立即恢复 AI 的上一轮合法目标。
+    local foreign_unit = storage.units[1]
+    local foreign_entity = remote.call("crot", "entity", foreign_unit)
+    check(foreign_entity and foreign_entity.valid, "foreign remote test drone missing")
+    local before = state(foreign_unit)
+    local expected_dest = before.destination
+    check(remote.call("crot", "set_remote_selection", { foreign_unit }) == 1,
+      "could not seed foreign remote selection for event test")
+    foreign_entity.autopilot_destination = { x = 300, y = -300 }
+    check(remote.call("crot", "debug_use_spidertron_remote", 300, -300),
+      "could not dispatch foreign remote-use event")
+    check(#remote.call("crot", "remote_selection") == 0,
+      "foreign remote event did not immediately clear the selection")
+    if expected_dest then
+      local actual = foreign_entity.autopilot_destination
+      check(actual and distance(actual, expected_dest) <= 0.5,
+        "foreign remote event did not restore the drone's own AI destination")
+    else
+      check(foreign_entity.autopilot_destination == nil,
+        "foreign remote event left an engine destination without an AI target")
+    end
+    log("[CROT-COMMAND] foreign remote command cancelled on event at tick " .. tick)
+
+    -- 2) 本模组指令器的同一事件仍必须工作：dispatcher 不能把两者都拦截。
+    check(remote.call("crot", "commander_cursor", true), "commander_cursor(reopen) failed")
+    check(remote.call("crot", "commander_select", { foreign_unit }), "commander_select for event failed")
+    local command_pos = { x = player.physical_position.x + 7, y = player.physical_position.y }
+    check(remote.call("crot", "debug_use_spidertron_remote", command_pos.x, command_pos.y),
+      "could not dispatch own commander remote-use event")
+    local after = state(foreign_unit)
+    check(after and after.mode == "move",
+      "own commander event did not apply move mode (got " .. tostring(after and after.mode) .. ")")
+    check(after.move_target and distance(after.move_target, command_pos) <= 0.25,
+      "own commander event did not use the clicked position")
+    check(#remote.call("crot", "remote_selection") == 1,
+      "own commander event must keep its engine selection")
+    check(remote.call("crot", "commander_cursor", false), "commander_cursor(clear after event) failed")
+    log("[CROT-COMMAND] own commander event remains active at tick " .. tick)
+
     storage.stage = "done"
-    log("[CROT-COMMAND] foreign remote selection guard ok at tick " .. tick)
+    log("[CROT-COMMAND] foreign remote selection guard + event cancel ok at tick " .. tick)
 
   elseif stage == "done" then
     -- 默认模式回归：手抛胶囊时 event.source 是 character（没有 last_user），
@@ -669,37 +770,77 @@ script.on_nth_tick(10, function()
         combat.stage = "engage"
         combat.engage_tick = tick
         combat.engage_position = { x = s.position.x, y = s.position.y }
+        combat.transitions = 0
+        combat.reversals = 0
+        combat.last_leg_index = nil
+        combat.last_leg = nil
+        combat.last_direction = nil
         log("[CROT-COMMAND] combat target acquired at tick " .. tick)
       elseif tick > 200 then
         error("[CROT-COMMAND FAIL] defend drone did not acquire combat turret")
       end
 
     elseif combat.stage == "engage" then
+      -- 测试炮台/机体都保持满血，以便观察长时间盘旋（不改变 AI 逻辑）。
+      local combat_entity = remote.call("crot", "entity", combat.unit)
+      if combat_entity and combat_entity.valid then
+        combat_entity.health = combat_entity.max_health
+      end
+      if combat.turret and combat.turret.valid then
+        combat.turret.health = combat.turret.max_health
+      end
+
       local d = distance(s.position, combat.turret.position)
       check(d >= 4 and d <= 25, "combat distance out of band: " .. string.format("%.1f", d))
-      if s.destination and combat.last_destination then
-        if distance(s.destination, combat.last_destination) > 0.5 then
-          combat.changed = true
+
+      local cm = s.combat_move
+      if cm and cm.phase == "orbit" and cm.leg then
+        if combat.last_leg then
+          if cm.leg_index ~= combat.last_leg_index then
+            -- 新弧段只能在到达上一预设航点附近后才会产生（测试炮台固定不动，
+            -- 且 330 tick 远小于 600 tick 的超时兜底，因此这里必须真正到点）。
+            local arrival = distance(s.position, combat.last_leg)
+            check(arrival <= 4.0,
+              "new orbit leg chosen before reaching previous leg (distance "
+              .. string.format("%.2f", arrival) .. ")")
+            check(distance(cm.leg, combat.last_leg) >= 6.0,
+              "next orbit leg jumps back near the previous point")
+            combat.transitions = combat.transitions + 1
+            if combat.last_direction and cm.direction ~= combat.last_direction then
+              combat.reversals = combat.reversals + 1
+            end
+            combat.last_leg_index = cm.leg_index
+            combat.last_leg = { x = cm.leg.x, y = cm.leg.y }
+          end
+        else
+          combat.last_leg_index = cm.leg_index
+          combat.last_leg = { x = cm.leg.x, y = cm.leg.y }
         end
+        combat.last_direction = cm.direction
       end
-      combat.last_destination = s.destination
-      -- destination 受 5 格 retarget 阈值影响，60 tick 内不一定变化；
-      -- 同时接受“机体确实移动了”作为盘旋/走位证据。
       if distance(s.position, combat.engage_position) > 1.5 then
         combat.moved = true
       end
-      if tick >= combat.engage_tick + 60 then
-        check(combat.changed or combat.moved, "combat neither retargeted nor moved (no orbit/strafe)")
+      if tick >= combat.engage_tick + 330 then
+        check(combat.moved, "combat drone never moved into orbit")
+        check(combat.transitions >= 1,
+          "combat drone did not complete an orbit leg and select the next one")
+        check(combat.reversals == 0,
+          "orbit reversed direction inside the 15 second minimum hold window")
+        check(combat.transitions <= 8,
+          "orbit leg was retargeted too frequently (" .. combat.transitions .. " transitions in 330 ticks)")
         combat.turret.destroy()
         combat.stage = "return"
-        log("[CROT-COMMAND] combat orbit/strafe ok at tick " .. tick)
+        combat.return_deadline = tick + 400
+        log(string.format("[CROT-COMMAND] combat orbit arrival-gated ok: %d transitions, %d reversals at tick %d",
+          combat.transitions, combat.reversals, tick))
       end
 
     elseif combat.stage == "return" then
       if s and s.combat_target == nil and distance(s.position, combat.anchor) < 10 then
         combat.stage = "done"
         log("[CROT-COMMAND] combat return ok at tick " .. tick)
-      elseif tick > 400 then
+      elseif tick > (combat.return_deadline or (combat.engage_tick + 800)) then
         error("[CROT-COMMAND FAIL] combat drone did not return")
       end
     end

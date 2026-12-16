@@ -41,6 +41,10 @@ local Recall = require("scripts/recall")
 -- ============================================================
 -- 集成接口（供其它模组 / 自动化测试调用）
 -- ============================================================
+-- 由文件后部的 on_player_used_spidertron_remote 注册处赋值；测试遥控器事件
+-- 本身不能被 script.raise_event 触发（2.1 限制），所以通过同一个 dispatcher 验证。
+local dispatch_spidertron_remote
+
 remote.add_interface("crot", {
   --- 生成一架无人机并登记（测试用；正常游玩请用胶囊）
   spawn = function(model, mk, position, owner_index, quality)
@@ -243,6 +247,7 @@ remote.add_interface("crot", {
     if threat_target and not threat_target.valid then threat_target = nil end
     local destination = record.last_destination
     local sortie = record.sortie
+    local combat_move = record.combat_move
 
     local ammo = {}
     local ammo_quality = {}
@@ -266,6 +271,18 @@ remote.add_interface("crot", {
       threat_target = threat_target and { x = threat_target.position.x, y = threat_target.position.y } or nil,
       threat_target_id = threat_target and threat_target.unit_number or nil,
       destination = destination and { x = destination.x, y = destination.y } or nil,
+      combat_move = combat_move and {
+        key = combat_move.key,
+        phase = combat_move.phase,
+        leg = combat_move.leg and { x = combat_move.leg.x, y = combat_move.leg.y } or nil,
+        leg_index = combat_move.leg_index,
+        leg_started = combat_move.leg_started,
+        direction = combat_move.direction,
+        direction_since = combat_move.direction_since,
+        last_reverse_leg = combat_move.last_reverse_leg,
+        timeouts = combat_move.timeouts,
+        angle = combat_move.angle,
+      } or nil,
       gather_start = record.gather_start,
       gather = AI.attack_gather(record),
       gather_ready = sortie and sortie.ready or 0,
@@ -451,6 +468,21 @@ remote.add_interface("crot", {
       player_index = player.index,
       position = { x = x, y = y },
     }, true, true)
+    return true
+  end,
+
+  --- 测试/调试：按真实 on_player_used_spidertron_remote 的接线走一遍分发器。
+  --- 注意不是直接调用 Commander：它用来验证“本模组指令器放行、外来遥控器
+  --- 立即撤销引擎临时命令”的事件级隔离。调用前可先设置光标和选择集。
+  debug_use_spidertron_remote = function(x, y)
+    local player = game.players[1]
+    if not (player and player.valid and dispatch_spidertron_remote) then return false end
+    dispatch_spidertron_remote({
+      name = defines.events.on_player_used_spidertron_remote,
+      tick = game.tick,
+      player_index = player.index,
+      position = { x = x, y = y },
+    })
     return true
   end,
 
@@ -643,6 +675,7 @@ local function migrate_records()
       record.move_target = nil
       record.move_arrived = false
       record.combat_origin = nil
+      record.combat_move = nil
       record.patrol_pause_start = nil
       record.follow_cleared = false
     end
@@ -661,6 +694,8 @@ local function migrate_records()
     record.engaged_until = 0
     record.threat_forced = false
     record.next_threat_scan = 0
+    -- 交战盘旋状态引用目标 unit_number / 当前航点；配置变化后清掉重新接入。
+    record.combat_move = nil
     -- 卡住自愈的运行时状态（旧存档没有这些字段）：清掉重算
     record.stuck_x = nil
     record.stuck_y = nil
@@ -716,7 +751,16 @@ script.on_configuration_changed(on_configuration_changed)
 -- 指令器是 spidertron-remote：左键由引擎选中蜘蛛，右键触发
 -- on_player_used_spidertron_remote；选择集变化没有事件，由 Commander.tick 每 tick 同步。
 -- 光标持有指令器时面板常驻；取消指令器（清空光标/换物品）时面板与选择状态一起清掉。
-script.on_event(defines.events.on_player_used_spidertron_remote, Commander.on_player_used_spidertron_remote)
+-- 同一个事件处理器必须同时接两种来源：
+--   1) 本模组指令器 -> Commander 应用自己的移动/攻击/巡逻命令；
+--   2) 原版或其它 mod 的蜘蛛遥控器 -> 立即撤销引擎在事件之前写下的临时自动移动。
+-- Factorio 每个 mod 对同一事件只能注册一个 handler，后注册会覆盖前一个，因此这里
+-- 必须由一个 dispatcher 顺序调用两者。
+dispatch_spidertron_remote = function(event)
+  Commander.on_player_used_spidertron_remote(event)
+  CompatSP.on_player_used_spidertron_remote(event)
+end
+script.on_event(defines.events.on_player_used_spidertron_remote, dispatch_spidertron_remote)
 
 -- 快捷栏按钮 / 默认快捷键（Shift+Alt+A）：把指令器放进光标。
 -- 注意：custom-input 的 action="lua" 触发的是同名 CustomInputEvent
@@ -747,6 +791,9 @@ end)
 script.on_event(defines.events.on_player_cursor_stack_changed, function(event)
   Commander.on_player_cursor_stack_changed(event)
   DronePort.on_player_cursor_stack_changed(event)
+  -- 玩家把本模组指令器换成原版/其它蜘蛛遥控器的同一 tick 内，立即把前一刻
+  -- 还留在引擎选择集里的本模组无人机清掉（光标仍持有本模组指令器时 guard 会跳过）。
+  CompatSP.guard_remote_selection()
 end)
 script.on_event(defines.events.on_player_joined_game, function(event)
   Commander.on_player_joined_game(event)

@@ -52,7 +52,7 @@
 
 `Factorio 2.1` · `Single-player / multiplayer` · `No Space Age / Quality required` · `MIT`
 
-Version **1.0.3** · Requires Factorio **2.1.7+**
+Version **1.0.5** · Requires Factorio **2.1.7+**
 
 Rebuild the three one-shot vanilla combat robots into **9 permanent combat drones**:
 three chassis × three tiers, four switchable behaviors plus a hidden Move mode, with a **Drone Port** and a **Drone Commander**.
@@ -98,7 +98,7 @@ This mod replaces them with **`spider-vehicle` drones that have no lifetime time
 
 | 模式 | 怎么触发 | 行为 | 什么时候结束 |
 |---|---|---|---|
-| **跟随 follow** | 指令器/面板选“跟随” | 引擎原生 `follow_target` 跟随，`follow_offset` 做环形队形 | 手动切换；或超距/跨地表自动转防御 |
+| **跟随 follow** | 指令器/面板选“跟随” | 引擎原生 `follow_target` 跟随，`follow_offset` 做环形队形；按角色物理位置判定，不受地图镜头影响 | 手动切换；或角色真实距离超限/跨地表自动转防御 |
 | **防御 defend** | 指令器“防御”按钮（就地生效） | 驻守守卫点，画出防御圆；范围内有敌人主动接近/盘旋 | 手动切换；敌人清空后回守卫点 |
 | **攻击 attack** | 指令器选“攻击”后右键点/拖地面 | 标记范围内敌方建筑，集结后全队共享目标出击，逐栋清除 | 全部标记清空 → 回攻击点转防御待命 |
 | **巡逻 patrol** | 指令器选“巡逻”后右键追加航点，再点“开始巡逻” | 沿航点飞行，每个航点停留 `crot-patrol-wait-seconds` 秒 | 手动停止/清空航点 |
@@ -113,8 +113,8 @@ This mod replaces them with **`spider-vehicle` drones that have no lifetime time
    距 sortie 创建超过 `crot-attack-delay` 秒（默认 30）；或 sortie 已经开始（迟到的无人机直接加入）。
 4. 出击后全队共享 `sortie.current`：第一个目标 = 距 `anchor` 最近的标记建筑；
    当前目标被摧毁后，下一个目标 = 距上一个目标最近的剩余标记。
-5. 每架飞到目标周围的接近环/盘旋环（约 12~14 格，按 `unit_number` 错开）开火；
-   途中遇敌只叠加走位，不改变目的地。
+5. 每架飞到目标周围的接近环/盘旋环（约 12~15 格，按 `unit_number` 错开）开火；
+   到达上一弧段航点附近后才选下一段，途中遇敌不改变移动任务的目的地。
 6. **所有初始标记建筑摧毁后**：返回右键设置的攻击点，转为防御式待命，**不会自动重新标记**。
 7. **命令时范围内没有任何建筑**：不集结，先回 `anchor`，再以该点为防御点待命。
 8. 新的攻击命令会重建 sortie；换装会继承进行中的 sortie / 目标 / 集结状态，不打断攻击。
@@ -125,7 +125,7 @@ This mod replaces them with **`spider-vehicle` drones that have no lifetime time
 
 - 守卫点 `anchor` 是**下命令时记录的坐标**，不是无人机实时位置。
 - 以 `anchor` 为圆心、`crot-aggro-radius`（默认 32 格）为半径画防御圆；范围内出现敌人，
-  无人机主动接近/盘旋并叠加走位；清空后回守卫点。
+  无人机主动接近并沿轨道弧段盘旋；清空后回守卫点。
 - 港口部署的防御无人机以**实际落点**为守卫点，不会走回港口。
 - 同一批防御命令在画面上只共享**一个**防御圆（圆心取这批无人机的平均位置）；
   同一个港口部署的防御无人机也只画一个圆，不会几十个圆叠在一起。
@@ -141,15 +141,26 @@ This mod replaces them with **`spider-vehicle` drones that have no lifetime time
 
 - 和平时期走引擎原生 `follow_target` + `follow_offset` 环形队形：每架排在玩家周围约 **3~6 格**，
   玩家移动后会持续跟上来；交战时清掉 follow_target、脚本走位，脱战后回到编队。
-- 距离玩家超过 **200 格**或跨地表时**不再瞬移**：就地转防御，并提示机主。
+- 跟随距离与编队中心始终按**角色在物理世界的位置**计算。按 M 进入地图/远程视角后，
+  镜头可以随便拖到几百格之外，不会再把无人机误判为“离玩家太远”；角色真正超过
+  **200 格**或跨地表时仍**不再瞬移**，就地转防御并提示机主。
 - `follow` 模式数量受原版 **按玩家** 的 `maximum_following_robot_count` 限制；
   满额时新的 follow 命令就地转防御，不影响全局部署上限。
 
 ### 交战走位
 
-所有模式共用一套走位：与敌人交战时叠加垂直于前进方向的摆动（`weave_point`）。
-攻击/移动途中仍然朝原目的地前进，跟随仍然朝玩家附近前进，巡逻在交战点 `combat_origin` 附近走位。
-所以你看到的是“边打边走”，不是停下来对射。
+交战走位改成有状态的轨道弧段，不再每秒正弦摆动或随机挑点：
+
+- 防御/攻击：绕真实敌人；巡逻：绕本次交战起点 `combat_origin`。每架按 `unit_number`
+  分配 12~15 格轨道半径，先到接近环，再沿固定方向逐段盘旋。
+- **到点才选下一段**：新航点只在到达上一航点 3 格内后生成；每段前进约 60°~83°
+  （半径 12 时弦长超过 12 格），不会在当前位置附近重新选一个点。
+- 弧长用**黄金比例低差异序列**在区间内取值，而不是独立均匀随机：点位分布均匀、
+  不会连续扎堆/重复，也不需要共享 RNG 状态。
+- 盘旋方向至少保持 **15 秒且 4 段弧**，之后才以每段 20% 的概率考虑反转；
+  只有连续超时/受阻才提前强制换向脱困。避免在一小段弧线内来回摆动。
+- 跟随交战时机体守在玩家周围的编队点，移动途中继续朝原目标前进，不再叠加侧向
+  正弦摆动。
 
 ---
 
@@ -408,11 +419,11 @@ This mod replaces them with **`spider-vehicle` drones that have no lifetime time
 | **Factorio 2.1**（`base >= 2.1.7`） | 必需 | 目标版本；旧 1.1 存档不适用 |
 | **Space Age** | 兼容，不依赖 | 没有 SA 专用原型/图标；启用 SA 后 `segmented-unit`（拆毁者）/ `spider-unit`（五足虫）已在攻击/威胁扫描类型里；不能在太空平台部署 |
 | **Quality** | 兼容，不依赖 | 品质提高生命；隐藏弹药品质提高伤害（普通 1.0 / 优秀 1.3 / 稀有 1.6 / 史诗 1.9 / 传说 2.5） |
-| **SpidertronEnhancements** | 兼容 | 无人机 `allow_passengers=false`、`allow_remote_driving=false`；每 tick 从遥控器选择集剔除；SE 的残骸/库存会被清掉 |
+| **SpidertronEnhancements** | 兼容 | 无人机 `allow_passengers=false`、`allow_remote_driving=false`；每 tick 从遥控器选择集剔除，并在右键事件里撤销引擎临时命令；SE 的残骸/库存会被清掉 |
 | **SpidertronPatrols** | 兼容 | 巡逻遥控器不能选中/驱动本模组无人机；SP 的 Docks 会被拒绝；换装时保持 SP 关联 |
 | **Jetpack** | 兼容 | 只加角色装备/燃料/科技，不碰无人机、蜘蛛载具、遥控器或战斗机器人原型 |
 | **UnminableBots** | 兼容，但仅 1.1 | 原版只到 1.1；2.x 的继任者 `UnminableBotsContinued` 只处理物流/建造机器人，与本模组无交集。本模组保留一条历史补丁：启用 `UnminableBots` 时让无人机不可挖 |
-| **Rampant / Rampant Fixed** | 兼容 | 检测到任意一个时，难度档默认改为 3 |
+| **Rampant / Rampant Fixed** | 兼容 | 检测到任意一个时，难度档默认改为 3；Rampant Fixed 的内部模组 ID 是 `RampantFixed` |
 | **其它不碰原版战斗机器人/胶囊/科技的模组** | 一般兼容 | 本模组只替换原版三种战斗机器人的内容，不重写全局枪械、弹药或载具系统 |
 
 ### 不兼容（已在 `info.json` 声明硬冲突）
@@ -573,7 +584,7 @@ powershell -ExecutionPolicy Bypass -File tools\test-all.ps1   # 全部测试层
 | 卡住自愈 | `tools\test-stuck.ps1` | 80 架防御者挤成一堆后下达移动，必须全部脱困并补回速度贴纸 |
 | 集成 | `tools\test-integration.ps1` | 攻击/防御/移动/弹药/港口容器/品质/召回 |
 | 太空时代 | `tools\test-space-age.ps1` | 启用 SA / Quality 后 data + `on_init` |
-| 指令器/运动 | `tools\test-command.ps1` | 图形客户端：面板、选点、模式、交战盘旋、召回半径 |
+| 指令器/运动 | `tools\test-command.ps1` | 图形客户端：面板、选点、模式、地图镜头跟随、原版遥控器事件隔离、到点后选下一弧段、召回半径 |
 | 视觉 / 性能（可选） | `tools\test-visual.ps1` / `tools\test-perf.ps1` | 面板截图 / 1000 架基准 |
 
 测试全部在 `.harness/` 内进行，不会写真实存档目录。更多细节见 [docs/README.md](docs/README.md)。

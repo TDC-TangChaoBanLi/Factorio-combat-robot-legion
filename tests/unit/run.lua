@@ -194,6 +194,7 @@ end
 -- 6. AI 纯数学 + 弹药命名
 -- ============================================================
 total_failed = total_failed + require("tests.unit.ai_math").run()
+total_failed = total_failed + require("tests.unit.difficulty").run()
 total_failed = total_failed + require("tests.unit.ammo").run()
 total_failed = total_failed + require("tests.unit.port_filters").run()
 total_failed = total_failed + require("tests.unit.targeting").run()

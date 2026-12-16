@@ -121,15 +121,52 @@ function M.guard_docks()
   end
 end
 
+--- 撤销引擎遥控器刚刚写入的临时自动移动，恢复本模组 AI 原来的目标。
+---
+--- 原版 spidertron-remote 的右键命令在事件派发之前就会把选中蜘蛛的
+--- autopilot_destination 改成点击点。仅清空选择集不够：同一 tick 或其它 mod
+--- 直接读选择集的遥控器仍可能已经下达了临时命令。这里把命令撤回到
+--- record.last_destination（AI 上一轮算出的合法目标）；跟随模式则立即重新挂上
+--- follow_target，避免无人机趁 AI 分桶的间隔被遥控器带走。
+local function cancel_foreign_command(vehicle)
+  local record = vehicle and storage.crot.drone[vehicle.unit_number]
+  if not record then return end
+
+  if record.mode == "follow" then
+    -- 写 autopilot_destination（包括 nil）会清掉 follow_target，所以顺序必须是
+    -- 先撤掉临时自动移动，再重新挂真实机主的角色。
+    vehicle.autopilot_destination = nil
+    local owner = (record.player_index or 0) > 0 and game.get_player(record.player_index) or nil
+    if owner and owner.valid and owner.character and owner.character.valid then
+      if vehicle.follow_target ~= owner.character then
+        vehicle.follow_target = owner.character
+      end
+      record.follow_cleared = false
+      record.follow_offset_pending = true
+    end
+    record.last_destination = nil
+  else
+    local last = record.last_destination
+    if last then
+      -- 直接还原上一轮 AI 目标，不等下一次 20 tick 分桶，避免短暂被拖走。
+      vehicle.autopilot_destination = { x = last.x, y = last.y }
+    else
+      vehicle.autopilot_destination = nil
+    end
+  end
+end
+
 --- 从 player.spidertron_remote_selection 中剔除本模组无人机。
 ---
 --- 不检查玩家手持的遥控器名字。这个属性是引擎级的“当前蜘蛛遥控器选择集”：
 --- 原版 spidertron-remote、SpidertronPatrols 的巡逻遥控器、以及其它任何 mod 的
---- 蜘蛛遥控器都会写这里。allow_remote_driving=false 只能阻止“驾驶”，
---- 不能阻止遥控器先把实体放进选择集，所以必须在每 tick 无条件清理。
+--- 蜘蛛遥控器都会写这里。allow_remote_driving=false 不能阻止“点选/下令”，
+--- 所以必须在每 tick 无条件清理，并撤销被选中无人机收到的临时引擎命令。
 ---
+--- @param player LuaPlayer
+--- @param cancel_commands boolean|nil 是否同时撤销引擎刚写入的自动移动（默认 true）
 --- @return integer 剔除数量
-function M.strip_remote_selection(player)
+function M.strip_remote_selection(player, cancel_commands)
   if not (player and player.valid) then return 0 end
 
   -- 本模组指令器自己就是 spidertron-remote；它的选择集必须保留，
@@ -150,6 +187,10 @@ function M.strip_remote_selection(player)
     else
       -- 本模组无人机，或已经失效的实体：都不要再留在选择集里。
       removed = removed + 1
+      if cancel_commands ~= false and vehicle and vehicle.valid
+        and storage.crot.drone[vehicle.unit_number] then
+        cancel_foreign_command(vehicle)
+      end
     end
   end
 
@@ -167,6 +208,21 @@ function M.guard_remote_selection()
     removed = removed + M.strip_remote_selection(player)
   end
   return removed
+end
+
+--- 原版 / 其它 mod 的 spidertron-remote 被使用时调用（本模组指令器除外）。
+--- 必须先于/独立于每 tick guard：右键命令与 on_player_used_spidertron_remote
+--- 在同一个事件里生效，等不到下一个 on_tick 的清理。
+--- @return integer 被拦截的无人机数量
+function M.on_player_used_spidertron_remote(event)
+  local player = event and game.get_player(event.player_index)
+  if not (player and player.valid) then return 0 end
+
+  -- 本模组指令器自己的右键由 Commander.on_player_used_spidertron_remote 处理。
+  local cursor = player.cursor_stack
+  if cursor and cursor.valid_for_read and cursor.name == Models.COMMANDER then return 0 end
+
+  return M.strip_remote_selection(player, true)
 end
 
 return M

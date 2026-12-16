@@ -321,6 +321,12 @@ because it is null`，行号与实际文件行号对不上。`Get-Content` 里�
   跟随回归在 `tools/test-command.ps1`（real character + `player_index=1` 的自有无人机，
   断言 `entity.follow_target` 非 nil、玩家移动后重新靠近、超距转防御）；
   没有角色时旧测试会静默跳过整段跟随场景，所以必须显式 `check(player.character)`。
+- **远程/地图视角的坑（2.1 实测）**：按 M 后 `player.position` 会变成镜头中心（可被
+  `set_controller{type=remote, position=...}` 移到几百格外），`player.physical_position`
+  和 `player.character.position` 才是角色真实位置。`player.physical_surface_index`
+  同样不随镜头跨地表改变。跟随距离、编队点、敌缓存中心都必须读物理位置；否则只是
+  平移地图就会把跟随机误转防御。`test-command.ps1` 已覆盖“镜头 350 格仍跟随”和
+  “角色真实瞬移 250 格仍转防御”两段。
 
 ## 12. 索敌 / 环境伤害 / 地图红点
 
@@ -408,5 +414,33 @@ because it is null`，行号与实际文件行号对不上。`Get-Content` 里�
 - 测试钩子：`remote.call("crot", "debug_set_default_mode", "defend")`——per-user 设置
   只能由定义它的模组修改，测试 mod 直接写 `player.mod_settings` 会报
   "Settings can only be changed by the owning player or the mod that made the setting."
-- 回归：`tools/test-command.ps1` 在 tick 800 用真实 `player.use_from_cursor(capsule)`
-  投掷，tick 890 断言新机 `mode == "defend"`。
+- 回归：`tools/test-command.ps1` 用真实 `player.use_from_cursor(capsule)` 投掷，
+  随后断言新机 `mode == "defend"`。
+
+### 12.5 外来蜘蛛遥控器：清选择集不够，事件当刻还要撤销引擎移动
+
+**现象**：`allow_remote_driving = false` 且每 tick 清 `player.spidertron_remote_selection`
+之后，玩家手持原版（或其它 mod 的）`spidertron-remote` 仍能在右键时把本模组无人机
+派出。实测发现：光标可以真的持有原版 `spidertron-remote`（`cursor_stack.set_stack`
+在 `--benchmark-graphics` 有效），此时 `spidertron_remote_selection` 仍可被读取和清空；
+但引擎在派发 `on_player_used_spidertron_remote` **之前**就已把 `autopilot_destination`
+写到点击点，等下一个 `on_tick` guard 已经晚了一拍（其它 mod 的 handler 也可能已读选择集）。
+
+**规则**：
+
+- 保持 9 个实体 `allow_remote_driving = false`，但把它只当第一道闸。
+- `on_player_used_spidertron_remote` 必须只注册**一个** dispatcher（同一 mod 对同一事件
+  再 `script.on_event` 会覆盖前一个）：本模组指令器交给 `Commander`；其它来源交给
+  `CompatSP.on_player_used_spidertron_remote` 立即撤销引擎刚写的临时移动。
+- 撤销时：跟随模式先 `autopilot_destination = nil` 再重挂真机主的 `follow_target`；
+  其它模式把 `autopilot_destination` 还原为 `record.last_destination`（没有则 nil），
+  不要打断到等待下一次 AI 分桶。
+- 每 tick `guard_remote_selection` 仍然要做，而且剔除时也撤销这些机体的临时引擎命令。
+- **测试坑**：`on_player_used_spidertron_remote` 不能被 `script.raise_event` 触发
+  （2.1 报 `can't be raised through script`）。`control.lua` 暴露
+  `remote.call("crot", "debug_use_spidertron_remote", x, y)`，它调用与 `script.on_event`
+  完全相同的 dispatcher；测试先给实体写一个模拟引擎目标，再调它并断言目标被还原。
+- Rampant Fixed 的内部 mod id 是 **`RampantFixed`**（`mods` 表键名/文件名前缀），不是
+  `rampant-fixed`。设置默认值在 `prototypes/config/difficulty.lua` 里做纯函数并用
+  `tests/unit/difficulty.lua` 覆盖；真实启用 zip 跑 `--create` 后读
+  `settings.startup["crot-difficulty-tier"].value` 应为 `"3"`。

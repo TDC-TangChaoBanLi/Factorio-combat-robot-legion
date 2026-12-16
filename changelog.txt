@@ -1,4 +1,30 @@
 ---------------------------------------------------------------------------------------------------
+Version: 1.0.5
+Date: 2026-12-16
+  Info:
+    - 修复跟随模式在玩家按 M 进入地图/远程视角后，镜头平移超出 200 格就误转防御：
+      跟随距离、编队中心和组级敌缓存统一改用角色真实位置 player.physical_position；
+      镜头拖远不再影响跟随，角色真正超距或跨地表时仍按原规则转防御。
+    - 修复启用 Rampant, fixed 后没有自动采用难度档 3：实际内部 mod id 是 RampantFixed，
+      旧检测写的 rampant-fixed 永远匹配不到。现在识别 rampant / Rampant / rampant-fixed /
+      RampantFixed，并在 info.json 补充可选依赖；真实启用 RampantFixed 时默认档位为 3。
+    - 强化所有非本模组蜘蛛遥控器的隔离：除保留 allow_remote_driving=false 与每 tick
+      清理选择集外，清理时立即撤销无人机收到的引擎临时移动并恢复 AI 上一轮目标
+      （跟随立即重挂 follow_target）；on_player_used_spidertron_remote 的单一入口在
+      事件当刻拦截外来源命令，同时放行本模组指令器的移动/攻击/巡逻/移动命令。
+    - 重做交战走位：取消每轮按当前位置重新选点 + 短周期正弦摆动的旧方式，改为有状态
+      轨道弧段（record.combat_move）。每段到达上一预设航点 3 格内后才选择下一段，
+      每段约 60°~83°；弧长用黄金比例低差异序列而非完全随机，避免扎堆和在同一点附近
+      来回；盘旋方向至少保持 15 秒/4 段后才可能低频反转，连续超时只作脱困兜底。
+  Changes:
+    - fix(follow): judge follow distance and formation from physical position in remote view
+    - fix(settings): detect RampantFixed and default difficulty tier to 3
+    - fix(remote): cancel foreign spidertron remote commands on the use event and when guarding
+    - feat(ai): arrival-gated low-discrepancy orbit legs with long direction hold
+    - test(unit): difficulty auto-tier + orbit arc/direction/reversal math
+    - test(command): remote-view follow, foreign/own remote event, arrival-gated orbit; README/docs updated
+
+---------------------------------------------------------------------------------------------------
 Version: 1.0.4
 Date: 2026-12-13
   Info:

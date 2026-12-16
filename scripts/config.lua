@@ -13,7 +13,6 @@ C.aggro_radius = 32
 
 C.attack_radius = 120   -- 攻击模式最大交战距离（格）：范围外不再远征
 C.orbit_radius = 12     -- 接敌后保持的目标距离（格）：必须小于最短枪射程（mg/laser = 15），否则打不到
-C.orbit_tangent_step = 0.45  -- 盘旋时每个 AI 轮次沿圆周前进的角度（弧度）：0.45 ≈ 26°
 C.orbit_approach_margin = 4  -- 距目标小于 orbit_radius + 该值后开始盘旋（格）
 C.attack_gather = 5     -- 集结满几架才出击（兜底；优先读设置 crot-attack-gather）
 C.attack_gather_radius = 10   -- 距集结点多近算"到位"（格）
@@ -36,10 +35,18 @@ C.disengage_ticks = 60        -- 最后一个敌人消失后仍视为交战的�
 -- 战斗走位（所有模式叠加在基础目标上）
 -- ============================================================
 C.combat_retarget_distance = 5.0 -- 战斗/走位时目标位移阈值（格）
-C.combat_reposition_ticks = 55   -- 战斗机动点重选间隔（tick）
-C.strafe_amplitude = 3.5         -- 垂直走位幅度（格）
-C.strafe_period_ticks = 130      -- 走位摆动周期（tick）
-C.combat_orbit_step = 0.22       -- 盘旋每轮前进角度（弧度）
+-- 交战盘旋采用"航点到达后再选下一段"的状态机：
+--   * 每段只沿当前方向前进 60°~83°，至少约 12 格，不在原地随机换点；
+--   * 距上一航点 3 格内才算到达，目标移动时整体平移轨道；
+--   * 超时兜底：长时间无法到达/被障碍挡住时才放弃该段；正常情况不会触发。
+C.combat_waypoint_arrive_radius = 3.0 -- 到达上一预设航点的判定半径（格）
+C.combat_leg_timeout_ticks = 600     -- 单段航点最长等待（tick，10 秒），仅防不可达卡死
+C.combat_reverse_unstick_legs = 2    -- 连续几段超时后允许强制换向脱困
+C.orbit_arc_min = 1.05              -- 每段盘旋弧长下限（弧度，约 60°）
+C.orbit_arc_max = 1.45              -- 每段盘旋弧长上限（弧度，约 83°）
+C.orbit_direction_min_ticks = 900   -- 反转方向前至少保持同向的时间（tick，15 秒）
+C.orbit_direction_min_legs = 4      -- 反转方向前至少完成的弧段数
+C.orbit_reverse_chance = 0.2        -- 满足保持条件后，每个新弧段允许反转的概率
 
 -- 跟随编队：每架绕玩家的环形偏移半径范围（格）
 C.follow_formation_min = 3

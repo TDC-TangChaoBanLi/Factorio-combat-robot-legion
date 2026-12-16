@@ -24,13 +24,18 @@ Covered:
 - click **Patrol** → two waypoints, start, drone moves;
 - click **Follow** → mode changes; three drones owned by the real player spawn
   ~18 tiles away and must come within 12 tiles (engine `follow_target` stays set),
-  catch up after the character moves 20 tiles, and fall back to **defend** after
-  the character jumps beyond the 200-tile break distance;
+  catch up after the character moves 20 tiles; entering the remote/map controller
+  and panning the camera 350 tiles away must keep all of them in follow mode near
+  their physical character; after returning to the character controller, jumping
+  the character beyond the 200-tile break distance still falls back to **defend**;
 - click empty ground → **Move** mode;
 - independent defend drone: acquires a turret, stays in the 4–25 tile band,
-  changes destination while fighting (orbit/strafe), returns to anchor;
-- recall radius filtering + capsule delivery; with the commander not held, the
-  every-tick guard strips CRO drones seeded by a foreign spider remote.
+  completes a stateful orbit leg before choosing the next one, keeps direction for
+  the 15-second hold window, and returns to anchor;
+- recall radius filtering + capsule delivery; holding the vanilla `spidertron-remote`
+  while a foreign selection is seeded is stripped by the every-tick guard; dispatching
+  the remote-use event restores the AI's previous destination for a foreign remote,
+  while the same dispatcher still applies commands from the mod's own commander;
 
 The test logs `[CROT-COMMAND]` lines and finishes with
 `[CROT-COMMAND] CROT-COMMAND PASS`.

@@ -1,6 +1,6 @@
 {
   "name": "combat-robot-legion",
-  "version": "1.0.4",
+  "version": "1.0.5",
   "title": "Combat Robot Legion",
   "author": "TDC",
   "homepage": "https://github.com/TDC-TangChaoBanLi/Factorio-combat-robot-legion",
@@ -11,6 +11,7 @@
     "(?) quality",
     "(?) SpidertronEnhancements",
     "(?) SpidertronPatrols",
+    "(?) RampantFixed",
     "! CombatRobotsOverhaul",
     "! rework-combat-bots",
     "! Pacifist",

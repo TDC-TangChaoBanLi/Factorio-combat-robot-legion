@@ -7,6 +7,7 @@
 ]]
 
 local S = {}
+local Difficulty = require("prototypes/config/difficulty")
 
 -- ============================================================
 -- 启动设置（改完必须重启游戏；影响原型，无法在运行中生效）
@@ -14,12 +15,12 @@ local S = {}
 -- 生命/伤害/部署数量等平衡数值在 prototypes/config/balance.lua。
 -- ============================================================
 
--- 难度档位：1 原版平衡 / 2 强化 / 3 高难度；检测到 rampant 时默认 3。
+-- 难度档位：1 原版平衡 / 2 强化 / 3 高难度；检测到 Rampant / Rampant Fixed 时默认 3。
 S[#S + 1] = {
   type = "string-setting",
   name = "crot-difficulty-tier",
   setting_type = "startup",
-  default_value = (type(mods) == "table" and (mods["rampant"] or mods["rampant-fixed"])) and "3" or "1",
+  default_value = Difficulty.default_tier(mods),
   allowed_values = { "1", "2", "3" },
   order = "a1",
 }
