@@ -1,0 +1,12 @@
+{
+  "name": "zz_crot_combat",
+  "version": "0.1.0",
+  "title": "Combat Robot Legion spacing regression",
+  "author": "test",
+  "factorio_version": "2.1",
+  "dependencies": [
+    "base",
+    "combat-robot-legion"
+  ],
+  "description": "Headless spacing, containment, return and fly-over-walls regression for threat-aware steering."
+}

@@ -421,7 +421,7 @@ function M.scan_zone(surface, center, radius)
   end
   round.zone_used = round.zone_used + 1
 
-  local enemies = surface.find_entities_filtered({
+  local candidates = surface.find_entities_filtered({
     area = {
       { center.x - radius, center.y - radius },
       { center.x + radius, center.y + radius },
@@ -430,6 +430,16 @@ function M.scan_zone(surface, center, radius)
     type = COMBAT_ENEMY_TYPES,
     limit = Runtime.zone_scan_limit,
   })
+
+  -- 扫描时校验一次，所有共享该缓存的无人机都只拿到真实战斗实体；
+  -- 走位循环不再重复做 type/force/health/flag 检查（热路径只算距离）。
+  local enemies = {}
+  for i = 1, #candidates do
+    local enemy = candidates[i]
+    if M.is_valid_target(enemy, COMBAT_ENEMY_TYPE_SET) then
+      enemies[#enemies + 1] = enemy
+    end
+  end
 
   zone_cache()[key] = { tick = now, enemies = enemies }
   return enemies

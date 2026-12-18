@@ -22,7 +22,7 @@ Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass -Force
 # 推荐用独立版 Factorio（无 Steam 警告；也支持 Steam 版）
 $env:FACTORIO_EXE = 'D:\lihao\Downloads\factorio-space-age_win_2.1.25\Factorio_2.1.25\bin\x64\factorio.exe'
 
-# 全部测试层（语法 → 资源 → 数值/AI/UI → data+on_init → 测速 → 卡住自愈 → 集成 → Space Age）
+# 全部测试层（语法 → 资源 → 数值/AI/UI → data+on_init → 测速 → 卡住脱困 → 交战间距 → 集成 → Space Age）
 powershell -ExecutionPolicy Bypass -File tools\test-all.ps1
 
 # 单独跑某一层
@@ -32,6 +32,7 @@ powershell -ExecutionPolicy Bypass -File tools\unittest.ps1
 powershell -ExecutionPolicy Bypass -File tools\test.ps1
 powershell -ExecutionPolicy Bypass -File tools\test-speed.ps1
 powershell -ExecutionPolicy Bypass -File tools\test-stuck.ps1
+powershell -ExecutionPolicy Bypass -File tools\test-combat.ps1
 powershell -ExecutionPolicy Bypass -File tools\test-integration.ps1
 powershell -ExecutionPolicy Bypass -File tools\test-space-age.ps1
 
@@ -77,9 +78,9 @@ powershell -ExecutionPolicy Bypass -File tools\gen-port.ps1
 data.lua / data-updates.lua / data-final-fixes.lua   原型入口
 prototypes/config/*                                  数值/命名/配方/科技/设置（唯一数据源）
 prototypes/*                                         items / beams / ui-sprites / entities / projectiles / …
-scripts/*                                            capacity / deploy / ai / ai_math / targeting / markers /
+scripts/*                                            capacity / deploy / ai / combat_steering / ai_math / targeting /
                                                      ammo / ammo_cleanup / commander / drone_port / …
-tests/unit, tests/integration, tests/perf, tests/speed   测试层 + 1000 架性能场景 + 三档测速
+tests/unit, tests/integration, tests/perf, tests/speed, tests/combat   测试层 + 性能 + 同速 + 交战间距
 tools/                                               测试脚本 + Pillow/bpy 美术管线
 graphics/                                            自产角标/模式图标/小地图/港口贴图
 ```

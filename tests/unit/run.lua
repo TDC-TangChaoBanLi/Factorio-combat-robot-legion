@@ -175,9 +175,9 @@ do
   local T = Spec.new("balance/movement")
   local modifier = B.speed_modifier
 
-  T:truthy(modifier.defender < modifier.sentry, "move: defender slower than sentry")
-  T:truthy(modifier.sentry < modifier.destroyer, "move: sentry slower than destroyer")
   T:eq(modifier.destroyer, 1.0, "move: destroyer keeps the 1.0.1 speed (1.0 modifier)")
+  T:eq(modifier.defender, modifier.destroyer, "move: defender uses the destroyer speed")
+  T:eq(modifier.sentry, modifier.destroyer, "move: sentry uses the destroyer speed")
   T:truthy(modifier.defender > 0, "move: defender modifier is positive")
 
   local seen = {}
@@ -194,6 +194,7 @@ end
 -- 6. AI 纯数学 + 弹药命名
 -- ============================================================
 total_failed = total_failed + require("tests.unit.ai_math").run()
+total_failed = total_failed + require("tests.unit.combat_steering").run()
 total_failed = total_failed + require("tests.unit.difficulty").run()
 total_failed = total_failed + require("tests.unit.ammo").run()
 total_failed = total_failed + require("tests.unit.port_filters").run()

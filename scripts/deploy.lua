@@ -231,6 +231,8 @@ function M.register(entity, player, model, mk)
     stuck_since = nil,
     unstick_until = nil,
     unstick_attempts = nil,
+    escape_goal = nil,
+    escape_until = nil,
 
     -- 港口归属 / 防御范围圈合并 key（仅标记渲染用，AI 仍按自己的 anchor 行动）
     port_unit_number = nil,
@@ -255,7 +257,7 @@ function M.register(entity, player, model, mk)
     next_threat_scan = 0,
     maneuver_phase = ((unit_number or 0) % 628) / 100,
     combat_origin = nil,     -- 巡逻模式：进入交战时的位置
-    combat_move = nil,       -- 有状态交战盘旋：当前弧段/方向/航点（见 ai.lua）
+    combat_move = nil,       -- 威胁感知走位状态：方向、前视目标、相位（见 ai.lua）
 
     -- 防御范围标记（与其它无人机共享）
     zone_key = nil,
@@ -341,6 +343,8 @@ function M.prepare_mode(record, entity)
   record.stuck_since = nil
   record.unstick_until = nil
   record.unstick_attempts = nil
+  record.escape_goal = nil
+  record.escape_until = nil
   reset_threat(record)
 end
 
@@ -494,6 +498,8 @@ function M.register_no_side_effects(entity, old_record, mk)
     stuck_since = nil,
     unstick_until = nil,
     unstick_attempts = nil,
+    escape_goal = nil,
+    escape_until = nil,
 
     port_unit_number = old_record.port_unit_number,
     zone_group = old_record.zone_group,

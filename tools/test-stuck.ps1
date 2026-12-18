@@ -1,8 +1,8 @@
 # Combat Robot Legion stuck-drone regression test.
 #
 # Piles 80 defenders on one defend anchor, then orders a move. Every drone must
-# escape (the unstick self-heal temporarily strips the hidden speed sticker) and
-# must own exactly one model speed sticker again afterwards.
+# escape (the geometric unstick sidesteps without touching speed stickers) and
+# must still own exactly one model speed sticker afterwards.
 #
 #   powershell -NoProfile -ExecutionPolicy Bypass -File tools\test-stuck.ps1
 

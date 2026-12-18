@@ -27,7 +27,7 @@ local Targeting = require("scripts/targeting")
 local Markers = require("scripts/markers")
 local PatrolView = require("scripts/patrol_view")
 local Deploy = require("scripts/deploy")
-local Speed = require("scripts/speed")
+local Steering = require("scripts/combat_steering")
 
 local M = {}
 
@@ -56,33 +56,32 @@ local function max_weapon_range(record)
   return max_range
 end
 
---- 有目的地却长时间原地不动时的自愈。
+--- 有目的地却长时间原地不动时的脱困。
 ---
---- 引擎蜘蛛的起步推力与 vehicle_speed_modifier 成正比：最慢的防御者（0.70）
---- 在密集堆叠/被同伴挤住时会完全推不动，速度和位置都恒为 0（sentry 0.85 正常）。
---- 连续 unstick_ticks 没有位移时，临时摘掉速度贴纸让机体用基础推力挣脱；
---- 维护分桶里的 Speed.ensure 会在 ≤60 tick 内补回本机型贴纸。
---- 连续失败用翻倍冷却退避，避免对真正不可达的目的地无限空转。
+--- 速度统一后不再通过摘速度贴纸“加速”；无人机使用独立碰撞层，不碰撞建筑/围墙/水，
+--- 无位移只会是起步推力不足或与同伴互相挤住。连续 unstick_ticks 没有位移时，
+--- 朝目的地法向的一侧短暂侧移（下一种失败换另一侧），期间忽略原目的地；
+--- 结束后再由各模式重新下发目标。连续失败用翻倍冷却退避。
 local function maybe_unstick(entity, record, position, now)
-  if now < (record.unstick_until or 0) then return end
+  if now < (record.unstick_until or 0) then return false end
 
   if not entity.autopilot_destination then
     record.stuck_since = nil
-    return
+    return false
   end
 
   local px, py = entity.position.x, entity.position.y
   local dx, dy = px - position.x, py - position.y
   if dx * dx + dy * dy <= Runtime.unstick_min_distance * Runtime.unstick_min_distance then
     record.stuck_since = nil
-    return
+    return false
   end
 
   if not record.stuck_since then
     record.stuck_x, record.stuck_y = px, py
     record.stuck_since = now
-    record.unstick_attempts = nil
-    return
+    record.unstick_attempts = record.unstick_attempts or 0
+    return false
   end
 
   local sx = px - (record.stuck_x or px)
@@ -90,11 +89,12 @@ local function maybe_unstick(entity, record, position, now)
   if sx * sx + sy * sy > Runtime.unstick_epsilon * Runtime.unstick_epsilon then
     record.stuck_x, record.stuck_y = px, py
     record.stuck_since = now
-    record.unstick_attempts = nil
-    return
+    record.unstick_attempts = 0
+    record.unstick_until = nil
+    return false
   end
 
-  if (now - record.stuck_since) < Runtime.unstick_ticks then return end
+  if (now - record.stuck_since) < Runtime.unstick_ticks then return false end
 
   local attempts = (record.unstick_attempts or 0) + 1
   record.unstick_attempts = attempts
@@ -103,13 +103,34 @@ local function maybe_unstick(entity, record, position, now)
     Runtime.unstick_cooldown_max
   )
   record.stuck_since = nil
-  Speed.strip(entity)
-  -- 下一轮 set_destination 会重新下发目的地（重新寻路），提高脱困成功率。
-  record.last_destination = nil
+
+  local turns = Runtime.unstick_turns
+  local turn = turns[((attempts - 1) % #turns) + 1] * math.pi
+  local heading = math.atan2(dy, dx) + turn
+  local gx = px + math.cos(heading) * Runtime.unstick_nudge_distance
+  local gy = py + math.sin(heading) * Runtime.unstick_nudge_distance
+  record.escape_goal = { x = gx, y = gy }
+  record.escape_until = now + Runtime.unstick_escape_ticks
+  record.last_destination = { x = gx, y = gy }
+  entity.autopilot_destination = { x = gx, y = gy }
+  return true
 end
 
+--- 写入引擎自动驾驶目标。脱困绕行期间只走临时点；冷却只限制再次判定，不阻塞正常寻路。
 local function set_destination(entity, record, position, threshold)
-  maybe_unstick(entity, record, position, game.tick)
+  local now = game.tick
+
+  if record.escape_goal then
+    if now < (record.escape_until or 0) then return end
+    record.escape_goal = nil
+    record.escape_until = nil
+    record.last_destination = nil
+    record.stuck_x = nil
+    record.stuck_y = nil
+    record.stuck_since = nil
+  end
+
+  if maybe_unstick(entity, record, position, now) then return end
 
   local retarget = threshold or B.retarget_distance
   local last = record.last_destination
@@ -133,6 +154,8 @@ local function stop(entity, record)
   record.stuck_since = nil
   record.unstick_until = nil
   record.unstick_attempts = nil
+  record.escape_goal = nil
+  record.escape_until = nil
 end
 
 local function clear_follow(entity, record)
@@ -285,126 +308,273 @@ local function clear_combat_move(record)
   record.combat_move = nil
 end
 
---- 交战盘旋：有状态、到达后才换下一段的轨道走位。
----
---- 旧实现每轮（20 tick）都按当前位置重新算一个"当前角度 + 小步长"的目标点，
---- 再叠加短周期正弦横向摆动；这会在圆周/一小段弧线附近反复折返。
---- 现在：
----   1. 记住本段预设航点与方位角；只有实体到达该航点 3 格内（或目标的整体
----      平移、极端不可达兜底）才允许选择下一段，满足"先到上次目标附近"；
----   2. 下一段沿同一方向前进 60°~83°，绝不会在当前位置附近随便选点；
----   3. 弧长用黄金比例低差异序列而非独立均匀随机，既避免规则重复/扎堆，也
----      避免完全随机的近点重复；
----   4. 方向保持至少 15 秒/4 段，之后才按小概率反转；时间归一化后平均几十秒
----      才反向一次，不再每秒来回摆。
---- 状态只存普通 table（角度、计数器、航点坐标），可跨存档/换装保存。
-local function combat_orbit(entity, record, target_position, target_key, now)
-  local unit_number = record.unit_number or 0
-  local radius = Math.combat_orbit_radius(unit_number, Runtime.orbit_radius, 0.8, 4)
-  local ring = radius + Runtime.orbit_approach_margin
-  local target_x, target_y = target_position.x, target_position.y
-  local state = record.combat_move
-  local just_planned = false
+--- 从共享威胁列表中选主目标；对当前目标保留 1 格滞回，避免等距敌人之间来回切换。
+--- threats 由 Targeting.scan_zone 过滤，命中缓存时不会产生额外扫描。
+local function choose_combat_focus(entity, threats, fallback, preferred)
+  local px, py = entity.position.x, entity.position.y
+  local best, best_index, best_d2 = nil, nil, nil
+  local keep_index, keep_d2 = nil, nil
+  for i = 1, #threats do
+    local enemy = threats[i]
+    if enemy.valid then
+      local pos = enemy.position
+      local dx, dy = px - pos.x, py - pos.y
+      local d2 = dx * dx + dy * dy
+      if not best_d2 or d2 < best_d2 then
+        best, best_index, best_d2 = enemy, i, d2
+      end
+      if enemy == preferred then
+        keep_index, keep_d2 = i, d2
+      end
+    end
+  end
+  if keep_d2 and best_d2 and keep_d2 <= (math.sqrt(best_d2) + Runtime.combat_focus_hysteresis) ^ 2 then
+    best, best_index, best_d2 = preferred, keep_index, keep_d2
+  end
+  if best then
+    local pos = best.position
+    return best, best_index, pos.x, pos.y
+  end
+  if fallback and fallback.valid and Targeting.is_valid_target(fallback, Targeting.COMBAT_ENEMY_TYPE_SET) then
+    local pos = fallback.position
+    return fallback, nil, pos.x, pos.y
+  end
+  return nil
+end
 
-  if not state or state.key ~= target_key then
-    local angle = Math.orbit_angle(entity.position, target_position)
+local EMPTY_THREATS = {}
+
+--- 到线段的最近距离（纯数学，用于选择一条不擦着其它敌人过去的弧段）。
+local function segment_clearance(ax, ay, bx, by, threats)
+  local vx, vy = bx - ax, by - ay
+  local length2 = vx * vx + vy * vy
+  local best2 = math.huge
+  for i = 1, #threats do
+    local threat = threats[i]
+    -- 共享缓存可能刚过期，列表里夹着本轮已死亡的实体；.valid 读取安全，位置不安全。
+    if threat.valid then
+      local pos = threat.position
+      local ex, ey = pos.x - ax, pos.y - ay
+    local t = length2 > 0 and (ex * vx + ey * vy) / length2 or 0
+    if t < 0 then t = 0 elseif t > 1 then t = 1 end
+    local qx, qy = ax + vx * t - pos.x, ay + vy * t - pos.y
+      local d2 = qx * qx + qy * qy
+      if d2 < best2 then best2 = d2 end
+    end
+  end
+  return math.sqrt(best2)
+end
+
+local function clamp_to_leash(x, y, home, leash)
+  local dx, dy = x - home.x, y - home.y
+  local d2 = dx * dx + dy * dy
+  if d2 <= leash * leash then return x, y end
+  local scale = leash / math.sqrt(d2)
+  return home.x + dx * scale, home.y + dy * scale
+end
+
+--- 威胁感知的交战走位（防御/攻击/巡逻交战态共用）。
+---
+--- 状态机只有三段：
+---   approach 直飞最近敌人外侧的停靠点（引擎会在环上刹停，不会穿过敌人）；
+---   orbit    固定方向、小弧段换点；选下一段前用线段扫掠检查所有敌人的间距，
+---            前向弧段会擦到旁边敌人时先试同弧反向；无安全弧段才进入 evade；
+---   evade    间距过近时每轮用连续势场（短程排斥 + 切向外退 + 交战圈投影）
+---            拉开，恢复到安全间距并有滞回后才重新环绕。
+--- 因此正常环绕是“低频状态切换 + 固定航点”，不是每轮追着一个移动点抖方向；
+--- 只有规避/接近时才更频繁更新。所有威胁来自共享区域缓存，无额外寻路/扫描。
+--- home/leash 是交战区硬边界：防御=守卫点/防御半径，攻击=集结点/攻击半径，
+--- 巡逻=接敌位置/警戒半径。
+local function combat_steer(entity, record, fallback_target, threats, home, leash, now)
+  threats = threats or EMPTY_THREATS
+  local state = record.combat_move
+  local focus, focus_index, tx, ty = choose_combat_focus(
+    entity, threats, fallback_target, state and state.focus)
+  if not focus then return nil end
+
+  local unit_number = record.unit_number or 0
+  local radius = Math.combat_orbit_radius(
+    unit_number, Runtime.orbit_radius, Runtime.orbit_radius_spread, Runtime.orbit_radius_levels)
+  -- 射程较短的机型/以后改动枪械时仍然保证环在射程内，留出轨道误差余量。
+  local max_radius = max_weapon_range(record) - Runtime.orbit_range_margin
+  if radius > max_radius then radius = max_radius end
+  if radius < 1 then radius = 1 end
+
+  if not state then
     state = {
-      key = target_key,
-      anchor = { x = target_x, y = target_y },
-      angle = angle,
       direction = Math.orbit_initial_direction(unit_number),
       direction_since = now,
-      last_reverse_leg = -100000,
       leg_index = 0,
       leg_started = now,
-      timeouts = 0,
-      phase = "approach",
-      leg = Math.orbit_point_at(target_position, radius, angle),
+      leg = nil,
+      anchor = { x = tx, y = ty },
     }
     record.combat_move = state
-    record.last_destination = nil
   end
 
-  -- 目标在移动：整条轨道随目标平移，保留已选方位角与当前段，不因目标
-  -- 轻微移动就重新随机。累计超过半格才应用，减少每轮写坐标的开销。
-  local dx = target_x - state.anchor.x
-  local dy = target_y - state.anchor.y
-  if dx * dx + dy * dy >= 0.25 then
-    state.anchor.x, state.anchor.y = target_x, target_y
-    state.leg.x = state.leg.x + dx
-    state.leg.y = state.leg.y + dy
-  end
-
-  -- 先飞到轨道接近环；这一阶段同样只有一个固定接近点，不选随机点。
-  if state.phase == "approach" then
-    if Math.distance2(entity.position, target_position) > ring * ring then
-      set_destination(entity, record, state.leg, Runtime.combat_retarget_distance)
-      return state.leg
-    end
-    state.phase = "orbit"
-    state.leg_index = 1
-    local arc = Math.orbit_leg_arc(
-      unit_number, state.leg_index, Runtime.orbit_arc_min, Runtime.orbit_arc_max)
-    state.angle = Math.wrap_angle(state.angle + state.direction * arc)
-    state.leg = Math.orbit_point_at(target_position, radius, state.angle)
-    state.leg_started = now
-    record.last_destination = nil
-    just_planned = true
-  end
-
-  local arrive = Runtime.combat_waypoint_arrive_radius
-  local arrived = false
-  if not just_planned then
-    arrived = Math.distance2(entity.position, state.leg) <= arrive * arrive
-    if not arrived and entity.autopilot_destination == nil then
-      -- 引擎到达后会清空 autopilot_destination；把它视为到点信号，避免高速机体
-      -- 在两次 AI 轮次之间越过 3 格容差而被误判为未到达。
-      arrived = true
+  -- 主目标变了：丢弃旧目标的航点，但保留盘旋方向，不反转绕圈。
+  if state.focus ~= focus then
+    state.focus = focus
+    state.key = focus.unit_number or focus.name or "enemy"
+    state.leg = nil
+    state.phase = nil
+    state.anchor.x, state.anchor.y = tx, ty
+  elseif state.leg and state.phase ~= "evade" then
+    local ax, ay = tx - state.anchor.x, ty - state.anchor.y
+    if ax * ax + ay * ay > Runtime.orbit_target_shift * Runtime.orbit_target_shift then
+      -- 移动目标离开了当前航点锚点：下一轮按新位置重新选弧段。
+      state.leg = nil
+      state.anchor.x, state.anchor.y = tx, ty
     end
   end
-  local timed_out = (now - (state.leg_started or now)) >= Runtime.combat_leg_timeout_ticks
 
-  if arrived or timed_out then
-    local hard_timeout = timed_out and not arrived
-    local reverse = false
-    if hard_timeout then
-      state.timeouts = (state.timeouts or 0) + 1
-      -- 不可达/被挡住：以实际方位角为下一段基准，避免永远追同一个死角。
-      state.angle = Math.orbit_angle(entity.position, target_position)
-      -- 连续多段超时才允许强制换向（且仍尊重最短保持时间），属于脱困兜底。
-      reverse = state.timeouts >= Runtime.combat_reverse_unstick_legs
-        and (now - (state.direction_since or now)) >= Runtime.orbit_direction_min_ticks
-      if reverse then state.timeouts = 0 end
+  record.combat_target = focus
+  local px, py = entity.position.x, entity.position.y
+  local dx, dy = px - tx, py - ty
+  local d = math.sqrt(dx * dx + dy * dy)
+  local ux, uy = dx, dy
+  if d > 1e-6 then ux, uy = dx / d, dy / d else ux, uy, d = 1, 0, 0 end
+
+  -- 引擎有惯性/滑行：写出的航点离交战圆边界留出余量，实际位置才不会越界。
+  local boundary = leash - Runtime.orbit_leash_margin
+  if boundary < 1 then boundary = leash end
+  boundary = math.max(0, boundary)
+
+  local retarget = Runtime.combat_retarget_distance
+  local phase = state.phase
+  if not phase then
+    phase = d > radius + Runtime.orbit_approach_margin and "approach" or "orbit"
+    state.phase = phase
+  end
+
+  -- 过近触发滞回规避；连续势场只在这段短时间运行。
+  if phase ~= "evade" and d < radius - Runtime.orbit_panic_margin then
+    phase = "evade"
+    state.phase = phase
+    state.leg = nil
+  elseif phase == "evade" and d >= radius - Runtime.orbit_evade_resume then
+    phase = d > radius + Runtime.orbit_approach_margin and "approach" or "orbit"
+    state.phase = phase
+    state.leg = nil
+  end
+
+  state.angle = math.atan2(py - ty, px - tx)
+  state.phase = phase
+  state.radius = radius
+  state.distance = d
+
+  if phase == "approach" then
+    if d <= radius + Runtime.orbit_approach_margin then
+      -- 抵达过渡带后改为固定弧段的环绕（同轮直接选第一段，不额外等一轮）。
+      phase = "orbit"
+      state.phase = phase
+      state.leg = nil
     else
-      state.timeouts = 0
-      reverse = Math.orbit_should_reverse(
-        unit_number,
-        state.leg_index + 1,
-        now,
-        state.direction_since,
-        state.last_reverse_leg,
-        Runtime.orbit_direction_min_ticks,
-        Runtime.orbit_direction_min_legs,
-        Runtime.orbit_reverse_chance)
+      -- 固定停靠点：目标由当前位置沿径向向外，放在环上。引擎会在到点前减速，
+      -- 不会高速冲过环；目标移动 >orbit_target_shift 时上面的锚点检查会重选。
+      local leg = state.leg
+      if not leg then
+        local gx, gy = tx + ux * radius, ty + uy * radius
+        local raw_dx, raw_dy = gx - home.x, gy - home.y
+        local free_limit = leash - Runtime.orbit_leash_ring_clearance
+        if raw_dx * raw_dx + raw_dy * raw_dy > free_limit * free_limit then
+          -- 环上的自然航点已顶到交战圆边缘时才截到带惯性余量的安全边界。
+          gx, gy = clamp_to_leash(gx, gy, home, boundary)
+        end
+        leg = { x = gx, y = gy }
+        state.leg = leg
+        state.leg_index = state.leg_index + 1
+        state.leg_started = now
+      end
+      set_destination(entity, record, leg, retarget)
+      return leg
     end
+  elseif phase == "evade" then
+    -- 规避使用短前视连续控制：每轮向远离所有威胁的方向重新瞄准，向外交战区边界投影。
+    local gx, gy = Steering.steer(
+      px, py, tx, ty, threats, focus_index, radius, state.direction, home, boundary,
+      Runtime.combat_step, Runtime)
+    local leg = state.leg
+    if not leg then
+      leg = { x = gx, y = gy }
+      state.leg = leg
+      state.leg_index = state.leg_index + 1
+      state.leg_started = now
+    else
+      leg.x, leg.y = gx, gy
+    end
+    set_destination(entity, record, leg, retarget)
+    return leg
+  end
 
-    state.leg_index = state.leg_index + 1
-    if reverse then
+  -- orbit：没有当前航点、已到达，或超时才选择下一段。
+  local arrive = Runtime.orbit_arc_arrive_radius
+  local leg = state.leg
+  local leg_age = now - (state.leg_started or now)
+  if leg and ((not record.escape_goal and entity.autopilot_destination == nil)
+      or Math.distance2(entity.position, leg) <= arrive * arrive
+      or leg_age >= Runtime.orbit_leg_timeout_ticks) then
+    if leg_age >= Runtime.orbit_leg_timeout_ticks then
       state.direction = -state.direction
       state.direction_since = now
-      state.last_reverse_leg = state.leg_index
     end
-
-    local arc = Math.orbit_leg_arc(
-      unit_number, state.leg_index, Runtime.orbit_arc_min, Runtime.orbit_arc_max)
-    state.angle = Math.wrap_angle(state.angle + state.direction * arc)
-    state.leg = Math.orbit_point_at(target_position, radius, state.angle)
-    state.leg_started = now
-    record.last_destination = nil
+    leg = nil
+    state.leg = nil
   end
 
-  set_destination(entity, record, state.leg, Runtime.combat_retarget_distance)
-  return state.leg
+  if not leg then
+    local alpha = math.atan2(py - ty, px - tx)
+    local minimum = radius - Runtime.orbit_path_buffer
+    local chosen_gx, chosen_gy
+    local mid = (Runtime.orbit_arc_min + Runtime.orbit_arc_max) * 0.5
+    local arcs = { Runtime.orbit_arc_max, mid, Runtime.orbit_arc_min }
+    -- 先试当前方向里最长仍安全的弧段，保证巡航速度；被迫反向只作安全兜底。
+    for pass = 1, 2 do
+      local direction = pass == 1 and state.direction or -state.direction
+      for i = 1, #arcs do
+        local angle = alpha + direction * arcs[i]
+        local gx = tx + math.cos(angle) * radius
+        local gy = ty + math.sin(angle) * radius
+        local raw_dx, raw_dy = gx - home.x, gy - home.y
+        local free_limit = leash - Runtime.orbit_leash_ring_clearance
+        if raw_dx * raw_dx + raw_dy * raw_dy > free_limit * free_limit then
+          -- 只有真正会越过交战圆的环上点才投影到带余量的边界；圈内完整环不截断。
+          gx, gy = clamp_to_leash(gx, gy, home, boundary)
+        end
+        if not chosen_gx and segment_clearance(px, py, gx, gy, threats) >= minimum then
+          chosen_gx, chosen_gy = gx, gy
+          if pass == 2 then
+            state.direction = direction
+            state.direction_since = now
+          end
+        end
+      end
+      if chosen_gx then break end
+    end
+
+    if not chosen_gx then
+      -- 周围被围死，没有安全弧段：转入短程规避，下一步由势场拉开间距。
+      state.phase = "evade"
+      state.leg = nil
+      local gx, gy = Steering.steer(
+        px, py, tx, ty, threats, focus_index, radius, state.direction, home, boundary,
+        Runtime.combat_step, Runtime)
+      leg = { x = gx, y = gy }
+      state.leg = leg
+      state.leg_index = state.leg_index + 1
+      state.leg_started = now
+      set_destination(entity, record, leg, retarget)
+      return leg
+    end
+
+    leg = { x = chosen_gx, y = chosen_gy }
+    state.leg = leg
+    state.leg_index = state.leg_index + 1
+    state.leg_started = now
+  end
+
+  set_destination(entity, record, leg, retarget)
+  return leg
 end
 
 --- 防御式待命（防御模式 + 攻击任务结束后的待命共用）。
@@ -412,18 +582,18 @@ local function defend_like(entity, record, group, now)
   local anchor = record.anchor
   local aggro = Targeting.aggro_radius()
   local enemies = Targeting.scan_zone(entity.surface, anchor, aggro)
-  local target = Targeting.nearest_zone_enemy(enemies, anchor, aggro, entity.position)
 
-  if target then
-    record.combat_target = target
-    combat_orbit(entity, record, target.position,
-      target.unit_number or target.name or "enemy", now)
-    return
+  if enemies and #enemies > 0 then
+    if combat_steer(entity, record, nil, enemies, anchor, aggro, now) then
+      return
+    end
   end
 
   record.combat_target = nil
   clear_combat_move(record)
-  if Math.distance2(entity.position, anchor) > Runtime.return_arrive_radius * Runtime.return_arrive_radius then
+  local radius = Runtime.return_arrive_radius
+  -- 无人机不碰撞建筑/围墙，可以直接飞越工事回守卫点；不要为“地面受阻”另设停靠逻辑。
+  if Math.distance2(entity.position, anchor) > radius * radius then
     set_destination(entity, record, anchor, B.retarget_distance)
   else
     stop(entity, record)
@@ -539,10 +709,14 @@ local function update_attack(entity, record, group, now)
   record.attack_done = false
   record.combat_target = target
 
-  -- 刷新交战计时（脱战拖尾/缓存），实际走位由轨道状态机负责。
+  -- 刷新交战计时（脱战拖尾/缓存）。移动时看整个邻近威胁列表，而不是只盯着
+  -- sortie 的深层目标直线冲过去：外围敌人会作为最近目标先被保持距离地盘绕。
   threat_of(entity, record, group, now)
-  combat_orbit(entity, record, target.position,
-    target.unit_number or target.name or "target", now)
+  local threats = Targeting.scan_zone(
+    entity.surface, target.position, Runtime.combat_neighborhood_radius)
+  local center = sortie.center or record.anchor
+  local leash = sortie.radius or Targeting.attack_radius()
+  combat_steer(entity, record, target, threats, center, leash, now)
 end
 
 local function update_patrol(entity, record, player, group, now)
@@ -560,7 +734,16 @@ local function update_patrol(entity, record, player, group, now)
     end
     record.patrol_pause_start = record.patrol_pause_start or now
 
-    combat_orbit(entity, record, record.combat_origin, "patrol-origin", now)
+    -- 不绕固定的 combat_origin 转圈：身边哪个真实威胁最近就与它保持间距，
+    -- 同时把走位范围限制在接敌点周围一个警戒半径内，脱战后能回到原航点。
+    local origin = record.combat_origin
+    local aggro = Targeting.aggro_radius()
+    local threats = Targeting.scan_zone(entity.surface, origin, aggro)
+    local fallback = record.threat_target or record.combat_target
+    if combat_steer(entity, record, fallback, threats, origin, aggro, now) then
+      return
+    end
+    stop(entity, record)
     return
   end
 

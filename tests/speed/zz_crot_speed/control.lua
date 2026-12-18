@@ -25,20 +25,19 @@ local GOAL_X = 900
 -- 注意：--benchmark-ticks N 只跑 tick 0..N-1，所以汇总点必须小于它（runner 默认 900）。
 local SAMPLE_TICKS = 840
 
--- 目标稳态速度（格/tick）：基线 C≈0.2268 的 70% / 85% / 100%（由隐藏贴纸的
--- vehicle_speed_modifier 实现；1.0.1 三机型共用一条腿，实测同速）。
--- 0.55 / 0.60 实测在部分短距离目标上完全推不动（引擎蜘蛛推力下限），所以最慢档取 70%。
--- 0.70 在密集堆叠里仍可能推不动，由 scripts/ai.lua 的卡住自愈兜底（tools/test-stuck.ps1），
--- 不要再为了这个坑抬高最慢档。
+-- 目标稳态速度（格/tick）：三机型统一到歼灭者原速 1.00 档（约 0.2268 格/tick）。
+-- 不再按机型降速的原因：低 vehicle_speed_modifier 会削弱引擎蜘蛛的起步推力，
+-- 在同伴密集时容易原地不动。速度由隐藏贴纸实现，三档 modifier 均为 1.00。
+-- 防卡住由 scripts/ai.lua 的几何脱困与 scripts/config.lua 的走位负责，不再动速度。
 local TARGETS = {
-  defender  = 0.1588,
-  sentry    = 0.1928,
+  defender  = 0.2268,
+  sentry    = 0.2268,
   destroyer = 0.2268,
 }
-local TOLERANCE = 0.08       -- 与目标的相对误差
-local MIN_MOVE = 20          -- 采样窗口内至少移动这么多格
-local MIN_MOVING_RATIO = 0.9 -- 有速度的样本占比
-local MIN_STEP_RATIO = 1.15  -- 相邻档位至少快 15%
+local TOLERANCE = 0.08         -- 与目标的相对误差
+local MIN_MOVE = 20            -- 采样窗口内至少移动这么多格
+local MIN_MOVING_RATIO = 0.9   -- 有速度的样本占比
+local MAX_MODEL_RATIO = 1.03   -- 三机型实测稳态速度的最大允许比值（地形/采样误差范围内）
 local MOVING_EPSILON = 0.005 -- 低于该速度视为没动
 
 local function land_position(name, near, radius)
@@ -155,18 +154,15 @@ local function report()
   if not (defender and sentry and destroyer) then
     failures[#failures + 1] = "missing a model lane"
   else
-    if defender.steady * MIN_STEP_RATIO > sentry.steady then
+    local slowest = math.min(defender.steady, sentry.steady, destroyer.steady)
+    local fastest = math.max(defender.steady, sentry.steady, destroyer.steady)
+    if slowest <= 0 or fastest / slowest > MAX_MODEL_RATIO then
       failures[#failures + 1] = string.format(
-        "defender %.4f -> sentry %.4f is not %.0f%% faster", defender.steady, sentry.steady, 100 * (MIN_STEP_RATIO - 1))
+        "models are not equal-speed: defender=%.4f sentry=%.4f destroyer=%.4f (max ratio %.3f)",
+        defender.steady, sentry.steady, destroyer.steady, fastest / math.max(slowest, 1e-9))
     end
-    if sentry.steady * MIN_STEP_RATIO > destroyer.steady then
-      failures[#failures + 1] = string.format(
-        "sentry %.4f -> destroyer %.4f is not %.0f%% faster", sentry.steady, destroyer.steady, 100 * (MIN_STEP_RATIO - 1))
-    end
-    log(string.format("[CROT-SPEED] ladder defender=%.4f sentry=%.4f destroyer=%.4f ratio=%.2f/%.2f",
-      defender.steady, sentry.steady, destroyer.steady,
-      sentry.steady / math.max(defender.steady, 1e-9),
-      destroyer.steady / math.max(sentry.steady, 1e-9)))
+    log(string.format("[CROT-SPEED] equal-speed defender=%.4f sentry=%.4f destroyer=%.4f ratio=%.3f",
+      defender.steady, sentry.steady, destroyer.steady, fastest / math.max(slowest, 1e-9)))
   end
 
   if #failures == 0 then

@@ -12,8 +12,22 @@ C.ai_update_interval = 20
 C.aggro_radius = 32
 
 C.attack_radius = 120   -- 攻击模式最大交战距离（格）：范围外不再远征
-C.orbit_radius = 12     -- 接敌后保持的目标距离（格）：必须小于最短枪射程（mg/laser = 15），否则打不到
-C.orbit_approach_margin = 4  -- 距目标小于 orbit_radius + 该值后开始盘旋（格）
+-- 接敌后保持的间距（格）：必须小于最短枪射程（mg/laser = 15），否则打不到。
+-- 每个机型会再按武器最大射程减去 orbit_range_margin 封顶，避免以后改枪的射程后失效。
+C.orbit_radius = 13.2             -- 环上基准距离；按 unit_number 错开 orbit_radius_spread
+C.orbit_radius_spread = 0.20      -- 每档增加的半径：13.2 / 13.4 / 13.6 / 13.8；给射程/惯性留足余量
+C.orbit_radius_levels = 4         -- 半径档数（避免同环重叠）
+C.orbit_range_margin = 0.6        -- 最远环半径与武器最大射程之间至少留的余量
+C.orbit_approach_margin = 2.5     -- 比期望半径远超过该值时全力接近，进入过渡带后切向分量渐增
+C.orbit_retreat_margin = 0.65     -- 比期望半径近该值以内为正常误差；更深则进入向外规避
+C.orbit_approach_tangent_drop = 1.0 -- 远距离接近时保留的切向分量 = 1 - 该值；1.0 表示先径向入环，再渐入切向
+C.orbit_retreat_base = 0.25       -- 环内刚开始向外修正的基础径向力度
+C.orbit_retreat_gain = 1.35       -- 侵入越深，额外向外力度；两项在 retreat_margin 处达到 1.6
+C.orbit_retreat_tangent_drop = 0.6 -- 规避时减少切向权重（1 -> 0.4），优先拉开距离
+C.orbit_avoid_margin = 2.0        -- 其它敌人的排斥距离 = 本机期望半径 + 该余量
+C.orbit_avoid_gain = 1.5          -- 其它敌人排斥权重（越近越强，二次增长）
+C.orbit_leash_return_gain = 1.5   -- 已经越出交战圆时的额外回拉增益
+C.orbit_leash_push_gain = 1.0     -- 前视点将越界时抵消向外分量的比例
 C.attack_gather = 5     -- 集结满几架才出击（兜底；优先读设置 crot-attack-gather）
 C.attack_gather_radius = 10   -- 距集结点多近算"到位"（格）
 C.attack_gather_timeout = 600 -- 集结等待上限（tick）兜底；优先读设置 crot-attack-delay（秒 × 60）
@@ -32,35 +46,41 @@ C.threat_scan_limit = 8       -- 局部威胁扫描最多返回的敌人
 C.disengage_ticks = 60        -- 最后一个敌人消失后仍视为交战的时长（tick）
 
 -- ============================================================
--- 战斗走位（所有模式叠加在基础目标上）
+-- 战斗走位（防御/攻击/巡逻交战态；跟随与行军仍以编队点/命令点为先）
 -- ============================================================
-C.combat_retarget_distance = 5.0 -- 战斗/走位时目标位移阈值（格）
--- 交战盘旋采用"航点到达后再选下一段"的状态机：
---   * 每段只沿当前方向前进 60°~83°，至少约 12 格，不在原地随机换点；
---   * 距上一航点 3 格内才算到达，目标移动时整体平移轨道；
---   * 超时兜底：长时间无法到达/被障碍挡住时才放弃该段；正常情况不会触发。
-C.combat_waypoint_arrive_radius = 3.0 -- 到达上一预设航点的判定半径（格）
-C.combat_leg_timeout_ticks = 600     -- 单段航点最长等待（tick，10 秒），仅防不可达卡死
-C.combat_reverse_unstick_legs = 2    -- 连续几段超时后允许强制换向脱困
-C.orbit_arc_min = 1.05              -- 每段盘旋弧长下限（弧度，约 60°）
-C.orbit_arc_max = 1.45              -- 每段盘旋弧长上限（弧度，约 83°）
-C.orbit_direction_min_ticks = 900   -- 反转方向前至少保持同向的时间（tick，15 秒）
-C.orbit_direction_min_legs = 4      -- 反转方向前至少完成的弧段数
-C.orbit_reverse_chance = 0.2        -- 满足保持条件后，每个新弧段允许反转的概率
+C.combat_retarget_distance = 2.0  -- 战斗目标点位移超过该值就更新（格）
+C.combat_step = 6.0               -- 应急规避时每轮重新瞄准的前视距离（格）
+C.combat_focus_hysteresis = 1.0   -- 新敌人要比当前目标近这么多格才切换主目标，避免在等距处抖动
+C.combat_neighborhood_radius = 40 -- 攻击模式以当前 sortie 目标为中心共享扫描的邻近威胁半径（格）
+C.orbit_arc_min = 0.45            -- 正常环绕的弧段下限（弧度，约 26°）；纯数学计算，不逐帧改目标
+C.orbit_arc_max = 0.80            -- 正常环绕的弧段上限（约 46°）；弦切内缩很小，且仍能保持巡航速度
+C.orbit_path_buffer = 1.2         -- 弧段上到任一敌人的最小允许间距 = 本机半径 - 该值
+C.orbit_leash_margin = 2.0        -- 航点会被边界截断时，截断位置离交战圆边界的余量（惯性约滑出2格）
+C.orbit_leash_ring_clearance = 1.5 -- 正常环上航点天然离交战圆边界至少这么多格时无需截断；更近的才夹到截断边界
+C.orbit_arc_arrive_radius = 1.2   -- 到达当前固定航点的判定半径（格）
+C.orbit_target_shift = 1.0        -- 主目标移动超过该值就重选弧段（格），静止目标完全不重算
+C.orbit_leg_timeout_ticks = 300   -- 单个弧段最长执行时间（tick），防被同伴挤住时长时间卡在同一航点
+C.orbit_panic_margin = 2.5        -- 到敌人的实际距离 < 半径 - 该值 才紧急规避；正常弧段/减速误差不触发
+C.orbit_evade_resume = 0.4        -- 规避后距离恢复到 半径 - 该值 才重新环绕，形成滞回避免来回切相位
+-- 说明：正常 orbit 用固定小弧段航点，只在到达/超时/目标移动/前向被堵时换点；
+-- approach 也飞向固定停靠点。只有走到过近或所有候选弧段都不安全的 evade 才每轮用
+-- combat_steering.steer 的短前视势场（径向 + 邻敌排斥 + 交战圈投影），不单独寻路。
 
 -- 跟随编队：每架绕玩家的环形偏移半径范围（格）
 C.follow_formation_min = 3
 C.follow_formation_max = 6
 
--- 卡住自愈（引擎蜘蛛的起步推力与 vehicle_speed_modifier 成正比：
--- 防御者 0.70 在密集堆叠/被挤住时会完全推不动，sentry 0.85 就正常）。
--- 有目的地却连续这么多 tick 没有位移，就临时摘掉速度贴纸用基础推力脱困；
--- Speed.ensure 会在维护分桶里（≤60 tick）补回本机型贴纸。
+-- 几何脱困：速度已统一为 1.00，不再摘速度贴纸。
+-- 有目的地却连续 unstick_ticks 没有位移时，向目的地法向一侧短暂侧移；
+-- 连续失败轮换转向并退避，结束后由模式 AI 重新下发当前目标。
 C.unstick_ticks = 90           -- 判定卡住所需的“无位移”时长（tick）
 C.unstick_epsilon = 0.2        -- 每次检查的位移阈值（格）：小于该值视为没动
-C.unstick_min_distance = 2     -- 距目的地小于该值不算卡住（正常停靠）
+C.unstick_min_distance = 2     -- 距最终目的地小于该值不算卡住（正常停靠）
 C.unstick_cooldown = 180       -- 首次脱困后的冷却（tick），连续失败时翻倍
 C.unstick_cooldown_max = 3600  -- 连续失败时的冷却上限（tick）
+C.unstick_nudge_distance = 4   -- 脱困时侧移到的临时点距离（格）
+C.unstick_escape_ticks = 60    -- 临时绕行持续时间（tick）；期间忽略原目的地，避免马上回到死角
+C.unstick_turns = { 0.5, -0.5, 1.0, -1.0, 0.25, -0.25 } -- 依次尝试的转向（π 的倍数）
 
 -- 指令器批量命令的阵列间距（格）：中心到相邻槽位的距离。
 -- 取大于最大机型（歼灭者 2.0 格）的碰撞箱，保证展开后不会互相推挤。

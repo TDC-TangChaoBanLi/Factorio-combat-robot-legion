@@ -1,7 +1,7 @@
 # Combat Robot Legion stuck-drone regression
 
 `zz_crot_stuck` reproduces the "defender gets a destination but never moves"
-bug and guards the self-heal in `scripts/ai.lua` (`maybe_unstick`).
+pile-up bug and guards the geometric sidestep recovery in `scripts/ai.lua` (`maybe_unstick`).
 
 Scene:
 
@@ -13,10 +13,13 @@ Scene:
    `crot-drone-speed-defender` sticker again.
 
 Why it used to fail: the engine spider's start thrust scales with the hidden
-`vehicle_speed_modifier` sticker. The defender uses 0.70; when squeezed by
-neighbours it cannot start (`speed` stays 0), while sentries (0.85) can. The
-self-heal temporarily strips the sticker so the drone can break free; the
-maintenance bucket re-adds the model sticker within 60 ticks.
+`vehicle_speed_modifier` sticker. With the old 0.70 defender tier, squeezing
+by neighbours left `speed` at 0. Since 1.0.6 every model uses 1.00 (destroyer
+speed), so the speed floor no longer causes the stall. Recovery no longer
+strips the sticker (it is useless at 1.00); after 90 stalled ticks the drone
+sidesteps to a temporary point for up to 60 ticks. This test still proves all
+80 defenders escape, all 16 sentries travel normally, and each drone keeps
+exactly one model sticker. The fly-over-walls return case lives in `tests/combat`.
 
 Run:
 

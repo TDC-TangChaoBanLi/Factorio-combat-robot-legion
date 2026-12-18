@@ -8,6 +8,7 @@ $layers = @(
   @{ name = 'smoke';       file = 'tools\test.ps1' },
   @{ name = 'speed';       file = 'tools\test-speed.ps1' },
   @{ name = 'stuck';       file = 'tools\test-stuck.ps1' },
+  @{ name = 'combat';      file = 'tools\test-combat.ps1' },
   @{ name = 'integration'; file = 'tools\test-integration.ps1' },
   @{ name = 'space-age';   file = 'tools\test-space-age.ps1' }
 )

@@ -1,4 +1,30 @@
 ---------------------------------------------------------------------------------------------------
+Version: 1.0.6
+Date: 2026-12-19
+  Info:
+    - 防御者/哨兵/歼灭者的移动速度统一为歼灭者原速 13.6 格/秒（0.2268 格/tick，modifier 1.00）。
+      不再用降速做机型平衡：低 vehicle_speed_modifier 会削弱蜘蛛起步推力，在同伴密集处卡住；
+      卡住问题改由走位与几何脱困解决，速度数值冻结。无人机只与同类互撞，建筑/围墙不阻挡飞行。
+    - 重做交战走位：每架在分桶 AI 轮次里选最近的共享缓存敌人作为移动主目标，以约 13~14 格
+      (13.20/13.40/13.60/13.80，并按武器射程封顶) 保持间距；正常环绕只走小幅切向弧段
+      (约 26°~46°)，弦切内缩约 1 格，既留在射程内又不再直穿敌群。所有邻近敌人参与安全弧段
+      的线段扫掠和短程排斥；没有安全弧段或过近时才进入带滞回的势场规避。
+    - 防御(守卫点/防御半径)、攻击(集结点/攻击半径)、巡逻(接敌点/警戒半径)都有硬性交战圈：
+      边界的向外速度被抵消、目标点夹回圈内并预留 2 格惯性余量；受到压迫只会沿边界绕或向内退。
+    - 卡住自愈不再摘速度贴纸：有目的但 90 tick 无位移时向目的地法向侧移 4 格并短暂忽略原目标；
+      连续失败轮换 ±90°、180°、±45° 并退避。这里只处理同类互挤/推力不足，不把建筑或围墙当障碍。
+    - 实测 1000 架(攻击400/防御300/巡逻200/移动100) 600 tick 基准两次：AI 增量 0.96~1.02 ms/tick
+      （最终复测 AI 总时 1.882 ms vs 无 AI 0.863 ms）；新增独立无头交战回归，覆盖单目标稳态间距带、
+      六炮台敌群、边界守卫，以及“从石墙围栏外起飞仍能直接飞越工事、到达并停在守卫圆心”的飞行回归。
+  Changes:
+    - feat(movement): unify all models to destroyer speed; stop speed-based stuck workaround
+    - feat(ai): threat-aware standoff orbit with swept-clearance waypoints, bounded potential-field evade
+    - fix(ai): geometric sidestep unstick for crowd stalls; keep flying collision layer free of terrain/walls
+    - perf(ai): cached filtered threat lists, O(threats) per bucketed update, no per-drone scans or pathfinding
+    - test(combat): solo/cluster/edge spacing plus fly-over-walls return regression + pure steering unit tests
+    - docs: update design constraints, measured numbers, test guide and research notes
+
+---------------------------------------------------------------------------------------------------
 Version: 1.0.5
 Date: 2026-12-16
   Info:

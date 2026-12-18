@@ -282,6 +282,8 @@ remote.add_interface("crot", {
         last_reverse_leg = combat_move.last_reverse_leg,
         timeouts = combat_move.timeouts,
         angle = combat_move.angle,
+        radius = combat_move.radius,
+        distance = combat_move.distance,
       } or nil,
       gather_start = record.gather_start,
       gather = AI.attack_gather(record),
@@ -702,6 +704,8 @@ local function migrate_records()
     record.stuck_since = nil
     record.unstick_until = nil
     record.unstick_attempts = nil
+    record.escape_goal = nil
+    record.escape_until = nil
     -- 渲染句柄由 PatrolView.clear_all/refresh_all 统一处理，这里只清字段，
     -- 不要释放 route 成员关系（否则配置变化后共享航线会散架）。
     record.patrol_renders = nil

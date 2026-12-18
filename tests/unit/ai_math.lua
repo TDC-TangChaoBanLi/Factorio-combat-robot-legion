@@ -90,57 +90,7 @@ function M.run()
   T:eq(Math.combat_orbit_radius(1, 12, 0.8, 4), 12.8, "orbit radius slot 1")
   T:eq(Math.combat_orbit_radius(4, 12, 0.8, 4), 12, "orbit radius wraps")
 
-  -- 有状态盘旋的纯数学部分：低差异弧长、方向保持、反转门槛。
-  T:eq(round(Math.wrap_angle(3 * math.pi)), round(-math.pi), "wrap angle folds positive turns")
-  T:eq(round(Math.wrap_angle(-3 * math.pi)), round(-math.pi), "wrap angle folds negative turns")
-  T:eq(round(Math.orbit_angle({ x = 0, y = 4 }, { x = 0, y = 0 })), round(math.pi / 2),
-    "orbit angle uses +y as north")
-  local orbit_at = Math.orbit_point_at({ x = 10, y = 20 }, 5, math.pi)
-  T:eq(round(orbit_at.x), 5, "orbit point at x")
-  T:eq(round(orbit_at.y), 20, "orbit point at y")
-
-  T:eq(Math.orbit_initial_direction(0), 1, "even unit orbits clockwise")
-  T:eq(Math.orbit_initial_direction(1), -1, "odd unit orbits counter-clockwise")
-  T:eq(Math.orbit_initial_direction(2), 1, "direction is stable for unit 2")
-
-  local min_arc, max_arc = 1.05, 1.45
-  local fractions = {}
-  for leg = 1, 64 do
-    local arc = Math.orbit_leg_arc(42, leg, min_arc, max_arc)
-    T:truthy(arc >= min_arc - 1e-12 and arc <= max_arc + 1e-12,
-      "orbit arc stays in range " .. leg)
-    T:eq(arc, Math.orbit_leg_arc(42, leg, min_arc, max_arc), "orbit arc deterministic " .. leg)
-    T:truthy(arc >= 1.0, "orbit arc never degenerates to a tiny step " .. leg)
-    fractions[#fractions + 1] = (arc - min_arc) / (max_arc - min_arc)
-  end
-  table.sort(fractions)
-  local max_gap = fractions[1] + (1 - fractions[#fractions])
-  for i = 2, #fractions do
-    max_gap = math.max(max_gap, fractions[i] - fractions[i - 1])
-  end
-  T:truthy(max_gap < 0.05, "golden-ratio sequence spreads arc lengths without clusters")
-  T:ne(Math.orbit_leg_arc(42, 1, min_arc, max_arc), Math.orbit_leg_arc(42, 2, min_arc, max_arc),
-    "consecutive orbit arcs are not identical")
-
-  T:eq(Math.orbit_should_reverse(1, 10, 899, 0, -100000, 900, 4, 1), false,
-    "orbit direction cannot reverse before hold time")
-  T:eq(Math.orbit_should_reverse(1, 10, 900, 0, -100000, 900, 4, 1), true,
-    "orbit direction may reverse after hold time")
-  T:eq(Math.orbit_should_reverse(1, 10, 100000, 0, 8, 900, 4, 1), false,
-    "orbit direction respects minimum legs between reversals")
-  T:eq(Math.orbit_should_reverse(1, 100, 100000, 0, -100000, 900, 4, 0), false,
-    "zero reversal chance never reverses")
-  T:eq(Math.orbit_should_reverse(1, 100, 100000, 0, -100000, 900, 4, 0.2),
-    Math.orbit_should_reverse(1, 100, 100000, 0, -100000, 900, 4, 0.2),
-    "reversal roll is deterministic for the same unit and leg")
-  local reversals = 0
-  for leg = 100, 1099 do
-    if Math.orbit_should_reverse(7, leg, leg * 90, 0, -100000, 900, 4, 0.2) then
-      reversals = reversals + 1
-    end
-  end
-  T:truthy(reversals > 130 and reversals < 270,
-    "reversal chance stays a small minority of legs (" .. reversals .. "/1000)")
+  -- 新的威胁感知走位测试见 tests/unit/combat_steering.lua。
 
   return T:report()
 end

@@ -771,9 +771,9 @@ script.on_nth_tick(10, function()
         combat.engage_tick = tick
         combat.engage_position = { x = s.position.x, y = s.position.y }
         combat.transitions = 0
-        combat.reversals = 0
+        combat.min_distance = 1e9
+        combat.max_distance = 0
         combat.last_leg_index = nil
-        combat.last_leg = nil
         combat.last_direction = nil
         log("[CROT-COMMAND] combat target acquired at tick " .. tick)
       elseif tick > 200 then
@@ -791,32 +791,24 @@ script.on_nth_tick(10, function()
       end
 
       local d = distance(s.position, combat.turret.position)
-      check(d >= 4 and d <= 25, "combat distance out of band: " .. string.format("%.1f", d))
+      -- 新策略保持约 13~15 格；接敌前 100 tick 允许从远处接近，之后才断言间距带。
+      if tick >= combat.engage_tick + 100 then
+        check(d >= 10.0 and d <= 19.0, "combat distance out of band: " .. string.format("%.2f", d))
+        combat.min_distance = math.min(combat.min_distance, d)
+        combat.max_distance = math.max(combat.max_distance, d)
+      end
 
       local cm = s.combat_move
-      if cm and cm.phase == "orbit" and cm.leg then
-        if combat.last_leg then
-          if cm.leg_index ~= combat.last_leg_index then
-            -- 新弧段只能在到达上一预设航点附近后才会产生（测试炮台固定不动，
-            -- 且 330 tick 远小于 600 tick 的超时兜底，因此这里必须真正到点）。
-            local arrival = distance(s.position, combat.last_leg)
-            check(arrival <= 4.0,
-              "new orbit leg chosen before reaching previous leg (distance "
-              .. string.format("%.2f", arrival) .. ")")
-            check(distance(cm.leg, combat.last_leg) >= 6.0,
-              "next orbit leg jumps back near the previous point")
-            combat.transitions = combat.transitions + 1
-            if combat.last_direction and cm.direction ~= combat.last_direction then
-              combat.reversals = combat.reversals + 1
-            end
-            combat.last_leg_index = cm.leg_index
-            combat.last_leg = { x = cm.leg.x, y = cm.leg.y }
-          end
-        else
+      if cm and cm.leg_index then
+        if combat.last_leg_index == nil then
           combat.last_leg_index = cm.leg_index
-          combat.last_leg = { x = cm.leg.x, y = cm.leg.y }
+          combat.last_direction = cm.direction
+        elseif cm.leg_index ~= combat.last_leg_index then
+          -- 新航点由固定弧段重选（到达/超时/边界安全反向），不是每轮重算当前位置的小点。
+          combat.transitions = combat.transitions + 1
+          combat.last_leg_index = cm.leg_index
+          combat.last_direction = cm.direction
         end
-        combat.last_direction = cm.direction
       end
       if distance(s.position, combat.engage_position) > 1.5 then
         combat.moved = true
@@ -824,16 +816,14 @@ script.on_nth_tick(10, function()
       if tick >= combat.engage_tick + 330 then
         check(combat.moved, "combat drone never moved into orbit")
         check(combat.transitions >= 1,
-          "combat drone did not complete an orbit leg and select the next one")
-        check(combat.reversals == 0,
-          "orbit reversed direction inside the 15 second minimum hold window")
-        check(combat.transitions <= 8,
-          "orbit leg was retargeted too frequently (" .. combat.transitions .. " transitions in 330 ticks)")
+          "combat drone never selected a subsequent steering waypoint")
+        check(combat.transitions <= 30,
+          "orbit waypoint retargeted too frequently (" .. combat.transitions .. " times in 330 ticks)")
         combat.turret.destroy()
         combat.stage = "return"
         combat.return_deadline = tick + 400
-        log(string.format("[CROT-COMMAND] combat orbit arrival-gated ok: %d transitions, %d reversals at tick %d",
-          combat.transitions, combat.reversals, tick))
+        log(string.format("[CROT-COMMAND] combat spacing kept in band [%.2f,%.2f], %d waypoint changes at tick %d",
+          combat.min_distance, combat.max_distance, combat.transitions, tick))
       end
 
     elseif combat.stage == "return" then
