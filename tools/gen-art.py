@@ -1,13 +1,19 @@
 #!/usr/bin/env python3
 r"""Generate the Combat Robot Legion *icon* sprites with Pillow.
 
-Design rule (vanilla first):
-  * Item / entity / technology icons are vanilla base icons (referenced at the
-    prototype stage via `__base__/...`, never copied into this repo) with one
-    of our small "drone badge" overlays layered on top.
+Design rule:
+  * Item / entity / port-technology icons stay layered on vanilla base icons
+    referenced via `__base__/...` at the prototype stage (never copied as
+    standalone files into this repo), with one of our small drone badges.
+  * MK2/MK3 technology icons are transparent 256px compositions: this script
+    reads the three vanilla drone item icons from the local Factorio install
+    (leftmost 64x64 tile of each 120x64 mip atlas) and places them in a
+    triangle with a brass upward-arrow corner badge at the top-right. No
+    background, frame or plate is drawn. Override the source folder with
+    FACTORIO_BASE_ICON_DIR, or point FACTORIO_EXE / FACTORIO_ROOT at the game.
   * Only the things vanilla has no equivalent for are drawn here: the drone
-    badge overlay, the four mode icons (GUI), the minimap silhouettes and the
-    grayscale ammo/weapon glyphs.
+    badge overlay, the mode icons (GUI), the minimap silhouettes, the upgrade
+    corner badge and the grayscale ammo/weapon glyphs.
   * The 2x2 drone port building + hatch animation is rendered by
     tools/gen-port.py (bpy); this script only registers those three PNGs in the
     manifest so check-assets verifies them.
@@ -18,6 +24,8 @@ graphics/icons/crot-badge-*.png       drone / mk2 / mk3 overlays (32px)
 graphics/icons/crot-badge-big.png     overlay for 256px technology icons
 graphics/icons/crot-mode-*.png        transparent GUI glyphs (32px)
 graphics/icons/<model>-icon.png       minimap silhouettes (64px)
+graphics/icons/crot-drone-upgrade-*.png  transparent vanilla-drone triangles + arrow badge (256px)
+graphics/icons/crot-deploy-capacity-effect.png  vanilla defender + ring subscript effect icon (64px)
 graphics/icons/crot-commander-icon.png shortcut icon: destroyer-derived grayscale silhouette (64px)
 graphics/icons/ammo-*.png             grayscale ammo glyphs (64px)
 graphics/icons/weapon-*.png           colored weapon glyphs (64px)
@@ -32,6 +40,7 @@ Usage
 from __future__ import annotations
 
 import math
+import os
 import random
 from pathlib import Path
 
@@ -300,6 +309,137 @@ def minimap_icon(model, accent, size=64):
     return img
 
 
+# ---------------------------------------------------------------- technology icons
+def load_vanilla_drone_icons():
+    """Load the three vanilla combat-robot item icons (leftmost main mip tile).
+
+    Vanilla stores each 64px icon as a 120x64 mip atlas: the leftmost 64x64
+    square is the full-resolution icon. These files are read from the local
+    Factorio installation and are never committed separately; only the
+    composed technology icon is written to graphics/icons/.
+    """
+    candidates = []
+    icon_dir = os.environ.get("FACTORIO_BASE_ICON_DIR")
+    if icon_dir:
+        candidates.append(Path(icon_dir))
+    exe = os.environ.get("FACTORIO_EXE")
+    if exe:
+        candidates.append(Path(exe).resolve().parents[2] / "data" / "base" / "graphics" / "icons")
+    root = os.environ.get("FACTORIO_ROOT")
+    if root:
+        candidates.append(Path(root) / "data" / "base" / "graphics" / "icons")
+    # Local harness install used by tools/test-*.ps1.
+    candidates.append(Path(r"D:\lihao\Downloads\factorio-space-age_win_2.1.25\Factorio_2.1.25\data\base\graphics\icons"))
+
+    for candidate in candidates:
+        if all((candidate / filename).is_file() for filename in ("defender.png", "distractor.png", "destroyer.png")):
+            icons = {}
+            # Vanilla combat-robot item icon paths (sentry uses distractor.png).
+            for model, filename in (
+                ("defender", "defender.png"),
+                ("sentry", "distractor.png"),
+                ("destroyer", "destroyer.png"),
+            ):
+                atlas = Image.open(candidate / filename).convert("RGBA")
+                icons[model] = atlas.crop((0, 0, 64, 64))
+            return icons
+    raise FileNotFoundError(
+        "vanilla Factorio drone icons not found; set FACTORIO_BASE_ICON_DIR "
+        "to <Factorio>/data/base/graphics/icons"
+    )
+
+
+def drone_upgrade_icon(vanilla_icons, pips, size=256):
+    """Technology icon: three vanilla drone icons in a triangle on transparency.
+
+    No background and no frame: the vanilla defender (top), sentry (lower
+    left) and destroyer (lower right) icons sit on a transparent 256px
+    canvas. A small brass corner badge at the top-right shows a gold up arrow;
+    its 2 / 3 pips distinguish MK2 from MK3.
+    """
+    s = size * SS
+    k = s / 256.0
+    img = Image.new("RGBA", (s, s), (0, 0, 0, 0))
+
+    def p(v):
+        return int(round(v * k))
+
+    # Vanilla drone icons in a triangle: defender on top, sentry lower-left,
+    # destroyer lower-right. Each is the 64px main tile scaled to 104px.
+    icon_size = p(104)
+    for model, x, y in (
+        ("defender", 76, 18),
+        ("sentry", 24, 125),
+        ("destroyer", 128, 125),
+    ):
+        glyph = vanilla_icons[model].resize((icon_size, icon_size), LANCZOS)
+        img.alpha_composite(glyph, (p(x), p(y)))
+
+    # Top-right corner upgrade badge: brass disc with a gold upward arrow.
+    # This is an overlay (corner badge), not a background or frame.
+    bx, by, br = 211, 43, 36
+    d = ImageDraw.Draw(img)
+    d.ellipse([p(bx - br - 2), p(by - br - 2), p(bx + br + 2), p(by + br + 2)], fill=_rgba(OUTLINE))
+    rim_mask = Image.new("L", (s, s), 0)
+    ImageDraw.Draw(rim_mask).ellipse([p(bx - br), p(by - br), p(bx + br), p(by + br)], fill=255)
+    rim = vertical_gradient(s, (252, 224, 124), (178, 133, 57))
+    img.alpha_composite(Image.composite(rim, Image.new("RGBA", (s, s), (0, 0, 0, 0)), rim_mask))
+    d = ImageDraw.Draw(img)
+    inner_r = br - 8
+    d.ellipse([p(bx - inner_r), p(by - inner_r), p(bx + inner_r), p(by + inner_r)],
+              fill=_rgba((35, 36, 32)), outline=_rgba((77, 68, 51)), width=p(2))
+
+    arrow = [
+        (p(bx), p(by - 20)), (p(bx + 18), p(by - 2)), (p(bx + 7), p(by - 2)),
+        (p(bx + 7), p(by + 12)), (p(bx - 7), p(by + 12)), (p(bx - 7), p(by - 2)),
+        (p(bx - 18), p(by - 2)),
+    ]
+    arrow_mask = Image.new("L", (s, s), 0)
+    ImageDraw.Draw(arrow_mask).polygon(arrow, fill=255)
+    arrow_fill = vertical_gradient(s, (255, 235, 145), (211, 168, 80))
+    img.alpha_composite(Image.composite(arrow_fill, Image.new("RGBA", (s, s), (0, 0, 0, 0)), arrow_mask))
+    d = ImageDraw.Draw(img)
+    d.line(arrow + [arrow[0]], fill=_rgba(OUTLINE), width=p(2), joint="curve")
+
+    # Level pips inside the badge (MK2 = 2, MK3 = 3).
+    pip_w, pip_h, gap = 7, 5, 4
+    total = pips * pip_w + (pips - 1) * gap
+    px = bx - total / 2.0
+    for _ in range(pips):
+        d.rounded_rectangle([p(px), p(by + 16), p(px + pip_w), p(by + 16 + pip_h)],
+                            radius=p(1.5), fill=_rgba(HAZARD))
+        px += pip_w + gap
+
+    return img
+
+
+def deploy_capacity_effect_icon(vanilla_icons, size=64):
+    """Technology-effect badge: vanilla defender icon + one gold ring subscript.
+
+    The native maximum-following-robots-count effect draws the defender icon
+    with three dots. This is the same vanilla defender art with a single ring
+    in the lower-right corner, so the new deployment-capacity effect is
+    visually related but clearly a different row in the effect list.
+    """
+    s = size * SS
+    k = s / 64.0
+    img = Image.new("RGBA", (s, s), (0, 0, 0, 0))
+
+    def p(v):
+        return int(round(v * k))
+
+    img.alpha_composite(vanilla_icons["defender"].resize((s, s), LANCZOS))
+
+    d = ImageDraw.Draw(img)
+    cx, cy, radius = 51.5, 52.5, 9.0
+    d.ellipse([p(cx - radius), p(cy - radius), p(cx + radius), p(cy + radius)], fill=_rgba(OUTLINE))
+    d.ellipse([p(cx - radius + 2), p(cy - radius + 2), p(cx + radius - 2), p(cy + radius - 2)],
+              fill=_rgba(HAZARD))
+    d.ellipse([p(cx - radius + 4.7), p(cy - radius + 4.7), p(cx + radius - 4.7), p(cy + radius - 4.7)],
+              fill=_rgba(IRON_DARK))
+    return img
+
+
 # The commander shortcut icon is a committed grayscale silhouette derived from
 # __base__/graphics/icons/destroyer.png.  It is intentionally not redrawn here:
 # Factorio installs vary, and the shortcut/item now use the vanilla remote icon
@@ -442,6 +582,19 @@ def build_all():
         img = minimap_icon(model, accent)
         save_icon(f"{model}-icon.png", img, 64)
         preview.append((f"map-{model}", img, 64))
+
+    # MK2 / MK3 technology icons: the three vanilla item icons in a triangle,
+    # with a brass upgrade arrow badge in the top-right corner.
+    vanilla_drone_icons = load_vanilla_drone_icons()
+    for level in (2, 3):
+        img = drone_upgrade_icon(vanilla_drone_icons, pips=level)
+        save_icon(f"crot-drone-upgrade-{level}.png", img, 256)
+        preview.append((f"tech-upgrade-mk{level}", img, 256))
+
+    # Icon for the custom "maximum deployable combat drones" technology effect.
+    img = deploy_capacity_effect_icon(vanilla_drone_icons)
+    save_icon("crot-deploy-capacity-effect.png", img, 64)
+    preview.append(("effect-deploy-capacity", img, 64))
 
     # Commander shortcut icon: committed destroyer-derived silhouette.
     # Keep it in the manifest but do not regenerate it from base game art.

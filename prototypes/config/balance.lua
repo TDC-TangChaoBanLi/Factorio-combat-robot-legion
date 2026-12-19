@@ -74,13 +74,14 @@ B.difficulty = {
 
 --[[ ===== 最大无人机部署数量 =====
      这是独立于 follow 名额的"可部署上限"。
-     最终值 = floor((base + 已研究档位加成 + 无限档等级 × 每级加成) × crot-capacity-multiplier)
-     原版 follower-robot-count-1..4 各给一次加成；第 5 档（无限）每级给 follower_infinite_step。
-     累计：10 / 30 / 60 / 100 / 150，无限 1 级 200。 ]]
+     最终值 = floor(((defender 已研究 ? base : 0) + Σ follower-robot-count-1..4
+                        + follower-robot-count-5 等级 × 每级) × crot-capacity-multiplier)
+     base 由原版 defender 科技提供（和原版该科技提高最大跟随名额一样，不再白送）。
+     累计：defender 15 → 1 级 40 → 2 级 70 → 3 级 120 → 4 级 200 → 5 级起每级再 +100。 ]]
 B.deploy = {
-  base = 10,
-  follower = { 20, 30, 40, 50 }, -- follower-robot-count-1..4 的额外部署数
-  follower_infinite_step = 50,   -- follower-robot-count-5 每级
+  base = 15,                    -- 原版 defender 科技：基础部署数量
+  follower = { 25, 30, 50, 80 }, -- follower-robot-count-1..4 的额外部署数
+  follower_infinite_step = 100,   -- follower-robot-count-5 每级
 }
 
 --[[ ===== 移动速度（三机型统一）=====

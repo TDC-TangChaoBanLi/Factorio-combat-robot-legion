@@ -17,6 +17,9 @@ graphics/icons/crot-mode-recall.png
 graphics/icons/defender-icon.png
 graphics/icons/sentry-icon.png
 graphics/icons/destroyer-icon.png
+graphics/icons/crot-drone-upgrade-2.png
+graphics/icons/crot-drone-upgrade-3.png
+graphics/icons/crot-deploy-capacity-effect.png
 graphics/icons/crot-commander-icon.png
 graphics/entity/drone-port/drone-port.png
 graphics/entity/drone-port/drone-port-shadow.png

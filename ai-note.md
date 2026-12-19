@@ -202,9 +202,38 @@ because it is null`，行号与实际文件行号对不上。`Get-Content` 里�
   CRLF，而仓库里是 LF，导致整文件 diff。用 `open(..., newline="\n")` 固定 LF。
 - 验证透明：用 Pillow 检查四角 alpha=0、alpha bbox、非透明像素比例；用 `read_image`
   直接看 PNG。不要只相信"看起来透明"。
-- 旧的圆角底板图标是历史产物，已替换；如果重新生成后图标又带底板，说明跑错脚本/用了旧 PNG。
+- 旧的圆角底板港口图标是历史产物，已替换；如果重新生成后**港口图标**又带底板，说明跑错脚本/用了旧 PNG。
+- MK2/MK3 升级科技图标 `crot-drone-upgrade-{2,3}.png` 是**透明、无背景、无方框**的 256px 合成图：
+  `gen-art.py` 的 `load_vanilla_drone_icons()` 从本机 Factorio 读取
+  `data/base/graphics/icons/{defender,distractor,destroyer}.png`，各裁左侧 64×64 主图层
+  （原版图是 120×64 mip 图集，不要拿仓内 `<model>-icon.png` 小地图图标或直接裁 120 全宽）。
+  `drone_upgrade_icon()` 把 defender 放顶端、sentry 左下、destroyer 右下排成三角，再在右上角
+  叠一个圆形金色向上箭头角标；角标内 2 / 3 个 pips 区分等级。读取路径可用 `FACTORIO_BASE_ICON_DIR` /
+  `FACTORIO_EXE` / `FACTORIO_ROOT` 覆盖；找不到源文件会抛错。不要改回底板、方框、居中大箭头或三图横排。
+- 最大无人机部署数量的**科技效果图标** `crot-deploy-capacity-effect.png` 由 `deploy_capacity_effect_icon()` 生成：
+  原版 `defender.png` 主图层（64px）+ 右下角金色圆圈下标（黑边、金环、深色圆心）。原版 `maximum-following-robots-count`
+  的效果图标是 defender + 三个点；替换时必须保留这个“原版防御无人机”底图，只把角标改成单个圆圈。
 
 ## 7. 原型 / 兼容
+
+- 原版 `maximum-following-robots-count` 的科技 effects 行固定只显示“最大跟随机器人数”。
+  要让本模组的额外部署容量也出现在效果列表，给 `defender` 与 `follower-robot-count-1..5` 的 `effects` 追加
+  `{ type = "nothing", icon = ".../crot-deploy-capacity-effect.png", icon_size = 64, effect_description = { key, tostring(amount), tostring(before), tostring(after) } }`
+  （key 为 `modifier-description.crot-drone-deploy-capacity` / `...-infinite`）。
+  **`effect_description` 的 LocalisedString 参数在原型阶段必须是 string，传 number 会报
+  `Value must be a string ... effect_description`**。这条只负责显示，实际值仍必须由
+  `scripts/capacity.lua` 计算：`defender.researched` 给基础 +15，`follower-robot-count-1..4.researched` 给
+  25 / 30 / 50 / 80，`follower-robot-count-5` 的 completed level = `level - 5` 再 × 100。
+- **`LuaTechnology.level` 对 `follower-robot-count-5` 初始就是 5（名字后缀），不是 0**；
+  第一次完成无限研究后才是 6。之前直接用 `level * step` 导致未研究就白送 5 级（新地图 deploy limit=500）。
+  要算已完成等级必须 `math.max(0, level - 5)`；`researched` 对未研究的 1..4 级是 false，但 `.level` 也是 1..4。
+- **科技名以 `-<数字>` 结尾时，Factorio 的本地化查找会自动忽略数字后缀**：
+  `crot-drone-upgrade-2/3` 需要的是 `technology-name.crot-drone-upgrade` 与 `technology-description.crot-drone-upgrade`，
+  写 `...-2=` 会显示 `Unknown key`。locale 里不能写 `--` 注释，会直接报 `Missing value` 导致 data 阶段失败。
+- `nothing.effect_description` 是原型阶段的静态 LocalisedString，没有按 force 当前 `level` 自动算递增区间的占位符；
+  所以无限档的 `+100 [+200 → +300]` 只能表示首级累计，别声称它会随已研究等级动态刷新。
+- `LuaTechnologyPrototype.icons` 在 runtime 不可读（会报 `doesn't contain key icons`）；
+  图标路径由 data 阶段与 `tools/check-assets.ps1` 验证，不要把图标路径断言写进集成测试。
 
 - `surface_conditions = { { property = "gravity", min = 1 } }` 是 base 的通用属性；
   `gravity` surface-property 在 base 就存在，**不引入 Space Age 依赖**，无 DLC 也能加载。

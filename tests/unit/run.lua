@@ -140,18 +140,43 @@ end)
 -- ============================================================
 local B = require("balance")
 local T = Spec.new("balance/capacity")
-T:eq(B.deploy.base, 10, "deploy limit base")
-T:eq(B.deploy.follower[1], 20, "follower tech 1 bonus")
-T:eq(B.deploy.follower[4], 50, "follower tech 4 bonus")
-T:eq(B.deploy.follower_infinite_step, 50, "follower infinite step")
+T:eq(B.deploy.base, 15, "defender tech base deploy bonus")
+T:eq(B.deploy.follower[1], 25, "follower tech 1 bonus")
+T:eq(B.deploy.follower[2], 30, "follower tech 2 bonus")
+T:eq(B.deploy.follower[3], 50, "follower tech 3 bonus")
+T:eq(B.deploy.follower[4], 80, "follower tech 4 bonus")
+T:eq(B.deploy.follower_infinite_step, 100, "follower infinite step")
 
 local Capacity = require("capacity")
-local force = { technologies = {
+local no_defender = { technologies = {
   ["follower-robot-count-1"] = { researched = true },
   ["follower-robot-count-4"] = { researched = true },
-  ["follower-robot-count-5"] = { level = 2 },
 } }
-T:eq(Capacity.tech_value(force), 180, "10 + 20 + 50 + 2×50")
+T:eq(Capacity.tech_value({ technologies = {} }), 0, "no researched technologies means no deploy capacity")
+T:eq(Capacity.tech_value(no_defender), 105, "without defender no +15 base: only 25 + 80 follower bonuses")
+
+local only_untouched_infinite = { technologies = {
+  ["follower-robot-count-5"] = { researched = false, level = 5 },
+} }
+T:eq(Capacity.tech_value(only_untouched_infinite), 0, "unresearched infinite at level 5 contributes nothing")
+
+local force = { technologies = {
+  ["defender"] = { researched = true },
+  ["follower-robot-count-1"] = { researched = true },
+  ["follower-robot-count-4"] = { researched = true },
+  ["follower-robot-count-5"] = { level = 6 }, -- one completed infinite research beyond level 5
+} }
+T:eq(Capacity.tech_value(force), 220, "15 + 25 + 80 + 1×100")
+
+local all_finite = { technologies = {
+  ["defender"] = { researched = true },
+  ["follower-robot-count-1"] = { researched = true },
+  ["follower-robot-count-2"] = { researched = true },
+  ["follower-robot-count-3"] = { researched = true },
+  ["follower-robot-count-4"] = { researched = true },
+  ["follower-robot-count-5"] = { level = 6 }, -- first completed infinite level
+} }
+T:eq(Capacity.tech_value(all_finite), 300, "15 + 25 + 30 + 50 + 80 + 100")
 
 local old_storage = storage
 storage = { crot = { drone = {

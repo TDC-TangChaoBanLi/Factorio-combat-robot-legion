@@ -15,6 +15,7 @@
 
 local Models = require("prototypes/config/models")
 local A = require("prototypes/config/apply")
+local B = require("prototypes/config/balance")
 
 -- ============================================================
 -- 1. 原生抗性：遍历所有伤害类型，生成完整数组
@@ -109,13 +110,68 @@ for _, name in ipairs({ "distractor", "destroyer" }) do
   end
 end
 
--- 原版 follower 科技同时提高本模组的最大部署数量；在科技描述里说明，
--- 具体“+多少”由 scripts/capacity.lua 读取 researched/level 计算。
-for level = 1, 5 do
+-- 原版 defender 科技提供基础部署数量；follower-robot-count-1..5 科技提供额外
+-- 部署数量。具体数值由 scripts/capacity.lua 读取 researched / level 计算。
+-- 原版的 maximum-following-robots-count 效果项只负责跟随名额及其显示，
+-- 所以在这些科技的 effects 里各追加一条仅用于显示的 nothing 效果：
+--   图标 = 原版防御无人机图标 + 右下角圆圈下标；
+--   文字 = 本级加成 + [研究前累计 → 研究后累计]，模仿原版跟随数量的升级显示。
+-- 无限档的 nothing 描述在 data 阶段无法随 force 的当前 level 动态计算，
+-- 这里显示首级（研究前 +200 → 研究后 +300）；后续等级每级实际仍只加 step。
+local DEPLOY_CAPACITY_FINITE = "modifier-description.crot-drone-deploy-capacity"
+local DEPLOY_CAPACITY_INFINITE = "modifier-description.crot-drone-deploy-capacity-infinite"
+local DEPLOY_CAPACITY_ICON = Models.icon("crot-deploy-capacity-effect.png")
+
+local function add_deploy_capacity_effect(tech, description_key, amount, before, after)
+  if not tech then return end
+  local effects = tech.effects or {}
+  tech.effects = effects
+  -- 本模组自己的显示效果先清掉再挂，避免被其它 mod 二次处理或旧测试重复堆积。
+  for i = #effects, 1, -1 do
+    local effect = effects[i]
+    local description = effect.effect_description
+    if effect.type == "nothing" and type(description) == "table"
+      and (description[1] == DEPLOY_CAPACITY_FINITE or description[1] == DEPLOY_CAPACITY_INFINITE) then
+      table.remove(effects, i)
+    end
+  end
+  effects[#effects + 1] = {
+    type = "nothing",
+    icon = DEPLOY_CAPACITY_ICON,
+    icon_size = 64,
+    effect_description = {
+      description_key,
+      tostring(amount),
+      tostring(before),
+      tostring(after),
+    },
+  }
+end
+
+-- 部署上限的累计值只从实际存在且已计入的科技加成推导，文字与结算同源。
+local deploy_capacity_total = 0
+local defender_tech = data.raw["technology"]["defender"]
+if defender_tech then
+  local base = B.deploy.base or 0
+  add_deploy_capacity_effect(defender_tech, DEPLOY_CAPACITY_FINITE, base, deploy_capacity_total, deploy_capacity_total + base)
+  deploy_capacity_total = deploy_capacity_total + base
+end
+
+for level = 1, 4 do
   local tech = data.raw["technology"]["follower-robot-count-" .. level]
   if tech then
     tech.localised_description = { "technology-description.crot-follower-pool" }
+    local amount = B.deploy.follower[level] or 0
+    add_deploy_capacity_effect(tech, DEPLOY_CAPACITY_FINITE, amount, deploy_capacity_total, deploy_capacity_total + amount)
+    deploy_capacity_total = deploy_capacity_total + amount
   end
+end
+
+local infinite_tech = data.raw["technology"]["follower-robot-count-5"]
+if infinite_tech then
+  infinite_tech.localised_description = { "technology-description.crot-follower-pool" }
+  local step = B.deploy.follower_infinite_step or 0
+  add_deploy_capacity_effect(infinite_tech, DEPLOY_CAPACITY_INFINITE, step, deploy_capacity_total, deploy_capacity_total + step)
 end
 
 -- ============================================================

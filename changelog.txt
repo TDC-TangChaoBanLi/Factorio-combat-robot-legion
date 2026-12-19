@@ -16,6 +16,12 @@ Date: 2026-12-19
     - 实测 1000 架(攻击400/防御300/巡逻200/移动100) 600 tick 基准两次：AI 增量 0.96~1.02 ms/tick
       （最终复测 AI 总时 1.882 ms vs 无 AI 0.863 ms）；新增独立无头交战回归，覆盖单目标稳态间距带、
       六炮台敌群、边界守卫，以及“从石墙围栏外起飞仍能直接飞越工事、到达并停在守卫圆心”的飞行回归。
+    - 重做无人机强化科技图标：使用原版防御者/哨兵/歼灭者三张无人机物品图标排成三角形，右上角加金色升级箭头角标
+      （透明画布、无背景/方框）；修复科技名 -2/-3 数字后缀本地化键不匹配而显示 Unknown key 的问题。
+    - 重做最大无人机部署数量效果：图标改为原版防御无人机 + 金色圆圈下标；说明显示
+      “+本级 [+研究前累计 → +研究后累计]”。基础 +15 改由原版 defender 科技研究提供（未研究为 0）；
+      follower-robot-count-1..4 改为 +25 / +30 / +50 / +80，第 5 档起每级 +100。
+      同步修复无限档误用 level（初始为 5）导致未研究就白送 5 级容量的结算错误。
   Changes:
     - feat(movement): unify all models to destroyer speed; stop speed-based stuck workaround
     - feat(ai): threat-aware standoff orbit with swept-clearance waypoints, bounded potential-field evade
@@ -23,6 +29,10 @@ Date: 2026-12-19
     - perf(ai): cached filtered threat lists, O(threats) per bucketed update, no per-drone scans or pathfinding
     - test(combat): solo/cluster/edge spacing plus fly-over-walls return regression + pure steering unit tests
     - docs: update design constraints, measured numbers, test guide and research notes
+    - feat(art): compose transparent vanilla drone triangle upgrade icons and add the defender+ring capacity effect icon
+    - fix(locale): use suffix-less crot-drone-upgrade keys to fix Unknown key names/descriptions
+    - feat(capacity): show cumulative deploy-capacity lines; defender-sourced base +15, follower +25/30/50/80, infinite +100
+    - fix(capacity): count completed infinite levels as level - 5 and gate base capacity on defender research
 
 ---------------------------------------------------------------------------------------------------
 Version: 1.0.5

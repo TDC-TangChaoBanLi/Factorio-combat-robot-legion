@@ -5,8 +5,11 @@
   修改说明：原版 defender / distractor / destroyer 三项科技不在此定义，
             它们由 data-updates.lua 改写 effects 并恢复启用。
             这里的 count = 研究成本，ingredients = 科技包（数字为每轮消耗倍数）。
-            图标统一用"原版科技图标 + 无人机角标"，由 prototypes/technology.lua 合成。
+            无人机港沿用原版科技图标；MK2/MK3 使用 gen-art.py 读取原版三张无人机物品图标
+            合成的“三角排列 + 右上角升级箭头角标”科技图标（256px，透明无背景/方框）。
 ]]
+
+local Models = require("models")
 
 local T = {}
 
@@ -26,7 +29,7 @@ T["crot-drone-port"] = {
 
 -- mk2
 T["crot-drone-upgrade-2"] = {
-  icon_base = "__base__/graphics/technology/spidertron.png",
+  icon_base = Models.icon("crot-drone-upgrade-2.png"),
   count = 500,
   time = 45,
   ingredients = {
@@ -41,7 +44,7 @@ T["crot-drone-upgrade-2"] = {
 
 -- mk3
 T["crot-drone-upgrade-3"] = {
-  icon_base = "__base__/graphics/technology/spidertron.png",
+  icon_base = Models.icon("crot-drone-upgrade-3.png"),
   count = 1500,
   time = 60,
   ingredients = {
@@ -55,7 +58,8 @@ T["crot-drone-upgrade-3"] = {
   prerequisites = { "crot-drone-upgrade-2", "production-science-pack" },
 }
 
--- 最大部署数量不再单开科技：直接读取原版 follower-robot-count-1..5 的
--- researched / level。数量映射在 balance.lua 的 B.deploy。
+-- 最大部署数量不再单开科技：基础读取原版 defender 的 researched，额外数量读取
+-- follower-robot-count-1..5 的 researched / level（无限档已完成等级 = level - 5）。
+-- 数量映射在 balance.lua 的 B.deploy。
 
 return T

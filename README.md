@@ -4,7 +4,7 @@
 
 `Factorio 2.1` · `单人 / 多人` · `不依赖 Space Age / Quality` · `MIT`
 
-当前版本 **1.0.1** · 需要 Factorio **2.1.7+**
+当前版本 **1.0.6** · 需要 Factorio **2.1.7+**
 
 [English version ↓](#english)
 
@@ -38,7 +38,7 @@
 - **可维修 / 可回收 / 可蓝图化**：建设机器人能修；默认挖掉回收为对应胶囊；蓝图里的隐藏物品能重新放出无人机
 - **机体自碰撞**：无人机之间会互相碰撞、不穿模；启动设置可关，用于极大规模 UPS 兜底
 - **研究 mk2/mk3 后全场自动换装**，保留血量比例、品质、模式、锚点、航点和攻击状态
-- **部署上限** 由原版 `follower-robot-count` 科技提供；`follow` 名额仍走原版按玩家限制
+- **部署上限** 来自原版 `defender`（研究后基础 +15）和 `follower-robot-count` 科技；其效果列表同时显示“最大跟随机器人数”和本模组的“最大无人机部署数量”加成；`follow` 名额仍走原版按玩家限制
 - **隐藏弹药全套清扫**：死亡、残骸、地面、容器、拾取、港口库存都不会漏；`/crot-clean-ammo` 手动兜底
 
 ---
@@ -77,18 +77,18 @@ This mod replaces them with **`spider-vehicle` drones that have no lifetime time
 - **Repairable / recyclable / blueprintable**: construction bots can repair them; mining returns the matching capsule; hidden blueprint items can spawn them again
 - **Drone-vs-drone collision**: drones collide with each other instead of overlapping; can be disabled in startup settings for extreme UPS
 - **Automatic refit after mk2/mk3 research**, preserving health ratio, quality, mode, anchor, waypoints and attack state
-- **Deploy cap** comes from vanilla `follower-robot-count` technologies; the `follow` slot limit is still the vanilla per-player cap
+- **Deploy cap** comes from vanilla `defender` (base +15 after research) and `follower-robot-count` technologies; the `follow` slot limit is still the vanilla per-player cap
 - **Full hidden-ammo cleanup**: death, corpses, ground, containers, pickups and port inventory; `/crot-clean-ammo` as a manual fallback
 
 ---
 
 ## 快速开始
 
-1. **研究原版 `defender` 科技**：解锁防御者胶囊，快捷栏出现“生成无人机指令器”按钮（也可按 `Shift+Alt+A`）。
+1. **研究原版 `defender` 科技**：解锁防御者胶囊、基础部署上限 +15，快捷栏出现“生成无人机指令器”按钮（也可按 `Shift+Alt+A`）。
 2. **造胶囊**：`defender-unit` → `sentry-unit` → `destroyer-unit`，后一级由前一级胶囊 4 合 1。
 3. **部署**：把胶囊扔到地上，或研究 `crot-drone-port` 后造 **无人机港**，把胶囊放进 6 格库存自动部署。
 4. **编组**：点快捷栏或按 `Shift+Alt+A` 生成指令器 → 左键点选/框选无人机 → 选模式 → 右键选点。
-5. **成长**：研究 `crot-drone-upgrade-2` / `-3` 全场换装；研究原版 `follower-robot-count-*` 提高部署上限。
+5. **成长**：研究 `crot-drone-upgrade-2` / `-3` 全场换装；研究原版 `follower-robot-count-*` 进一步提高部署上限。
 
 > 指令器是**光标工具**，不占背包、没有配方；按 Q 清空光标时面板和选择状态一起消失。
 
@@ -330,23 +330,26 @@ This mod replaces them with **`spider-vehicle` drones that have no lifetime time
 
 ```
 部署上限 = floor(
-    (基础 10 + Σ follower-robot-count-1..4 加成
-              + follower-robot-count-5 等级 × 每级 +50)
+    ((已研究 defender ? 基础 15 : 0) + Σ follower-robot-count-1..4 加成
+              + 已完成无限等级数 × 每级 +100)
     × crot-capacity-multiplier )
 ```
 
+未研究 `defender` 时基础 15 不生效，部署上限为 0。`follower-robot-count-5` 的已完成无限等级数 = 其 `level` - 5（初始 level=5，第一次研究后为 6）。
+
 | 科技 | 研究成本 | 科技包 | 部署上限加成 | 累计部署上限 | 跟随名额（累计） |
 |---|---|---|---|---|---|
-| 基础 | — | — | — | 10 | 10 |
-| follower-robot-count-1 | 100 | 红 1 / 绿 1 / 军 1 | +20 | 30 | 15 |
-| follower-robot-count-2 | 200 | 红 1 / 绿 1 / 军 1 | +30 | 60 | 25 |
-| follower-robot-count-3 | 300 | 红 1 / 绿 1 / 化 1 / 军 1 | +40 | 100 | 35 |
-| follower-robot-count-4 | 400 | 红 1 / 绿 1 / 化 1 / 军 1 / 紫 1 | +50 | 150 | 55 |
-| follower-robot-count-5 | `1000 × (L-4)` | 红/绿/化/军/紫/黄/白 各 1 | 每级 +50 | 1 级 200，之后每级 +50 | 每级 +25 |
+| defender | 100 | 红 1 / 绿 1 / 军 1 | +15 | 15 | 10 |
+| follower-robot-count-1 | 100 | 红 1 / 绿 1 / 军 1 | +25 | 40 | 15 |
+| follower-robot-count-2 | 200 | 红 1 / 绿 1 / 军 1 | +30 | 70 | 25 |
+| follower-robot-count-3 | 300 | 红 1 / 绿 1 / 化 1 / 军 1 | +50 | 120 | 35 |
+| follower-robot-count-4 | 400 | 红 1 / 绿 1 / 化 1 / 军 1 / 紫 1 | +80 | 200 | 55 |
+| follower-robot-count-5 | `1000 × (L-4)` | 红/绿/化/军/紫/黄/白 各 1 | 每级 +100 | 首级 300，之后每级 +100 | 每级 +25 |
 
 - 手动投掷时池满会退回胶囊；港口暂停部署并在面板上显示进度。
-- `follow` 名额是**按玩家**计算的 `force.maximum_following_robot_count`，不参与部署上限。
+- `follow` 名额是**按玩家**计算的 `force.maximum_following_robot_count`，不参与部署上限；跟随名额累计从原版初始 6 起算，defender +4 后为 10。
 - 部署上限没有另开无限科技；原版 `follower-robot-count-5` 就是无限科技。
+- 每条相关科技的 `effects` 都附加一条仅用于显示的 `nothing` 效果，图标是原版防御无人机 + 金色圆圈下标（原版跟随数量效果是防御无人机 + 三个点）：defender 显示 `+15 [+0 → +15]`，follower 1~4 级依次显示 `+25 [+15 → +40]`、`+30 [+40 → +70]`、`+50 [+70 → +120]`、`+80 [+120 → +200]`，5 级显示 `每级 +100 [+200 → +300]`（首级）。实际数值仍由 `scripts/capacity.lua` 按 defender / follower 的 `researched` 与 `level` 计算。
 
 ### 换装（mk2 / mk3）
 
@@ -369,6 +372,7 @@ This mod replaces them with **`spider-vehicle` drones that have no lifetime time
 
 - 原版 `defender` / `distractor` / `destroyer` 科技解锁对应成品胶囊；原版胶囊、配方和 `combat-robot` 原型被隐藏。
 - mk2 / mk3 科技没有 `effects`：脚本读取研究状态后自动换装。
+- mk2 / mk3 科技图标由 `tools/gen-art.py` 读取原版三张无人机物品图标（`defender.png`、`distractor.png`、`destroyer.png` 的 64px 主图层），排成三角形，右上角加金色上升箭头角标；图标透明、无背景和方框，角标内 2 / 3 个短条区分等级。
 
 ### 配方
 
@@ -620,4 +624,4 @@ powershell -ExecutionPolicy Bypass -File tools\test-all.ps1   # 全部测试层
 ## 许可
 
 MIT。版权与许可全文见 [LICENSE](LICENSE)。
-本仓库不包含原版 Factorio 素材副本：图标通过 `__base__/` 路径引用，港口/角标/模式图标为自产。
+物品/实体图标通过 `__base__/` 路径引用；MK2/MK3 升级科技图标是生成时从本机 Factorio 读取原版三张无人机图标合成的衍生图；港口/角标/模式图标为自产。

@@ -139,6 +139,74 @@ script.on_init(function()
   -- picture/layers 也不在 LuaEntityPrototype 的运行时字段里；尺寸由
   -- tools/check-assets.ps1 和 data 阶段负责，集成测试只验证库存契约。
 
+  -- 部署上限：原版 defender 提供基础 +15，follower-robot-count-1..4 依次
+  -- +25 / +30 / +50 / +80，5 级起每级 +100。每条科技还要附加显示用 nothing 效果，
+  -- 文字包含 本级加成 [研究前累计 → 研究后累计]。
+  local DEPLOY_FINITE = "modifier-description.crot-drone-deploy-capacity"
+  local DEPLOY_INFINITE = "modifier-description.crot-drone-deploy-capacity-infinite"
+  local function find_deploy_effect(tech_name)
+    local tech = prototypes.technology[tech_name]
+    check(tech and tech.effects, "missing effects on " .. tech_name)
+    for _, effect in ipairs(tech.effects) do
+      if effect.type == "nothing" and type(effect.effect_description) == "table" then
+        local key = effect.effect_description[1]
+        if key == DEPLOY_FINITE or key == DEPLOY_INFINITE then return effect end
+      end
+    end
+    return nil
+  end
+  local function check_deploy_effect(tech_name, key, amount, before, after)
+    local effect = find_deploy_effect(tech_name)
+    check(effect ~= nil, "missing visible deploy-capacity effect on " .. tech_name)
+    local d = effect.effect_description
+    check(d[1] == key, "wrong deploy-capacity description key on " .. tech_name)
+    check(d[2] == tostring(amount), "wrong deploy-capacity step amount on " .. tech_name)
+    check(d[3] == tostring(before), "wrong pre-research cumulative amount on " .. tech_name)
+    check(d[4] == tostring(after), "wrong post-research cumulative amount on " .. tech_name)
+  end
+
+  check_deploy_effect("defender", DEPLOY_FINITE, 15, 0, 15)
+  local follower_amount = { 25, 30, 50, 80, 100 }
+  local follower_before = { 15, 40, 70, 120, 200 }
+  local follower_after  = { 40, 70, 120, 200, 300 }
+  for level = 1, 5 do
+    local tech_name = "follower-robot-count-" .. level
+    check_deploy_effect(tech_name, level == 5 and DEPLOY_INFINITE or DEPLOY_FINITE,
+      follower_amount[level], follower_before[level], follower_after[level])
+    local tech = prototypes.technology[tech_name]
+    local keeps_follow_bonus = false
+    for _, effect in ipairs(tech.effects) do
+      if effect.type == "maximum-following-robots-count" then keeps_follow_bonus = true end
+    end
+    check(keeps_follow_bonus, "vanilla following-count effect was lost on " .. tech_name)
+  end
+
+  -- 模拟已研究 defender：基础部署池来自它；记录研究前后的增量（新地图可能自带其它科技）。
+  local pre_research = remote.call("crot", "state")
+  log("[CROT-TEST] initial deploy limit before defender: " .. tostring(pre_research.limit))
+  check(pre_research.limit == 0, "fresh map before defender must have no deploy capacity")
+  for level = 1, 4 do
+    local tech = force.technologies["follower-robot-count-" .. level]
+    log(string.format("[CROT-TEST] follower-%d researched=%s level=%d", level, tostring(tech.researched), tech.level))
+  end
+  local infinite = force.technologies["follower-robot-count-5"]
+  log(string.format("[CROT-TEST] follower-5 researched=%s level=%d", tostring(infinite.researched), infinite.level))
+  force.technologies["defender"].researched = true
+  local post_defender = remote.call("crot", "state")
+  log("[CROT-TEST] deploy limit after defender: " .. tostring(post_defender.limit))
+  check(post_defender.limit == pre_research.limit + 15,
+    "defender research must grant exactly the 15 base deploy capacity")
+
+  -- 为后续港口/换装场景提供足够的部署池，并验证新数值的完整累计链。
+  for level = 1, 4 do
+    force.technologies["follower-robot-count-" .. level].researched = true
+  end
+  force.technologies["follower-robot-count-5"].level = 6 -- one completed infinite level (starts at 5)
+  force.maximum_following_robot_count = 2000
+  local post_followers = remote.call("crot", "state")
+  log("[CROT-TEST] deploy limit after all follower techs + one infinite level: " .. tostring(post_followers.limit))
+  check(post_followers.limit == 300, "expected 15 + 25 + 30 + 50 + 80 + 100 = 300 deploy limit")
+
   -- ============================================================
   -- 2. 生成 / 换装 / 品质
   -- ============================================================

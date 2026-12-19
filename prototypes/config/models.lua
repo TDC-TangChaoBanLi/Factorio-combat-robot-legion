@@ -85,9 +85,9 @@ M.COMMANDER  = "crot-drone-commander"
 -- ============================================================
 -- 美术资源（原版优先）
 --
--- 图标 = 原版基础图标 + 我们的小角标（IconData 图层叠加）。
--- 这样物品/科技图标与原版画风一致，本仓库也不必复制任何原版素材。
--- 角标/模式图标/港口贴图由 tools/gen-art.py 生成。
+-- 物品/实体图标 = 原版基础图标 + 我们的小角标（IconData 图层叠加）。
+-- MK2/MK3 升级科技图标则由 gen-art.py 读取原版无人机物品图标，排成三角形并在右上角叠升级箭头角标。
+-- 原版图标只在生成时从本机 Factorio 读取，不单独复制；其余角标/模式图标/港口贴图由 tools/gen-art.py 生成。
 -- ============================================================
 M.ICON_ROOT = "__combat-robot-legion__/graphics/icons/"
 
@@ -95,12 +95,12 @@ function M.icon(name)
   return M.ICON_ROOT .. name
 end
 
--- 角标文件名（供 item_badge / tech_badge 使用）
+-- 角标文件名（供 item_badge / 旧版 tech_badge 使用；升级科技现用完整合成图标）
 M.BADGE = {
   drone = "crot-badge-drone.png",  -- 普通物品角标（32px 源）
   mk2   = "crot-badge-mk2.png",
   mk3   = "crot-badge-mk3.png",
-  tech  = "crot-badge-big.png",    -- 科技图标角标（64px 源）
+  tech  = "crot-badge-big.png",    -- 旧版科技图标角标（64px 源；升级科技已不再使用）
 }
 
 -- GUI 模式图标（32×32 sprite-button）
@@ -152,7 +152,7 @@ function M.item_badge(badge_name)
   }
 end
 
---- 科技图标上的角标层（expected_icon_size = 256，坐标空间 ±128）。
+--- 旧版科技图标上的角标层（expected_icon_size = 256）；保留供旧引用兼容。
 function M.tech_badge()
   return {
     icon = M.icon(M.BADGE.tech),
@@ -169,7 +169,8 @@ function M.item_icons(base_icon, badge_name)
   return icons
 end
 
---- 科技图标：原版科技图标（480×256 mip 图集，icon_size = 256）+ 角标
+--- 原版科技底图（480×256 mip 图集，icon_size = 256）；无人机港科技使用。
+-- MK2/MK3 升级科技改用 gen-art.py 自产的 256px 完整合成图。
 function M.tech_icons(base_icon)
   return {
     { icon = base_icon, icon_size = 256 },

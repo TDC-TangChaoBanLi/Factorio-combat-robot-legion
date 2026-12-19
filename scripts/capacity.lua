@@ -3,11 +3,12 @@
 
   部署上限（独立于 follow 名额）按"势力 + 地表"计数：
       部署上限 = floor(
-          (base + Σ follower-robot-count-1..4 的加成
-                + follower-robot-count-5 等级 × 每级加成)
+          ((defender 已研究 ? base : 0) + Σ follower-robot-count-1..4 的加成
+                + (follower-robot-count-5 等级 - 5) × 每级加成)
           × crot-capacity-multiplier )
 
-  原版 follower-robot-count 科技既是"跟随数量"来源，也是本 mod 的最大部署数量来源；
+  基础 base 由原版 defender 科技提供（同原版该科技给最大跟随名额 +4）；
+  原版 follower-robot-count 科技既是"跟随数量"来源，也是额外最大部署数量来源；
   不再创建 crot-capacity-* 科技，也不再拿 maximum_following_robot_count 当部署上限。
 ]]
 
@@ -23,7 +24,13 @@ end
 
 --- 科技提供的"基础容量"（未乘倍率）
 function M.tech_value(force)
-  local total = B.deploy.base or 0
+  local total = 0
+
+  -- 基础部署数量来自原版 defender 科技；未研究时没有白送的基础池。
+  local defender = force.technologies["defender"]
+  if defender and defender.researched then
+    total = total + (B.deploy.base or 0)
+  end
 
   for level = 1, 4 do
     local tech = force.technologies["follower-robot-count-" .. level]
@@ -34,7 +41,11 @@ function M.tech_value(force)
 
   local infinite = force.technologies["follower-robot-count-5"]
   if infinite then
-    total = total + (infinite.level or 0) * B.deploy.follower_infinite_step
+    -- LuaTechnology.level 从科技名后缀开始（follower-robot-count-5 的初始 level=5）；
+    -- 每完成一次无限研究 level+1。所以已完成的无限等级数 = level - 5，
+    -- 不能直接用 level 乘，否则未研究会白送 5 级并吃掉预算。
+    local completed_levels = math.max(0, (infinite.level or 5) - 5)
+    total = total + completed_levels * B.deploy.follower_infinite_step
   end
 
   return total
